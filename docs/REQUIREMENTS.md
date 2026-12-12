@@ -1,5 +1,14 @@
 # Cadence — Requirements v1
 
+> **The original spec (22 Oct 2026), kept as written.** The team's decisions since then changed a
+> few things, and [CLAUDE.md](../CLAUDE.md) and [FEATURES.md](FEATURES.md) describe what's
+> built: any number of admins (not just the COO); proof is links only for now (no screenshots);
+> four more moments get a push; the digest and reminder times are whole hours set in Team rules;
+> a forgotten password is reset with a one-time code from an admin; every screen has its own
+> website design, and the website is to be hosted on EAS Hosting; and Settings became a build
+> phase of its own, so the phases are numbered 1 to 7 (see [HANDOVER.md](HANDOVER.md) for where
+> they stand).
+
 ## Overview
 
 Cadence is an internal iOS app that keeps the four cofounders accountable on every agreed feature: who owns what, how far along it is, and whether deadlines are met.

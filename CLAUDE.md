@@ -2,11 +2,19 @@
 
 Internal task and accountability app for the four cofounders (CEO, CTO, CMO/CDO, COO). Every
 task has one owner and one deadline, everyone sees everything, daily work is logged, and nothing
-is done until it is verified. **Full spec: [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) — read it
-before starting a phase.** What's built, screen by screen, in plain language:
-[docs/FEATURES.md](docs/FEATURES.md) — **update it whenever a feature or screen changes**
-(a shareable copy for the team lives at https://claude.ai/artifact/4g1pqrfLbBeWmcf8snVGrH; keep
-it in step when asked).
+is done until it is verified.
+
+- **New to the project? Start with [docs/HANDOVER.md](docs/HANDOVER.md):** where things stand,
+  what's left for version 1, and the access you need.
+- **Full spec:** [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) (the original, 22 Oct 2026; where
+  the app differs, this file and FEATURES.md describe what's built).
+- **What's built, screen by screen, in plain language:** [docs/FEATURES.md](docs/FEATURES.md).
+  **Update it whenever a feature or screen changes.** The project lead also kept a shareable copy
+  as a claude.ai page that only they can update, so it may lag behind; the file is the one to
+  trust.
+
+"The project lead" below means whoever led Cadence's first build (Oct–Dec 2026); their decisions
+stand until the team changes them.
 
 ## Stack
 
@@ -60,7 +68,7 @@ src/components/          Shared UI (Screen, OfflineBanner, ErrorScreen (the sign
                          then Save),
                          action-sheet.tsx (ActionSheet), use-sheet-actions.ts
                          (confirm-in-sheet), role-pill.tsx (RolePill), save-button.tsx
-                         (SaveButton, after the user's "Download buttons" video: words roll Save
+                         (SaveButton, after the project lead's "Download buttons" video: words roll Save
                          → Saving → Saved, the arrow collapses, liquid fills the disc, a check
                          draws; Skia + Reanimated; .web.tsx = SVG + GSAP; shapes in
                          save-button-shapes.ts; onDone at the latest 2.5 s after the save)
@@ -258,7 +266,8 @@ convex/                  Backend (deployed by `bunx convex dev`)
 assets/fonts/            Montserrat (5 weights) and Anton (the holo card's wordmark), SIL OFL —
                          licences alongside; loaded in the root layout with expo-font
 scripts/                 generate-auth-keys.mjs, generate-route-types.mjs
-docs/                    Requirements
+docs/                    HANDOVER.md (start here), REQUIREMENTS.md (the original spec),
+                         FEATURES.md (what's built, in plain language)
 ```
 
 Aliases: `@/…` → `src/…`, `@convex/…` → `convex/…` (e.g. `@convex/_generated/api`).
@@ -299,7 +308,7 @@ Aliases: `@/…` → `src/…`, `@convex/…` → `convex/…` (e.g. `@convex/_g
   set `AUTH_LOG_LEVEL=DEBUG` on prod (the library would log the sign-up profile, code included).
   Deactivating someone ends every session they had (newest first; the rest by
   `users.finishSigningOut`). The team time zone can't be changed from the app (dates are GMT).
-- **Password reset** (Phase 7, the user's call: no email): an admin issues a one-time code
+- **Password reset** (Phase 7, the project lead's call: no email): an admin issues a one-time code
   (`passwords.issueResetCode`: not for themselves, a deactivated person, or someone who never
   signed up); only its SHA-256 is stored (`passwordResets`), one live code per person, valid
   `RESET_CODE.hours` (24) with `RESET_CODE.attempts` (5) wrong tries. `resetWithCode` is the one
@@ -357,9 +366,9 @@ Aliases: `@/…` → `src/…`, `@convex/…` → `convex/…` (e.g. `@convex/_g
   reason (→ changes requested); the owner then submits any task with a note (required) and a link
   (`cleanProofUrl`: parsed with `URL`, http(s) only, no user name/password, no spaces or hidden
   characters, stored as `URL.href` so a look-alike host shows as punycode; the app re-checks the
-  scheme before opening; **links only**, no screenshots, the user's call 14 Nov), which
+  scheme before opening; **links only**, no screenshots, the project lead's call 14 Nov), which
   sets progress to 100% (the button isn't held back until 100%; changes asked for leave the
-  progress alone; the user's call 14 Nov). A code
+  progress alone; the project lead's call 14 Nov). A code
   task needs a peer approval since changes were last asked for (`hasCurrentPeerApproval`, by
   request order), given by its **current** peer reviewer on a request from its **current** owner
   (a new owner or reviewer means a new review), so a verifier's changes send it back through peer
@@ -386,7 +395,7 @@ Aliases: `@/…` → `src/…`, `@convex/…` → `convex/…` (e.g. `@convex/_g
   change; `push.send` delivers them after the mutation commits, so a failed change sends
   nothing. Only active people with a phone (`users.pushToken`, one per person; a token moves to
   whoever registered it last; cleared on sign-out and deactivation) get one, never the person who
-  caused it. The moments (the user's list): a task's new owner and new peer reviewer
+  caused it. The moments (the project lead's list): a task's new owner and new peer reviewer
   (`pushNewPeople`: create, update, approveProposal); peer review requested; code approved or
   sent back; ready to verify (to `decidersOf`: the verifiers); verified or changes asked for; a
   request for more time (to its deciders) and its decision; a new proposal (to admins) and its
@@ -456,7 +465,7 @@ Aliases: `@/…` → `src/…`, `@convex/…` → `convex/…` (e.g. `@convex/_g
   role "link" Pressable is a `<div>` that Enter never clicks, so it spreads `pressOnEnter(press)`
   (every link on the website does, only while it is live where it can be disabled; the phone
   layout's links, also shown in a narrow browser window, don't yet).
-- **Forms** (modals): `HeaderCancel` (an ✕, the user's choice 14 Nov) top left; `useUnsavedGuard(initial, values)` asks before
+- **Forms** (modals): `HeaderCancel` (an ✕, the project lead's choice 14 Nov) top left; `useUnsavedGuard(initial, values)` asks before
   discarding changes (Expo Router's `usePreventRemove`; call `markSaving()` before saving);
   errors show above the save button.
 - **Feedback:** every save that succeeds confirms it with `useToast()` ("Update posted",
@@ -489,10 +498,10 @@ Aliases: `@/…` → `src/…`, `@convex/…` → `convex/…` (e.g. `@convex/_g
   `+not-found` renders `WebNotFound`. A list of many small
   pieces (a calendar's days, table rows) reads `usePageColors()` once and passes the colours down:
   the hook reads 16 CSS variables, which adds up across 40 cells. The sidebar keeps a 64 px strip in the layout and slides open
-  **over** the page while hovered or focused (the user's choice, 14 Nov), so the page never
+  **over** the page while hovered or focused (the project lead's choice, 14 Nov), so the page never
   reflows. Layout breakpoints read the **window** width, never the sidebar's, and sizes are
   percentages/flex. Don't drive layout from `onLayout` (it re-renders React on every frame of a
-  slide). **Web motion uses GSAP** (`gsap`, the user's choice), only in
+  slide). **Web motion uses GSAP** (`gsap`, the project lead's choice), only in
   `*.web.ts(x)` files with a plain `.ts(x)` twin for the app, so GSAP never reaches the iPhone
   bundle (check the iOS export). On the web a React Native view's ref is its DOM node, which GSAP
   animates; once GSAP owns a style (a width, a transform, a shadow), React's style gives only its
@@ -501,7 +510,7 @@ Aliases: `@/…` → `src/…`, `@convex/…` → `convex/…` (e.g. `@convex/_g
   ease-in-out's slow start reads as lag). Every web screen must feel interactive: hover, focus
   and press states that ease in, never snap. Reduce Motion: read it with `useWebReducedMotion()`
   (`./motion`), never Reanimated's hook directly, and set the end state at once when it's true.
-  **For now it's always false** (`RESPECT_REDUCE_MOTION_ON_WEB`, motion.web.ts): the user asked
+  **For now it's always false** (`RESPECT_REDUCE_MOTION_ON_WEB`, motion.web.ts): the project lead asked
   to see every animation in full while reviewing (11 Nov); see Open decisions.
 - **The feature, person, task and tile pages** hide the stack header and use `DetailPage` +
   `PageHeader` (back button, then the title; the task and person pages' grey line links to the
@@ -517,11 +526,14 @@ Aliases: `@/…` → `src/…`, `@convex/…` → `convex/…` (e.g. `@convex/_g
 
 After every milestone, sprint, phase or batch of fixes, run a **strict full audit of the whole
 system** (not just the changed files), then commit only if all of it is clean. If anything fails
-or conflicts, don't commit: report it, fix it or ask. Push only when asked (to `origin`).
+or conflicts, don't commit: report it, fix it or ask. Claude Code pushes only when asked (see
+Workflow).
 
 1. **Checks:** `bun run typecheck` (route types, app, backend), `bun run lint`,
    `bunx prettier --check .`, `bun run test`, `bunx expo-doctor`, and production builds:
-   `bunx expo export --platform ios` and `--platform web` (to a temp folder).
+   `bunx expo export --platform ios` and `--platform web` (to a temp folder). `expo-doctor`
+   fails today on packages already known to be out of date (docs/HANDOVER.md → Package health);
+   those don't block a commit until the team agrees the updates, but a new failure does.
 2. **Dependencies:** `bun audit`: no new critical/high advisories in what ships in the app.
 3. **Secrets:** scan the diff for keys, tokens, real email addresses and deployment names/URLs
    (the repos are public).
@@ -529,20 +541,45 @@ or conflicts, don't commit: report it, fix it or ask. Push only when asked (to `
 5. **Review the diff:** every public Convex function checks the caller first; data changes call
    `logActivity`; no page colours hard-coded (theme tokens / `usePageColors`); Reduce Motion and
    accessibility labels kept; web still works without Skia (`.web.tsx`).
-6. **Docs in step:** `docs/FEATURES.md`, this file, and the shared guide when asked.
+6. **Docs in step:** `docs/FEATURES.md` and this file; until version 1 is out, also
+   `docs/HANDOVER.md` and the README's status line when what's left changes.
 7. **No conflicts:** `git merge-tree --write-tree origin/main HEAD` exits 0 (merges cleanly).
 8. **Report honestly:** what was verified, and what only an iPhone can confirm.
 
-At the end of a phase, also run a full audit like the 9 Nov one (backend, app code, navigation and
-UX, security) and write the findings up before moving on.
+At the end of a phase, also run a full audit (backend, app code, navigation and UX, security) and
+write the findings up before moving on, as for Phases 3 to 6 (their write-ups are in the project
+lead's "System audit" doc).
+
+## Workflow
+
+- **Repos:** `origin` holds all of Cadence (`main`, every phase branch). `upstream` is the
+  Technical team's repo and holds only the starter template. Push to `origin` only, never force
+  (Claude Code: only when asked). The repos are public (see Definition of done, step 3). Where
+  `origin` should live long-term is open (docs/HANDOVER.md → Repos and branches).
+- **Convex:** each person gets their own dev deployment; the team's shared data so far is on the
+  project lead's (docs/HANDOVER.md → Convex deployments). Production doesn't exist yet.
+- **Branches:** one per phase, `cadence-phase-N`, cut from `main`. A screen or a batch of fixes
+  gets its own branch on top (`cadence-phase-N-<screen>screen`, `-fixes`, `-audit`), folded back
+  into the phase branch when done. A ticked phase goes into `main`.
+- **Packages:** bun, and `bunx expo install` for Expo and React Native packages. No new package
+  without the team agreeing to it: new work fits the packages already in use.
+- **Ask, don't guess:** anything that changes what people see or how the rules work goes to the
+  team first. Plan a phase and agree it before building.
+- **Website screens:** each was designed from references the project lead picked (Pinterest pins,
+  clips), turned into a clickable HTML mockup, approved, then built. A new screen goes the same
+  way. Layouts work from 1,000 to 1,920 px wide; motion uses GSAP (see The website layout).
+- **Phases end with a walkthrough** on iPhone and the web by an admin and a member; then the phase
+  is ticked below and in FEATURES.md.
 
 ## How to run
 
 **First-time setup**
 
 1. `bun install`
-2. `bunx convex dev` → log in, create/select the project. Writes `.env.local`
-   (`CONVEX_DEPLOYMENT`, `EXPO_PUBLIC_CONVEX_URL`). Leave it running.
+2. `bunx convex dev` → log in, create/select the project. On a project that already exists this
+   makes **your own** dev deployment, empty (pick a cloud one: the iPhone can't reach a local
+   one), so steps 3 to 5 apply to it. Writes `.env.local` (`CONVEX_DEPLOYMENT`,
+   `EXPO_PUBLIC_CONVEX_URL`). Leave it running.
 3. Auth signing keys (once per deployment): `node scripts/generate-auth-keys.mjs` then
    `bunx convex env set JWT_PRIVATE_KEY --from-file .auth-keys/jwt_private_key.txt` and
    `bunx convex env set JWKS --from-file .auth-keys/jwks.json`, then delete `.auth-keys/`.
@@ -559,27 +596,63 @@ UX, security) and write the findings up before moving on.
    `bunx convex run passwords:newResetCode "{email:'coo@example.com'}"` (prints a one-time code
    for Forgot password? on the sign-in screen; otherwise an admin uses Reset password on People).
 5. Optional, **dev only**: demo data so the Board has something to show. Switch it on for the
-   dev deployment once: `bunx convex env set CADENCE_DEMO on` (never on prod; without it both
-   commands refuse). Then `bunx convex run demo:seed` (3 demo people with `@demo.cadence.test`
+   dev deployment once: `bunx convex env set CADENCE_DEMO on` (never on prod; without it the
+   three demo commands refuse). Then `bunx convex run demo:seed` (3 demo people with `@demo.cadence.test`
    emails and no login, 3 features titled "Demo: …", 12 tasks across every status, spread over
    real users too) and `bunx convex run demo:clear` to remove it (only features a demo person
    created; the activity log is kept; it refuses while no real account is an active admin, or
    while real work or the reviewer rule points at a demo person). To try the app as an admin or a member:
    `bunx convex run demo:setRole "{email:'you@example.com',role:'admin'}"` (and back with
    `role:'member'`).
-6. Once per deployment after Phase 6 arrives: `bunx convex run features:rollUpStages` (moves
-   each unshipped feature to the stage its tasks are at; before Phase 6 nothing moved a feature
-   on). Safe to re-run. Add `--prod` for production (ask first).
+6. Once on a deployment whose features predate Phase 6: `bunx convex run features:rollUpStages`
+   (moves each unshipped feature to the stage its tasks are at; before Phase 6 nothing moved a
+   feature on). Safe to re-run. A fresh deployment doesn't need it.
 
 **Daily**
 
 - `bun run convex` — Convex dev server (pushes `convex/` on save, regenerates `_generated`).
 - `bun start` — Expo dev server; `w` for web. `bun run web` opens web directly.
-- iOS: no Mac on the main dev machine, so no iOS Simulator. Use Expo Go (App Store, SDK 58) on
+- iOS: Cadence was built on Windows, with no iOS Simulator. Use Expo Go (App Store, SDK 58) on
   an iPhone on the same Wi-Fi: sign in to the **same Expo account** in Expo Go and in the CLI.
   On Windows, `expo login`'s browser flow crashes (its `start` command splits the URL at `&`),
   so use `bunx expo login --no-browser`. If the phone can't connect, `bunx expo start --tunnel`.
+  Pushes can't be tried until the EAS project exists (see Production).
+- If Expo Go on the iPhone reports a missing native module (`ExpoAsset`, `ExponentConstants`),
+  restart Expo Go, or reinstall it: it's the app, not the code.
 - `bun run test` (Vitest + convex-test), `bun run lint`, `bun run typecheck`, `bun run format`.
+
+**Production** (not set up yet; the project lead's plan, 14 Nov: a **fresh** deployment the team
+signs up to again, with new invites; dev stays the playground). Check each step against the
+Convex and EAS docs as you go: none of it has been run yet.
+
+1. **Convex:** `bunx convex deploy` pushes `convex/` to the project's production deployment
+   (with `.env.local` pointing at dev, that's its default target; it asks first). New signing
+   keys, never dev's: `node scripts/generate-auth-keys.mjs`, then
+   `bunx convex env set --prod JWT_PRIVATE_KEY --from-file .auth-keys/jwt_private_key.txt` and
+   `bunx convex env set --prod JWKS --from-file .auth-keys/jwks.json`, then delete `.auth-keys/`.
+   Seed the real invites with `bunx convex run --prod seed:run "…"` (as in step 4 above) and send
+   each person their code. Never set `CADENCE_DEMO` there. The production URL is on the Convex
+   dashboard; keep it out of the repo.
+2. **EAS project:** `bunx eas-cli login`, then `bunx eas-cli init --account <the team's Expo
+organisation>` (creates the project under that account, not whoever is logged in, and
+   writes `extra.eas.projectId` into `app.json`; the phone needs it to register for pushes; it's
+   not a secret, so commit it) and `bunx eas-cli build:configure` (writes `eas.json`). Give the
+   production build its Convex URL as an EAS environment variable, not in `eas.json` (the repo
+   is public):
+   `bunx eas-cli env:set --environment production --name EXPO_PUBLIC_CONVEX_URL --value <production URL> --visibility sensitive`
+   (`EXPO_PUBLIC_` values end up in the app, so not `secret`), and add
+   `"environment": "production"` to the production profile in `eas.json` so the build reads it.
+3. **iPhone:** `bunx eas-cli build --platform ios --profile production` (run it in a terminal you
+   can answer: it sets up the certificates and the push key with the team's Apple Developer
+   account), then `bunx eas-cli submit --platform ios` sends it to TestFlight. The App Store
+   Connect record needs a name no other app uses; if "Cadence" is taken, use another there (the
+   name on the phone stays Cadence).
+4. **Website (EAS Hosting):** export with the production URL set in a **fresh** terminal, e.g. in
+   PowerShell `$env:EXPO_PUBLIC_CONVEX_URL = "<production URL>"; bunx expo export --platform web`,
+   then `bunx eas-cli deploy` (a preview address) and `bunx eas-cli deploy --prod`. Close that
+   terminal afterwards: the variable stays set in it, and `bun start` there would point the dev
+   app at production. EAS Hosting should serve every path to the app (`web.output: "single"`);
+   check by refreshing on a deep link.
 
 ## Phases
 
@@ -607,7 +680,7 @@ UX, security) and write the findings up before moving on.
       End-of-phase audit done 10 Nov (System audit doc, "Phase 3 audit" tab); fixes on
       `cadence-phase-3-audit`, also brought into `cadence-phase-4`. _Ticked 13 Nov: iPhone
       checks 10 Nov, member walkthrough 11 Nov, re-check 13 Nov passed except the page blur
-      behind a card on iPhone (it dims but stays sharp), parked by the user (see Open
+      behind a card on iPhone (it dims but stays sharp), parked by the project lead (see Open
       decisions)._
 - [x] **Phase 4 — Progress & extensions:** owners' updates (status, a drag bar for progress, a
       note; blocked needs one), comments and each task's history, the hourly overdue flag,
@@ -624,7 +697,7 @@ UX, security) and write the findings up before moving on.
       _Server rules, `missedDays` and the nightly job; the Logs tab (phone) and page (website),
       a person's logs, the log form, "Daily logs" on People cards. End-of-phase audit done 14 Nov
       (System audit doc, "Phase 5 audit" tab); fixes on `cadence-web-sidebar` (which also holds
-      the hover sidebar). Ticked 14 Nov: the user checked the Logs screens and the phone's save
+      the hover sidebar). Ticked 14 Nov: the project lead checked the Logs screens and the phone's save
       button on iPhone, and they passed._
 - [x] **Phase 6 — Peer review & verification:** peer review for code tasks, submit with proof,
       verification queue (admin task reviewer for admin-owned tasks), feature status rollup.
@@ -632,44 +705,59 @@ UX, security) and write the findings up before moving on.
       (`convex/reviews.ts`, `lib/reviews.ts`, `features.markShipped`); the review card and the
       owner's ask/submit sheet on the task page (phone and website panel), Reviews waiting on
       you (My Tasks), To verify and Ready to go live (Admin), In review on the waiting page, Mark
-      as live on the feature page. Links only as proof for now (the user's call). Ticked 14 Nov:
-      the user checked the review screens on iPhone and the owner's side on the website; the
+      as live on the feature page. Links only as proof for now (the project lead's call). Ticked 14 Nov:
+      the project lead checked the review screens on iPhone and the owner's side on the website; the
       end-of-phase audit is in the System audit doc's "Phase 6 audit" tab, its fixes on this
       branch._
 - [ ] **Phase 7 — Notifications & release:** push tokens, immediate pushes, digest + reminder
       crons, empty/loading/error states, EAS build to TestFlight, web deploy. Branch
-      `cadence-phase-7` (from `main`, 14 Nov). _The user's decisions (14 Nov) are below under
-      "Phase 7 decisions"._
+      `cadence-phase-7` (from `main`, 14 Nov). _The project lead's decisions (14 Nov) are below
+      under "Phase 7 decisions". Built 14 Nov: the app's identity, admin-issued reset codes,
+      whole-hour team times, the pushes, the digest and reminder, the empty/loading/error/offline
+      pass. Built 1–3 Dec: website designs for the remaining screens, a new design for Logs,
+      and Enter on every link in the website layout.
+      **Still to do** (docs/HANDOVER.md has the order): Reduce Motion back on for the website,
+      the EAS project, a fresh production deployment, the TestFlight build (and checking the
+      pushes, digest and reminder on it), the website on EAS Hosting, the end-of-phase audit and
+      a walkthrough; then tick it and merge into `main`._
 
 ## Open decisions (carry forward)
 
-- **Reduce Motion on the website is off for now** (the user's call, 11 Nov, to review the motion
+- **Reduce Motion on the website is off for now** (the project lead's call, 11 Nov, to review the motion
   in full): `RESPECT_REDUCE_MOTION_ON_WEB = false` in `src/components/web/motion.web.ts`. Set it
   back to `true` before release (Phase 7) so the sidebar, cards and buttons honour it again. The
   iPhone app is unaffected.
-- **The page blur behind a card doesn't show on iPhone** (parked by the user, 13 Nov): cards
+- **The page blur behind a card doesn't show on iPhone** (parked by the project lead, 13 Nov): cards
   open, dim the page and close as they should; the page just stays sharp. Three tries on
   `cadence-phase-2-4-walkthrough` didn't fix it (blur strength as React state, the blur created on
   the Modal's `onShow`, a tiny intensity nudge once the card settles). Likely cause: expo-blur's
   iOS view applies its blur in `draw(_:)`, which UIKit skips while the view is 0×0 and doesn't
   repeat once it's sized; expo/expo PR #52291 (merged 26 Oct) moves it to `layoutSubviews`, but
-  it isn't in expo-blur 58.0.6, the version Expo Go ships. Revisit when a release has it, or
-  with the Phase 7 dev build; web is fine.
-
+  it isn't in expo-blur 58.0.6, the version Expo Go ships and the app pins. Revisit when an
+  expo-blur release has it; a TestFlight build on 58.0.6 will most likely look the same. Web is
+  fine.
+- **Enter on the phone layout's links:** every link in the website layout opens on Enter
+  (`pressOnEnter`), but the phone layout's links, also shown in a browser window under 1,000 px,
+  don't yet.
+- **Hints screen readers don't hear on the web:** React Native Web drops `accessibilityHint`, so
+  no hint reaches a screen reader in a browser: in the website's own `web/activity/timeline.tsx`,
+  `web/person/person-header.tsx` and `web/settings/relight-card.tsx`, and in shared parts the
+  website shows too (People's cards and rows in `components/people/`, `ui/action-sheet.tsx`,
+  `ui/page-header.tsx`, `task/people-cards.tsx`, and the phone layout in a narrow window). Put the
+  words in the label instead, as `web/not-found/web-not-found.tsx` does.
 - **Known HeroUI-on-web issue:** in the web dev build, HeroUI's `Button` logs
   `[colorKit.RGB] … default color "black" will be used` (its JS colour parser can't read the
   `lab()`/`color-mix()` values theme variables resolve to on web), so the press highlight is
   black. Cosmetic, web-only; iOS is unaffected. Revisit if HeroUI adds web support.
-- **Proof is links only** (the user's call, 14 Nov): no screenshot or file upload yet, though
+- **Proof is links only** (the project lead's call, 14 Nov): no screenshot or file upload yet, though
   REQUIREMENTS.md still lists them. `verifications.proofStorageId` is kept, unused, for when
   uploads come.
-- **Phase 7 decisions** (the user's answers, 14 Nov, from the loose-ends review):
+- **Phase 7 decisions** (the project lead's answers, 14 Nov, from the loose-ends review):
   - _App identity:_ "Cadence" on the phone, bundle ID `com.xolace.cadence`, scheme `cadence`
     (set in `app.json`).
   - _Production:_ a **fresh** Convex production deployment with real invites; the team signs up
-    again there. Dev stays the playground (demo data and all); never `CADENCE_DEMO` on prod. How
-    to run gets a production section (`convex deploy`, JWT keys with `--prod`, `seed --prod`,
-    the Convex URL for the EAS and web builds).
+    again there. Dev stays the playground (demo data and all); never `CADENCE_DEMO` on prod. The
+    steps: How to run → Production.
   - _Digest and reminder times:_ **whole hours only** (the Team rules picker offers hours; one
     hourly cron checks whose hour it is; no "sent" table).
   - _Pushes:_ the spec's list (assigned; review or verification requested; verified or changes
@@ -680,38 +768,35 @@ UX, security) and write the findings up before moving on.
     more time you decide, proposals for admins); Monday checks Friday's log; the overdue list
     is tasks still in the owner's hands (not in review or submitted).
   - _Setup:_ `expo-notifications` and `expo-device` approved (`bunx expo install`); an EAS
-    project; the website on **EAS Hosting** (`eas deploy`, which serves every path to the app).
+    project; the website on **EAS Hosting** (`eas deploy`).
     `users.pushToken` holds one device per person, cleared on sign-out and deactivation.
-  - _Website layouts:_ My Tasks, Admin, the waiting page and Activity get website designs in
-    Phase 7 (ask the user for references per screen first). All built 1 Dec, one commit each on
-    its own screen branch, stacked; `cadence-phase-7` was then fast-forwarded to hold them all
-    and the screen branches were deleted (the user's call). My Tasks (`daba36c`): from the
-    user's Filko, VOXIE and calendar.me pins. Admin (`c95f391`): from their PulseTrack, Crextio
-    and Salesforce pins. Activity (`e63a1c8`): from their Tasktally and Activity Log pins, plus
-    "new since you last looked" (the sidebar count), a "N new" pill, About me and last active
-    (their asks after the mockup). The Board lists, waiting page included (`729f702`): from the
-    Board's own Learnify pin (the user's choice, no new references). The Settings group
-    (Settings, People, Team rules, Account; `6116f4a`): from the phone's own Clay Relight and
-    People designs (the user's choice). The task panel's cards (notices, more time, the review,
-    the history) come from the user's Task Management and GetDone pins, on
-    `cadence-phase-7-taskcardsscreen` (`c6d9316`). A person's work on a feature comes from their
-    Crextio, Polysure and AIZCRM pins, with what the mockup added (last active, the next-deadline
-    ring, the deadlines timeline, their week of logs), on `cadence-phase-7-personscreen`
-    (`fd1f648`). The signed-out pages come from their "Stated" login clip, as minimal as it is
-    (the user's call after a first mockup also built on their Smoove poster), on
-    `cadence-phase-7-authscreen` (`0d6959e`). Not found comes from their "404 in space" picture
-    (the 404 in the wordmark's dots, the user's pick), on `cadence-phase-7-notfoundscreen`.
-    The Logs page comes from their Tasktally pin (a feed of the week, the team column, your
-    log at the head), and a person's logs follow the same design (the user's ask), on
-    `cadence-phase-7-logsscreen`; a first redesign of only the person's page, which the user
-    had reverted except for its search, filter and side card, is `cadence-phase-7-personlogsscreen`
-    (`8749ac1`).
+  - _Website layouts:_ the remaining screens got website designs in Phase 7, each from
+    references the project lead picked, then a clickable mockup they approved (the Board, the
+    feature and task pages, the sidebar and the first Logs page had theirs earlier). My Tasks (`daba36c`): the Filko, VOXIE and
+    calendar.me pins. Admin (`c95f391`): PulseTrack, Crextio and Salesforce. Activity
+    (`e63a1c8`): Tasktally and Activity Log, plus "new since you last looked" (the sidebar
+    count), an "N new" pill, About me and last active (asked for after the mockup). The Board
+    lists, waiting page included (`729f702`): the Board's own Learnify pin. The Settings group
+    (Settings, People, Team rules, Account; `6116f4a`): the phone's own Clay Relight and People
+    designs. The task panel's cards (notices, more time, the review, the history; `c6d9316`):
+    Task Management and GetDone. A person's work on a feature (`fd1f648`): Crextio, Polysure and
+    AIZCRM, plus what the mockup added (last active, the next-deadline ring, the deadlines
+    timeline, their week of logs). The signed-out pages (`0d6959e`): the "Stated" login clip,
+    kept as minimal as it is (a first mockup on a Smoove poster was turned down). Not found
+    (`8308a01`): a "404 in space" picture, the 404 drawn in the wordmark's dots. The Logs page
+    and each person's logs (`8749ac1`, `d3e4b31`): the Tasktally pin (a feed of the week, the
+    team column, your log at the head); a first redesign of only the person's page was reverted
+    except for its search, filter and side card. Enter on every website link: `08c8d44`.
+    Each screen was built on its own branch, stacked, and `cadence-phase-7` was fast-forwarded
+    to hold them all (1 Dec, then 4 Dec at `08c8d44`). The last six screen branches
+    (`cadence-phase-7-taskcardsscreen` to `-logsscreen`) are still on `origin` and hold nothing
+    `cadence-phase-7` doesn't, so they can be deleted.
   - _Password reset:_ an **admin-issued one-time reset code**: an admin taps Reset password on
     a person's People card and gets a code to hand over, like invite codes. No email (Resend
     stays postponed).
-- **Phase numbers:** REQUIREMENTS.md numbers the build phases differently (its 5 and 6 are this
-  file's 6 and 7, and it says v1 launches after its phase 6). This file's numbering is the one
-  in use.
+- **Phase numbers:** REQUIREMENTS.md numbers the build phases differently: Settings became a
+  phase of its own (3 here), so its 3 to 6 are this file's 4 to 7, and its "v1 launches after
+  phase 6" means Phase 7 here. This file's numbering is the one in use.
 
 <!-- convex-ai-start -->
 

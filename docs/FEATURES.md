@@ -4,7 +4,7 @@ What every part of Cadence does and why it's there, in plain language. Keep this
 with each phase (see [CLAUDE.md](../CLAUDE.md) → Phases). The full spec is
 [REQUIREMENTS.md](REQUIREMENTS.md).
 
-_As of 14 Nov 2026: Phases 1 to 6 are done (sign-in and roles; features, tasks, proposals and the Board; the Settings tab with People and Team rules; progress, comments, requests for more time and the Activity page; daily logs; peer review, verification and feature stages). Phase 7 (notifications and release) is next._
+_As of 12 Dec 2026: Phases 1 to 6 are done (sign-in and roles; features, tasks, proposals and the Board; the Settings tab with People and Team rules; progress, comments, requests for more time and the Activity page; daily logs; peer review, verification and feature stages). Phase 7 (notifications and release) is built but not released: the pushes, the morning digest and the log reminder reach phones once the app is on TestFlight, and every screen now has its website design. What's left is under [Coming next](#coming-next)._
 
 ## What Cadence is for
 
@@ -30,8 +30,9 @@ website rather than a phone: a sidebar instead of the tab bar, forms that open a
 page, and its own Board ([The Board on a computer](#the-board-on-a-computer)). In a narrower
 window, or in a phone's browser, it looks like the app.
 
-Built so far: everything below except notifications, which come in Phase 7 (see
-[Coming next](#coming-next)).
+Everything below is built. The pushes, the morning digest and the log reminder (under
+[Behind the scenes](#behind-the-scenes)) start reaching phones once the iPhone app is installed
+from TestFlight, which is still to come (see [Coming next](#coming-next)).
 
 ## Key ideas
 
@@ -76,8 +77,8 @@ again. Everything here is built; the TestFlight build and the web deploy finish 
 
 ### Step by step
 
-The whole system, from joining the team to shipping a feature. Steps 1 to 10 are built; the
-last arrives in Phase 7.
+The whole system, from joining the team to shipping a feature. Steps 1 to 10 are built and in
+use; step 11 is built and waits for the release.
 
 1. **Join (built).** The admin invites an email with a role and a title (e.g. CTO). The person
    signs up with that email; nobody else can. Admins plan and decide; members do the work.
@@ -123,10 +124,11 @@ last arrives in Phase 7.
     starts, **Internal testing** once every task is verified (back to In progress if that
     changes). An admin then taps **Mark as live** and it's **Shipped**, for good. A shipped
     feature takes no new work.
-11. **Notifications and release (Phase 7, being built).** Pushes for the moments that need you
-    (Pushes, under Behind the scenes, has the list); an 8am digest of your tasks due within 48
-    hours, your overdue ones, everything waiting on you and a missing log; an 8pm weekday reminder
-    if today's log isn't in. Then a TestFlight build and a web deploy.
+11. **Notifications and release (Phase 7: built, not released).** Pushes for the moments that
+    need you (Pushes, under Behind the scenes, has the list); an 8am digest of your tasks due
+    within 48 hours, your overdue ones, everything waiting on you and a missing log; an 8pm
+    weekday reminder if today's log isn't in. Still to come: the TestFlight build, which brings
+    them to phones, and the website going live.
 
 ### Whose move it is
 
@@ -1030,12 +1032,16 @@ A few things work without a screen of their own.
 
 ## Coming next
 
-Phases 1 to 6 are done, daily logs and peer review and verification included (both above). One
-more phase completes version 1.
+Phases 1 to 6 are done, and Phase 7's notifications and website designs are built. What's left
+before version 1 is live:
 
-| Phase                        | What it adds                                                                                                                                                                                                                                                                                                      |
-| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 7. Notifications and release | One 8am digest: your tasks due in 48 hours, your overdue tasks, reviews waiting on you, and yesterday's missing log. Instant pushes only for assignments, review requests, verifications and decisions. An 8pm reminder on weekdays if your log isn't in. Then a TestFlight build and the web version going live. |
+| Still to do                     | What it means                                                                                                                                      |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The iPhone app on TestFlight    | The team installs Cadence from TestFlight, and the pushes, the morning digest and the log reminder start arriving                                  |
+| The website online              | The website gets its own address, for planning on a computer                                                                                       |
+| A fresh live copy of Cadence    | Everyone signs up again there with a new invite; the copy used so far stays for trying things out (demo data and all)                              |
+| Animations follow Reduce Motion | On the website, animations play in full for now while the team reviews them; with Reduce Motion on, they'll show the end at once, as on the iPhone |
+| A last check                    | A full audit and a walkthrough on iPhone and the web, then version 1 is done                                                                       |
 
 After version 1: a team health dashboard (features on track, overdue counts, log consistency),
 GitHub links for code tasks, a contribution graph and an Android build.
