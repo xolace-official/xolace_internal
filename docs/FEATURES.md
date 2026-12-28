@@ -355,10 +355,9 @@ Pinterest, instead of the phone's tiles. Everything on the phone's Board is stil
   another and slip out first as it closes, and the icons stay where they are. The page never
   moves. Tabbing into it opens it too, and Esc closes it; on a touch screen, tap the Cadence
   mark.
-- **Motion, for now:** while the team reviews the website's animations, they play in full even
-  when the computer asks for less motion (Windows' "Animation effects" off, or the Mac's "Reduce
-  motion" on): the sidebar's slide, the cards lifting and the liquid buttons. Before release,
-  Reduce Motion will switch them instantly again. The iPhone app still follows Reduce Motion.
+- **Motion:** when the computer asks for less motion (Windows' "Animation effects" off, or the
+  Mac's "Reduce motion" on), the sidebar's slide, the cards lifting and the liquid buttons switch
+  instantly instead of moving, as on the iPhone.
 - **The top** shows the date and a welcome, a search box (tasks, features and people; press **/**
   to jump to it, **Esc** to clear it), a bell that opens Activity, and you (your account).
 - **The title row** has **New feature** for admins or **Propose a task** for members. Under it, a
@@ -1035,13 +1034,12 @@ A few things work without a screen of their own.
 Phases 1 to 6 are done, and Phase 7's notifications and website designs are built. What's left
 before version 1 is live:
 
-| Still to do                     | What it means                                                                                                                                      |
-| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The iPhone app on TestFlight    | The team installs Cadence from TestFlight, and the pushes, the morning digest and the log reminder start arriving                                  |
-| The website online              | The website gets its own address, for planning on a computer                                                                                       |
-| A fresh live copy of Cadence    | Everyone signs up again there with a new invite; the copy used so far stays for trying things out (demo data and all)                              |
-| Animations follow Reduce Motion | On the website, animations play in full for now while the team reviews them; with Reduce Motion on, they'll show the end at once, as on the iPhone |
-| A last check                    | A full audit and a walkthrough on iPhone and the web, then version 1 is done                                                                       |
+| Still to do                  | What it means                                                                                                         |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| The iPhone app on TestFlight | The team installs Cadence from TestFlight, and the pushes, the morning digest and the log reminder start arriving     |
+| The website online           | The website gets its own address, for planning on a computer                                                          |
+| A fresh live copy of Cadence | Everyone signs up again there with a new invite; the copy used so far stays for trying things out (demo data and all) |
+| A last check                 | A full audit and a walkthrough on iPhone and the web, then version 1 is done                                          |
 
 After version 1: a team health dashboard (features on track, overdue counts, log consistency),
 GitHub links for code tasks, a contribution graph and an Android build.

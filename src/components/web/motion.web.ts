@@ -3,12 +3,11 @@ import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import { useReducedMotion } from "react-native-reanimated";
 
 /**
- * For now the website plays its motion in full even when the computer asks for reduced motion
- * (Windows "Animation effects" off, the Mac's "Reduce motion" on): the team asked to see and
- * judge every animation first (11 Nov). Set this back to `true` before release (Phase 7), so
- * Reduce Motion switches the sidebar, the cards and the buttons instantly again.
+ * The website follows the computer's reduced motion setting (Windows "Animation effects" off, the
+ * Mac's "Reduce motion" on): the sidebar, the cards and the buttons switch instantly. Set this to
+ * `false` only to review every animation in full, and never in a release.
  */
-export const RESPECT_REDUCE_MOTION_ON_WEB = false;
+export const RESPECT_REDUCE_MOTION_ON_WEB = true;
 
 /** The website's Reduce Motion: the computer's setting, unless switched off above. */
 export function useWebReducedMotion(): boolean {

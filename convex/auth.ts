@@ -20,8 +20,8 @@ import { normalizeInviteCode } from "./lib/inviteCodes";
  * - Sign-up: `createOrUpdateUser` only creates a user for an email with an unused, unexpired
  *   invite and its one-time code (convex/lib/accounts.ts). Every refusal reads the same.
  * - Sign-up for an email that already has an account is refused before the library sees it
- *   (`refuseSignUpForExistingAccounts`): the library would otherwise check the password there,
- *   with no limit on attempts, and sign the person in on a match.
+ *   (`refuseSignUpForExistingAccounts`): the library would otherwise check the password there
+ *   and sign the person in on a match.
  * - Sign-in: `beforeSessionCreation` rejects deactivated users.
  * Errors are ConvexErrors so the app can show their message.
  */
@@ -57,7 +57,7 @@ const password = Password({
 
 /**
  * Sign-up is for new accounts only. For an email that already has one, Convex Auth's Password
- * provider checks the password inside sign-up (no rate limit, unlike sign-in) and signs the
+ * provider checks the password inside sign-up (with no rate limit before 0.0.99) and signs the
  * person in on a match, skipping the invite check. So sign-up refuses those emails first, with
  * the same message as every other refusal (it never reveals who has an account). Convex Auth
  * reads a credentials provider's `authorize` from its `options` (merged over the provider), so

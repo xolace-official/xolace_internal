@@ -27,8 +27,9 @@ stand until the team changes them.
   shared kit in `src/components/ui/`.
 - **Graphics:** `@shopify/react-native-skia` for the welcome dot animation on iOS (Skia is in Expo
   Go); the web build uses a plain 2D canvas instead (`*.web.tsx`) to avoid Skia's WebAssembly.
-- **Backend:** Convex (database, functions, auth, crons). Convex Auth 0.0.96 with the
-  Password provider. Stay on 0.0.x until Convex Auth 2.0 is production-ready.
+- **Backend:** Convex (database, functions, auth, crons). Convex Auth 0.0.101 with the
+  Password provider. Never go below 0.0.99 (earlier versions have critical advisories). Stay on
+  0.0.x: 2.0 is out, but moving to it is a migration for the team to decide on.
 - **Package manager:** bun (`bun install`, `bun add`, `bunx …`). Use `bunx expo install` for
   Expo/React Native packages so versions match the SDK.
 
@@ -302,8 +303,8 @@ Aliases: `@/…` → `src/…`, `@convex/…` → `convex/…` (e.g. `@convex/_g
   code, already registered — shows the same `INVITE_REJECTED_MESSAGE`, so sign-up never reveals
   who is invited. An email that already has an account is refused before Convex Auth sees the
   sign-up (`refuseSignUpForExistingAccounts`, convex/auth.ts): the library would otherwise check
-  the password there with no attempt limit and sign the person in on a match. It wraps the
-  provider's `options.authorize` (a library internal): re-run convex/tests/auth.test.ts after any
+  the password there (with no attempt limit before 0.0.99) and sign the person in on a match.
+  It wraps the provider's `options.authorize` (a library internal): re-run convex/tests/auth.test.ts after any
   Convex Auth upgrade. Codes are cleared once used and never written to the activity log; never
   set `AUTH_LOG_LEVEL=DEBUG` on prod (the library would log the sign-up profile, code included).
   Deactivating someone ends every session they had (newest first; the rest by
@@ -510,8 +511,8 @@ Aliases: `@/…` → `src/…`, `@convex/…` → `convex/…` (e.g. `@convex/_g
   ease-in-out's slow start reads as lag). Every web screen must feel interactive: hover, focus
   and press states that ease in, never snap. Reduce Motion: read it with `useWebReducedMotion()`
   (`./motion`), never Reanimated's hook directly, and set the end state at once when it's true.
-  **For now it's always false** (`RESPECT_REDUCE_MOTION_ON_WEB`, motion.web.ts): the project lead asked
-  to see every animation in full while reviewing (11 Nov); see Open decisions.
+  `RESPECT_REDUCE_MOTION_ON_WEB` (motion.web.ts) can switch that off to review the motion in full;
+  it must be `true` in a release.
 - **The feature, person, task and tile pages** hide the stack header and use `DetailPage` +
   `PageHeader` (back button, then the title; the task and person pages' grey line links to the
   feature). A feature's progress is
@@ -531,9 +532,9 @@ Workflow).
 
 1. **Checks:** `bun run typecheck` (route types, app, backend), `bun run lint`,
    `bunx prettier --check .`, `bun run test`, `bunx expo-doctor`, and production builds:
-   `bunx expo export --platform ios` and `--platform web` (to a temp folder). `expo-doctor`
-   fails today on packages already known to be out of date (docs/HANDOVER.md → Package health);
-   those don't block a commit until the team agrees the updates, but a new failure does.
+   `bunx expo export --platform ios` and `--platform web` (to a temp folder). When
+   `expo-doctor` only reports newly published package versions, agree the update with the team;
+   that alone doesn't block a commit (docs/HANDOVER.md → Package health).
 2. **Dependencies:** `bun audit`: no new critical/high advisories in what ships in the app.
 3. **Secrets:** scan the diff for keys, tokens, real email addresses and deployment names/URLs
    (the repos are public).
@@ -716,25 +717,22 @@ organisation>` (creates the project under that account, not whoever is logged in
       whole-hour team times, the pushes, the digest and reminder, the empty/loading/error/offline
       pass. Built 1–3 Dec: website designs for the remaining screens, a new design for Logs,
       and Enter on every link in the website layout.
-      **Still to do** (docs/HANDOVER.md has the order): Reduce Motion back on for the website,
-      the EAS project, a fresh production deployment, the TestFlight build (and checking the
-      pushes, digest and reminder on it), the website on EAS Hosting, the end-of-phase audit and
+      Reduce Motion back on for the website and packages updated 28 Dec
+      (`cadence-phase-7-release-prep`).
+      **Still to do** (docs/HANDOVER.md has the order): the EAS project, a fresh
+      production deployment, the TestFlight build (and checking the pushes, digest and reminder on it), the website on EAS Hosting, the end-of-phase audit and
       a walkthrough; then tick it and merge into `main`._
 
 ## Open decisions (carry forward)
 
-- **Reduce Motion on the website is off for now** (the project lead's call, 11 Nov, to review the motion
-  in full): `RESPECT_REDUCE_MOTION_ON_WEB = false` in `src/components/web/motion.web.ts`. Set it
-  back to `true` before release (Phase 7) so the sidebar, cards and buttons honour it again. The
-  iPhone app is unaffected.
 - **The page blur behind a card doesn't show on iPhone** (parked by the project lead, 13 Nov): cards
   open, dim the page and close as they should; the page just stays sharp. Three tries on
   `cadence-phase-2-4-walkthrough` didn't fix it (blur strength as React state, the blur created on
   the Modal's `onShow`, a tiny intensity nudge once the card settles). Likely cause: expo-blur's
   iOS view applies its blur in `draw(_:)`, which UIKit skips while the view is 0×0 and doesn't
   repeat once it's sized; expo/expo PR #52291 (merged 26 Oct) moves it to `layoutSubviews`, but
-  it isn't in expo-blur 58.0.6, the version Expo Go ships and the app pins. Revisit when an
-  expo-blur release has it; a TestFlight build on 58.0.6 will most likely look the same. Web is
+  it isn't in expo-blur 58.0.7, the version the app uses. Revisit when an
+  expo-blur release has it; a TestFlight build on 58.0.7 will most likely look the same. Web is
   fine.
 - **Enter on the phone layout's links:** every link in the website layout opens on Enter
   (`pressOnEnter`), but the phone layout's links, also shown in a browser window under 1,000 px,

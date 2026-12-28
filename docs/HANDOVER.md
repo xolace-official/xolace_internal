@@ -28,9 +28,9 @@ stand until the team changes them.
     theirs earlier);
   - every link in the website layout opens on Enter.
 - **Not started:** the release itself (EAS project, TestFlight, a production Convex deployment,
-  the website online), Reduce Motion back on for the website, and Phase 7's end-of-phase audit.
-  The checklist is below.
-- Nothing has been worked on since 4 Dec 2026.
+  the website online), and Phase 7's end-of-phase audit. The checklist is below.
+- **28 Dec 2026**, on `cadence-phase-7-release-prep`: Reduce Motion is back on for the website,
+  and Convex Auth, Convex and the Expo packages are updated (Package health, below).
 
 ## The docs
 
@@ -97,10 +97,9 @@ The new owner needs these from the project lead (none of it belongs in the repo)
 In this order. The commands are in CLAUDE.md → How to run → Production.
 
 1. **Get running** (CLAUDE.md → How to run, and Convex deployments above).
-2. **Reduce Motion on the website.** Set `RESPECT_REDUCE_MOTION_ON_WEB` back to `true` in
-   `src/components/web/motion.web.ts` (it was turned off so the team could review every animation
-   in full). Then check the website with the computer's Reduce Motion setting on: things should
-   appear in place without moving.
+2. **Reduce Motion on the website.** Switched back on (28 Dec). Still to check: the signed-in
+   website with the computer's Reduce Motion setting on; things should appear in place without
+   moving.
 3. **The EAS project**, under the team's Expo organisation (`--account`), and its `eas.json`.
    This writes the project id into `app.json` (`extra.eas.projectId`), which the phone needs
    before it can register for pushes. The id isn't a secret; commit it.
@@ -136,12 +135,12 @@ All in CLAUDE.md → Open decisions, with the detail:
 - On the web, screen readers never hear an `accessibilityHint` (React Native Web drops it), in the
   website's own screens and in shared parts the website shows too.
 
-**Package health** (checked 12 Dec 2026; the lockfile hasn't changed since 14 Nov, but new
-advisories keep being published): `bun audit` reports 34 advisories, 1 critical and 13 high. Most
-are in build and lint tooling (cross-spawn, node-forge, zod); `ws` comes in through the `convex`
-package itself, which pins 8.21.0, so it waits on a Convex release. `bunx expo-doctor` reports 11
-packages out of date (`bunx expo install --check`), so it fails until they're updated. Both need
-package changes, so agree them with the team first.
+**Package health** (checked 28 Dec 2026): Convex Auth went from 0.0.96 to 0.0.101, which fixes three
+critical advisories; **redeploy `convex/` to every deployment in use to get the fix there**.
+Convex went to 1.52.0, and the Expo packages to the versions SDK 58 expects. `bun audit` still
+reports 42 advisories, 2 critical and 14 high, all in packages other packages bring in: both
+critical ones are in lint and test tooling (cross-spawn, vite). New advisories keep being
+published, so check again before release. Package changes need the team's agreement first.
 
 ## How the work has been done
 
