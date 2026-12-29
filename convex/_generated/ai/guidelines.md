@@ -162,8 +162,8 @@ export default defineSchema({
   results: defineTable(
     v.union(
       v.object({ kind: v.literal("error"), errorMessage: v.string() }),
-      v.object({ kind: v.literal("success"), value: v.number() })
-    )
+      v.object({ kind: v.literal("success"), value: v.number() }),
+    ),
   ),
 });
 ```
