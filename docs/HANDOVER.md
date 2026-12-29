@@ -55,7 +55,6 @@ reads the same for a person.
 | Branch                                     | Where        | What's on it                                                                                   |
 | ------------------------------------------ | ------------ | ---------------------------------------------------------------------------------------------- |
 | `main`                                     | Team's repo  | All of Cadence so far: every phase, then the phone-only redesign. **Start new branches here.** |
-| `cadence-mobile-only`                      | Team's repo  | The phone-only redesign, merged into `main` on 29 Dec 2026                                     |
 | `main`, `cadence-phase-*`, `cadence-web-*` | The old repo | History. The team's `main` already contains Phases 1 to 7                                      |
 
 ## Convex deployments
