@@ -60,7 +60,7 @@ function RootNavigator(): JSX.Element {
     if (isReady || (shellReady && isOffline)) void SplashScreen.hideAsync();
   }, [isReady, shellReady, isOffline]);
 
-  // Mount the navigator only once auth is known, so a refresh on web keeps its URL
+  // Mount the navigator only once auth is known, so a link into the app opens its page
   // instead of bouncing through the sign-in screen.
   if (!isReady) return <LoadingScreen />;
 

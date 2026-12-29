@@ -24,15 +24,15 @@ export const FEATURE_STATUS_LABELS: Record<FeatureStatus, string> = {
 };
 
 export const TASK_STATUS_LABELS: Record<TaskStatus, string> = {
-  proposed: "Proposed",
+  proposed: "Idea",
   declined: "Declined",
   todo: "To do",
   in_progress: "In progress",
   blocked: "Blocked",
-  in_peer_review: "In peer review",
-  submitted: "Submitted",
-  verified: "Verified",
-  changes_requested: "Changes requested",
+  in_peer_review: "In code review",
+  submitted: "Being checked",
+  verified: "Done",
+  changes_requested: "Changes asked for",
 };
 
 /** Board filter order: the workflow from start to finish. */
@@ -59,11 +59,11 @@ export const TASK_KIND_LABELS: Record<TaskKind, string> = {
   design: "Design",
   content: "Content",
   operations: "Operations",
-  other: "Other",
+  other: "Something else",
 };
 export const KIND_ORDER: readonly TaskKind[] = ["code", "design", "content", "operations", "other"];
 
 export const EXTENSION_TYPE_LABELS: Record<ExtensionType, string> = {
-  scope_change: "Scope change",
-  other: "Other",
+  scope_change: "The work grew",
+  other: "Something else",
 };

@@ -1,7 +1,9 @@
 import { useMutation } from "convex/react";
+import { isRunningInExpoGo } from "expo";
 import Constants from "expo-constants";
 import * as Device from "expo-device";
 import * as Notifications from "expo-notifications";
+import { AndroidImportance } from "expo-notifications";
 import { useRouter, type Href } from "expo-router";
 import { useEffect } from "react";
 import { Platform } from "react-native";
@@ -11,11 +13,12 @@ import { api } from "@convex/_generated/api";
 /**
  * Pushes on the phone (Phase 7; the server sends them: convex/push.ts). Signed in and active,
  * the app asks once for permission, registers this phone's Expo push token, and opens what a push
- * is about when it's tapped (its `url`: a task, My Tasks for the digest, today's log for the
- * reminder), even from a cold start. iOS first (Android
- * needs a notification channel, later). A token needs the EAS project id (app.json →
- * extra.eas.projectId, set when the EAS project is created); without it, nothing registers.
- * Web: push.web.tsx (nothing to do).
+ * is about when it's tapped (its `url`: a task, a talk, My Tasks for the digest, today's log for the
+ * reminder), even from a cold start. iPhone and Android; Android shows them through one
+ * notification channel, which has to exist before it asks for permission.
+ * Expo Go can't register for pushes (on Android the library throws), so there nothing registers
+ * and nobody is asked; everything waiting still shows in the app. An installed build also needs
+ * the EAS project id (app.json → extra.eas.projectId) and, on Android, a Firebase (FCM) key.
  */
 
 // A push that arrives while the app is open still shows its banner.
@@ -38,9 +41,13 @@ function easProjectId(): string | undefined {
 // Pushes already opened, so the cold-start one isn't opened again on the next mount.
 const opened = new Set<string>();
 
-/** The pages a push may open: a task, My Tasks (the digest) or today's log (the reminder). */
+/** The pages a push may open: a task, a talk, My Tasks (the digest), today's log (the
+ * reminder) or Activity (a problem reported). */
 function opensInApp(url: string): boolean {
-  return /^\/tasks\/[A-Za-z0-9]+$/.test(url) || url === "/my-tasks" || url === "/logs/write";
+  return (
+    /^\/(tasks|talks)\/[A-Za-z0-9]+$/.test(url) ||
+    ["/my-tasks", "/logs/write", "/activity"].includes(url)
+  );
 }
 
 /** Registers the phone and handles taps. Render once, inside the signed-in area. */
@@ -52,8 +59,15 @@ export function PushRegistration(): null {
     let cancelled = false;
     void (async () => {
       const projectId = easProjectId();
-      if (Platform.OS !== "ios" || !Device.isDevice || projectId === undefined) return;
+      if (isRunningInExpoGo() || !Device.isDevice || projectId === undefined) return;
       try {
+        if (Platform.OS === "android") {
+          // Pushes without a channel of their own arrive on "default" (Expo's push service).
+          await Notifications.setNotificationChannelAsync("default", {
+            name: "Tasks and reminders",
+            importance: AndroidImportance.HIGH,
+          });
+        }
         let { status } = await Notifications.getPermissionsAsync();
         if (status !== "granted") ({ status } = await Notifications.requestPermissionsAsync());
         if (status !== "granted" || cancelled) return;

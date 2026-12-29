@@ -1,88 +1,121 @@
-import { Ionicons } from "@expo/vector-icons";
 import { Tabs } from "expo-router/js-tabs";
-import { useThemeColor } from "heroui-native";
-import type { ComponentProps, JSX } from "react";
-import type { ColorValue } from "react-native";
+import type { JSX } from "react";
+import { View } from "react-native";
 import { useReducedMotion } from "react-native-reanimated";
 
+import { NewDot, useUnseen } from "@/components/ui/bell-button";
+import { useToCheck } from "@/components/task/use-to-check";
+import { Sym, symbols, type SymbolSpec } from "@/components/ui/sym";
+import { usePageColors } from "@/components/ui/theme";
 import { layout } from "@/constants/theme";
-import { useSignedInUser } from "@/lib/use-current-user";
-import { useIsDesktop } from "@/lib/use-desktop";
+import { tick } from "@/lib/haptics";
+import { useNow } from "@/lib/use-now";
 
-type IoniconName = ComponentProps<typeof Ionicons>["name"];
+/** A tab's icon: an outline, filled in while its tab is open, as on the phone's own tab bars. */
+function tabIcon(symbol: SymbolSpec, symbolOn: SymbolSpec) {
+  return function TabIcon({ focused }: { focused: boolean }): JSX.Element {
+    const c = usePageColors();
+    return (
+      <Sym
+        symbol={focused ? symbolOn : symbol}
+        size={layout.tabIconSize}
+        color={focused ? c.primaryText : c.muted}
+      />
+    );
+  };
+}
 
-function TabIcon({ name, color }: { name: IoniconName; color: ColorValue }): JSX.Element {
-  // RN 0.88's `ColorValue` also admits `null` and processed numbers, which Ionicons rejects.
-  const iconColor = color === null || typeof color === "number" ? undefined : color;
-  return <Ionicons name={name} size={layout.tabIconSize} color={iconColor} />;
+const ICONS = {
+  board: tabIcon(symbols.tabBoard, symbols.tabBoardOn),
+  tasks: tabIcon(symbols.tabTasks, symbols.tabTasksOn),
+  talks: tabIcon(symbols.tabTalks, symbols.tabTalksOn),
+  logs: tabIcon(symbols.tabLogs, symbols.tabLogsOn),
+  profile: tabIcon(symbols.tabProfile, symbols.tabProfileOn),
+};
+
+const PersonIcon = ICONS.profile;
+const ListIcon = ICONS.tasks;
+
+/** Tasks' icon, with a red dot while something waits for your answer (its To check part). */
+function TasksIcon({ focused }: { focused: boolean }): JSX.Element {
+  const toCheck = useToCheck(useNow())?.length ?? 0;
+  return (
+    <View>
+      <ListIcon focused={focused} />
+      {toCheck > 0 ? <NewDot style={{ top: -2, right: -4 }} /> : null}
+    </View>
+  );
+}
+
+/** Profile's icon, with a red dot while its bell has something new. */
+function ProfileIcon({ focused }: { focused: boolean }): JSX.Element {
+  const unseen = useUnseen();
+  return (
+    <View>
+      <PersonIcon focused={focused} />
+      {unseen > 0 ? <NewDot style={{ top: -2, right: -4 }} /> : null}
+    </View>
+  );
 }
 
 /** The tab bar. The parent (app) layout has already loaded the signed-in user. */
 export default function TabsLayout(): JSX.Element {
-  const user = useSignedInUser();
+  const unseen = useUnseen();
+  const toCheck = useToCheck(useNow())?.length ?? 0;
   const reduceMotion = useReducedMotion();
-  // On a wide browser window the sidebar (src/components/web/sidebar.web.tsx) replaces the tab bar.
-  const desktop = useIsDesktop();
-  const [foreground, muted, border, background] = useThemeColor([
-    "foreground",
-    "muted",
-    "border",
-    "background",
-  ]);
+  const c = usePageColors();
 
   return (
     <Tabs
+      screenListeners={{ tabPress: tick }}
       screenOptions={{
         // Switching tabs: the new one slides in a little and fades up (none with Reduce Motion).
-        animation: reduceMotion || desktop ? "none" : "shift",
+        animation: reduceMotion ? "none" : "shift",
         headerShown: false,
-        tabBarActiveTintColor: foreground,
-        tabBarInactiveTintColor: muted,
+        tabBarActiveTintColor: c.primaryText,
+        tabBarInactiveTintColor: c.muted,
         // The bar is the page's colour (black or off-white) on every tab, with a hairline above.
-        tabBarStyle: desktop
-          ? { display: "none" }
-          : { backgroundColor: background, borderTopColor: border },
-        sceneStyle: { backgroundColor: background },
+        tabBarStyle: { backgroundColor: c.page, borderTopColor: c.hairline },
+        sceneStyle: { backgroundColor: c.page },
       }}
     >
       <Tabs.Screen
         name="index"
         options={{
           title: "Board",
-          tabBarIcon: ({ color }) => <TabIcon name="albums-outline" color={color} />,
+          tabBarIcon: ICONS.board,
         }}
       />
       <Tabs.Screen
         name="my-tasks"
         options={{
-          title: "My Tasks",
-          tabBarIcon: ({ color }) => <TabIcon name="checkbox-outline" color={color} />,
+          title: "Tasks",
+          tabBarIcon: TasksIcon,
+          tabBarAccessibilityLabel: toCheck > 0 ? `Tasks, ${toCheck} to check` : "Tasks",
+        }}
+      />
+      <Tabs.Screen
+        name="talks"
+        options={{
+          title: "Talks",
+          tabBarIcon: ICONS.talks,
         }}
       />
       <Tabs.Screen
         name="logs"
         options={{
           title: "Logs",
-          tabBarIcon: ({ color }) => <TabIcon name="journal-outline" color={color} />,
+          tabBarIcon: ICONS.logs,
         }}
       />
       <Tabs.Screen
-        name="settings"
+        name="profile"
         options={{
-          title: "Settings",
-          tabBarIcon: ({ color }) => <TabIcon name="settings-outline" color={color} />,
+          title: "Profile",
+          tabBarIcon: ProfileIcon,
+          tabBarAccessibilityLabel: unseen > 0 ? "Profile, new activity" : "Profile",
         }}
       />
-      {/* UI-only: the admin tab is hidden from members, but every admin function also checks on the server. */}
-      <Tabs.Protected guard={user.role === "admin"}>
-        <Tabs.Screen
-          name="admin"
-          options={{
-            title: "Admin",
-            tabBarIcon: ({ color }) => <TabIcon name="shield-checkmark-outline" color={color} />,
-          }}
-        />
-      </Tabs.Protected>
     </Tabs>
   );
 }
