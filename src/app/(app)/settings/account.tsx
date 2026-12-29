@@ -1,67 +1,112 @@
-import type { JSX } from "react";
-import { Text, View } from "react-native";
+import { useRef, useState, type JSX } from "react";
+import { ActivityIndicator, Pressable, View } from "react-native";
 
-import { useSignOut } from "@/components/settings/use-sign-out";
-import { DetailPage, useGoBack, usePageSize } from "@/components/ui/detail-page";
-import { PageHeader } from "@/components/ui/page-header";
-import { Panel } from "@/components/ui/panel";
-import { PillButton } from "@/components/ui/pill-button";
-import { RolePill } from "@/components/ui/role-pill";
-import { fonts, usePageColors } from "@/components/ui/theme";
-import { WebAccount } from "@/components/web/settings/web-account";
-import { useIsDesktop } from "@/lib/use-desktop";
+import { FormError } from "@/components/planning/form-error";
+import { Avatar } from "@/components/people/avatar";
+import {
+  DETAILS,
+  DetailSheet,
+  PasswordSheet,
+  type Detail,
+} from "@/components/settings/account-sheets";
+import { AnswerRow } from "@/components/settings/answer-row";
+import { PictureSheet, type PictureChoice } from "@/components/settings/picture-sheet";
+import { SettingNote } from "@/components/settings/setting-row";
+import { useChangePicture } from "@/components/settings/use-change-picture";
+import { DetailPage } from "@/components/ui/detail-page";
+import { Sym, symbols } from "@/components/ui/sym";
+import { usePageColors } from "@/components/ui/theme";
 import { useSignedInUser } from "@/lib/use-current-user";
 
-/**
- * Settings → Account & security: who you are on Cadence, and sign out. On a wide browser window
- * it's the website's page (WebAccount, in the Settings frame).
- */
+const PICTURE = 116;
+
+/** Your account: your picture and each line about you. Tap one to change it; the email stays. */
 export default function AccountScreen(): JSX.Element {
-  return useIsDesktop() ? <WebAccount /> : <PhoneAccount />;
-}
-
-function PhoneAccount(): JSX.Element {
   const user = useSignedInUser();
-  const { signOut, isSigningOut, error } = useSignOut();
-  const goBack = useGoBack();
-  const { s, content } = usePageSize();
   const c = usePageColors();
+  const picture = useChangePicture();
+  const [open, setOpen] = useState<Detail | "password" | "picture" | null>(null);
+  const chosen = useRef<PictureChoice | null>(null);
 
-  const row = (label: string, value: string) => (
-    <View style={{ gap: 2 }}>
-      <Text style={{ fontFamily: fonts.medium, fontSize: 13, color: c.muted }}>{label}</Text>
-      <Text selectable style={{ fontFamily: fonts.semibold, fontSize: 16, color: c.text }}>
-        {value}
-      </Text>
-    </View>
+  const closePicture = () => {
+    const choice = chosen.current;
+    chosen.current = null;
+    setOpen(null);
+    if (choice === null) return;
+    // The camera and photos are screens of the phone's own: let the card leave first.
+    setTimeout(() => void (choice === "remove" ? picture.remove() : picture.pick(choice)), 60);
+  };
+
+  const detail = (key: Detail, isFirst = false) => (
+    <AnswerRow
+      question={DETAILS[key].label}
+      answer={user[key] === "" ? "Add a few words" : user[key]}
+      isEmpty={user[key] === ""}
+      isFirst={isFirst}
+      onPress={() => setOpen(key)}
+    />
   );
 
   return (
-    <DetailPage title="Account" content={content}>
-      <View style={{ gap: 22 * s }}>
-        <PageHeader s={s} title={user.name} subtitle={user.title} onBack={goBack} />
-        <Panel s={s} title="Account" aside={<RolePill role={user.role} />}>
-          {row("Email", user.email)}
-          {row("Time zone", user.timezone)}
-        </Panel>
-        <Text style={{ fontFamily: fonts.medium, fontSize: 13, lineHeight: 19, color: c.muted }}>
-          Your password can&apos;t be seen by anyone, admins included. Forgot it? An admin can give
-          you a one-time reset code from People; use Forgot password? on the sign-in screen.
-        </Text>
-        {error !== null ? (
-          <Text
-            accessibilityRole="alert"
-            style={{ fontFamily: fonts.semibold, fontSize: 14, color: c.danger }}
+    <DetailPage title="Account">
+      <View style={{ alignItems: "center", gap: 14, paddingBottom: 14 }}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={
+            user.picture === null ? "Your initials. Add a picture" : "Your picture. Change it"
+          }
+          accessibilityState={{ busy: picture.isBusy }}
+          disabled={picture.isBusy}
+          onPress={() => setOpen("picture")}
+          style={({ pressed }) => ({ width: PICTURE, opacity: pressed ? 0.7 : 1 })}
+        >
+          <Avatar size={PICTURE} name={user.name} dim={picture.isBusy} />
+          <View
+            style={{
+              position: "absolute",
+              right: -10,
+              bottom: -8,
+              width: 44,
+              height: 44,
+              borderRadius: 22,
+              borderWidth: 3,
+              borderColor: c.page,
+              backgroundColor: c.text,
+              alignItems: "center",
+              justifyContent: "center",
+            }}
           >
-            {error}
-          </Text>
-        ) : null}
-        <PillButton
-          label={isSigningOut ? "Signing out…" : "Sign out"}
-          onPress={() => void signOut()}
-          isLoading={isSigningOut}
-        />
+            {picture.isBusy ? (
+              <ActivityIndicator size="small" color={c.page} />
+            ) : (
+              <Sym symbol={symbols.camera} size={18} color={c.page} />
+            )}
+          </View>
+        </Pressable>
+        <FormError message={picture.error} />
       </View>
+      <View>
+        {detail("name", true)}
+        {detail("title")}
+        {detail("about")}
+        <AnswerRow question="Email" answer={user.email} isLocked />
+        <AnswerRow question="Password" answer="Change it" onPress={() => setOpen("password")} />
+      </View>
+      <SettingNote>Your email can&apos;t be changed: it&apos;s how you sign in.</SettingNote>
+
+      {open === "picture" ? (
+        <PictureSheet
+          hasPicture={user.picture !== null}
+          onChoose={(choice) => {
+            chosen.current = choice;
+          }}
+          onClose={closePicture}
+        />
+      ) : open === "password" ? (
+        <PasswordSheet onClose={() => setOpen(null)} />
+      ) : open !== null ? (
+        <DetailSheet detail={open} value={user[open]} onClose={() => setOpen(null)} />
+      ) : null}
     </DetailPage>
   );
 }
