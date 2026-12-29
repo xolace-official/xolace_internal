@@ -1,0 +1,34 @@
+import { useQuery } from "convex/react";
+import { createContext, useContext, useMemo, type JSX, type ReactNode } from "react";
+
+import { api } from "@convex/_generated/api";
+
+const Pictures = createContext<ReadonlyMap<string, string>>(new Map());
+
+/**
+ * Everyone's profile pictures, for every circle in the app: `Avatar` looks its person up here, so
+ * a new picture shows everywhere at once and no list has to carry it. By name, since that's what
+ * every row has; if two people share a name neither's picture is used, and they keep initials.
+ */
+export function PicturesProvider({ children }: { children: ReactNode }): JSX.Element {
+  const team = useQuery(api.users.list);
+  const pictures = useMemo(() => {
+    const byName = new Map<string, string>();
+    const shared = new Set<string>();
+    const seen = new Set<string>();
+    for (const { name, picture } of team ?? []) {
+      if (seen.has(name)) shared.add(name);
+      seen.add(name);
+      if (picture !== null) byName.set(name, picture);
+    }
+    for (const name of shared) byName.delete(name);
+    return byName;
+  }, [team]);
+  return <Pictures.Provider value={pictures}>{children}</Pictures.Provider>;
+}
+
+/** The address of someone's picture; undefined when they have none. */
+export function usePicture(name: string | undefined): string | undefined {
+  const pictures = useContext(Pictures);
+  return name === undefined ? undefined : pictures.get(name);
+}
