@@ -3,7 +3,7 @@ import { v, type Infer } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { logActivity } from "./lib/activity";
-import { isAdmin, requireUser } from "./lib/auth";
+import { can, requireUser } from "./lib/auth";
 import { clip, firstName, queuePush, taskUrl } from "./lib/push";
 import { appError } from "./lib/errors";
 import { deciderValidator, loadDeciders } from "./lib/extensions";
@@ -284,7 +284,7 @@ export const submit = mutation({
         "Get the code reviewed before you send this to be checked."
       );
     }
-    if (!(await (await loadDeciders(ctx, user.teamId)).hasDecider(task))) {
+    if (!(await (await loadDeciders(ctx, user.teamId, "check")).hasDecider(task))) {
       throw appError(
         "INVALID_ARGUMENT",
         "Nobody can check this task yet: an admin needs to choose who checks an admin's work in Team rules, or add another admin."
@@ -315,7 +315,7 @@ export const submit = mutation({
     await rollUpFeature(ctx, task.featureId, task._id);
     await queuePush(
       ctx,
-      await (await loadDeciders(ctx, user.teamId)).decidersOf(task),
+      await (await loadDeciders(ctx, user.teamId, "check")).decidersOf(task),
       {
         kind: "to_check",
         title: "Ready to check",
@@ -349,10 +349,10 @@ export const verify = mutation({
     if (pending === undefined || task.status !== "submitted") {
       throw appError("INVALID_ARGUMENT", "This task isn't waiting to be checked.");
     }
-    if (!(await (await loadDeciders(ctx, user.teamId)).canDecide(user, task))) {
+    if (!(await (await loadDeciders(ctx, user.teamId, "check")).canDecide(user, task))) {
       throw appError(
         "FORBIDDEN",
-        "Only an admin can check this (or whoever checks an admin's work), and never their own task."
+        "This task isn't yours to check: someone else on your team decides."
       );
     }
     if (args.criteriaMet.length !== task.acceptanceCriteria.length) {
@@ -434,7 +434,11 @@ async function canTakeBack(
   pending: Doc<"verifications">
 ): Promise<boolean> {
   if (task.ownerId === user._id && takeBacksLeft(rows) > 0) return true;
-  if (!isAdmin(user) || pending.stage !== "peer_review" || task.peerReviewerId === undefined) {
+  if (
+    !can(user, "work", "edit") ||
+    pending.stage !== "peer_review" ||
+    task.peerReviewerId === undefined
+  ) {
     return false;
   }
   const reviewer = await ctx.db.get("users", task.peerReviewerId);
@@ -461,7 +465,7 @@ export const withdraw = mutation({
         task.ownerId === user._id ? "INVALID_ARGUMENT" : "FORBIDDEN",
         task.ownerId === user._id
           ? `This task's requests have been taken back ${REVIEW_LIMITS.takeBacksPerTask} times, the most there can be: this one waits for its reviewer's decision.`
-          : "Only the task's owner can take it back (or an admin, when the reviewer has left)."
+          : "Only the task's owner can take it back (or someone who can change tasks, when the reviewer has left)."
       );
     }
     await ctx.db.patch("verifications", pending._id, { withdrawnAt: Date.now() });
@@ -507,7 +511,7 @@ export const forTask = query({
     const feature = await requireFeature(ctx, task.featureId, user.teamId);
     const rows = await loadReviews(ctx, taskId);
     const directory = await loadUserDirectory(ctx, user.teamId);
-    const deciders = await loadDeciders(ctx, user.teamId);
+    const deciders = await loadDeciders(ctx, user.teamId, "check");
     const pendingRow = rows.find(isPending) ?? null;
     const isOwner = task.ownerId === user._id;
     const open = isLiveTask(task) && feature.status !== "shipped";
@@ -559,7 +563,7 @@ export const waiting = query({
   }),
   handler: async (ctx) => {
     const user = await requireUser(ctx);
-    const deciders = await loadDeciders(ctx, user.teamId);
+    const deciders = await loadDeciders(ctx, user.teamId, "check");
     const directory = await loadUserDirectory(ctx, user.teamId);
     const pendingOf = async (stage: "peer_review" | "verification") =>
       (

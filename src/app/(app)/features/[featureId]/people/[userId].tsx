@@ -15,6 +15,8 @@ import { ProgressBar } from "@/components/ui/progress-bar";
 import { Section } from "@/components/ui/section";
 import { Sym, symbols } from "@/components/ui/sym";
 import { fonts, usePageColors } from "@/components/ui/theme";
+import { useCan } from "@/lib/use-can";
+import { useSignedInUser } from "@/lib/use-current-user";
 import { useNow } from "@/lib/use-now";
 
 /**
@@ -27,6 +29,8 @@ export default function FeaturePersonScreen(): JSX.Element {
     userId: Id<"users">;
   }>();
   const data = useQuery(api.features.get, { featureId });
+  const me = useSignedInUser();
+  const seesLogs = useCan("logs", "see");
   const router = useRouter();
   const now = useNow();
   const c = usePageColors();
@@ -101,19 +105,23 @@ export default function FeaturePersonScreen(): JSX.Element {
           </Section>
         ) : null}
 
-        <ListRow
-          leading={<RowIcon symbol={symbols.tabLogs} />}
-          leadingWidth={28}
-          accessibilityLabel="Daily logs"
-          isFirst
-          minHeight={58}
-          onPress={() => router.push({ pathname: "/logs/[userId]", params: { userId: user._id } })}
-        >
-          <Text style={{ flex: 1, fontFamily: fonts.medium, fontSize: 17, color: c.text }}>
-            Daily logs
-          </Text>
-          <Sym symbol={symbols.forward} size={14} color={c.muted} weight="semibold" />
-        </ListRow>
+        {seesLogs || user._id === me._id ? (
+          <ListRow
+            leading={<RowIcon symbol={symbols.tabLogs} />}
+            leadingWidth={28}
+            accessibilityLabel="Daily logs"
+            isFirst
+            minHeight={58}
+            onPress={() =>
+              router.push({ pathname: "/logs/[userId]", params: { userId: user._id } })
+            }
+          >
+            <Text style={{ flex: 1, fontFamily: fonts.medium, fontSize: 17, color: c.text }}>
+              Daily logs
+            </Text>
+            <Sym symbol={symbols.forward} size={14} color={c.muted} weight="semibold" />
+          </ListRow>
+        ) : null}
       </View>
     </DetailPage>
   );

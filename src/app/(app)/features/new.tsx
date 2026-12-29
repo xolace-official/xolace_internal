@@ -4,7 +4,7 @@ import type { JSX } from "react";
 
 import { api } from "@convex/_generated/api";
 
-import { AdminOnly } from "@/components/planning/admin-only";
+import { OnlyIf } from "@/components/planning/only-if";
 import { useToast } from "@/components/ui/toast";
 import { EMPTY_FEATURE, FeatureForm } from "@/components/planning/feature-form";
 
@@ -14,7 +14,7 @@ export default function NewFeatureScreen(): JSX.Element {
   const toast = useToast();
 
   return (
-    <AdminOnly>
+    <OnlyIf area="work" level="do">
       <FeatureForm
         initial={EMPTY_FEATURE}
         title="New feature"
@@ -25,6 +25,6 @@ export default function NewFeatureScreen(): JSX.Element {
           router.replace({ pathname: "/features/[featureId]", params: { featureId } });
         }}
       />
-    </AdminOnly>
+    </OnlyIf>
   );
 }

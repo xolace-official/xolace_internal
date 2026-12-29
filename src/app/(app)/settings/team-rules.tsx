@@ -12,15 +12,15 @@ import { DetailPage, PageLoading } from "@/components/ui/detail-page";
  * can read them; admins tap one to change it (the server checks that too, convex/settings.ts).
  */
 export default function TeamRulesScreen(): JSX.Element {
-  const { isAdmin, loaded, rules, reviewerName, warning, lateHours, edit, overlay } =
+  const { canEdit, loaded, rules, reviewerName, warning, lateHours, edit, overlay } =
     useTeamRules();
   return (
     <DetailPage
       title="Team rules"
       subtitle={
-        isAdmin
+        canEdit
           ? "The same for everyone. Tap one to change it."
-          : "The same for everyone. Only admins can change them."
+          : "The same for everyone. Ask the head of your team to change one."
       }
     >
       {!loaded ? (

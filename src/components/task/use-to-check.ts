@@ -7,7 +7,7 @@ import { formatDeadline } from "@convex/lib/dates";
 import { timeShort } from "@/components/activity/describe";
 import { firstName } from "@/components/board/task-lines";
 import type { Line } from "@/components/ui/line-list";
-import { useSignedInUser } from "@/lib/use-current-user";
+import { useCan } from "@/lib/use-can";
 
 /** What a row in To check asks of you; tapping it opens the card that answers it. */
 export type ToAnswer =
@@ -18,17 +18,19 @@ export type ToCheckItem = Omit<Line, "onPress"> & { answer: ToAnswer };
 
 /**
  * Everything that waits for your answer, longest waiting first (Tasks, To check, and the tab's
- * dot): finished work, code to review and requests for more time; for an admin, also new task
- * ideas and, last, features ready to go live. Undefined while any of it loads.
+ * dot): finished work, code to review and requests for more time; for whoever makes tasks, new
+ * ideas too and, last, for whoever changes them, features ready to go live. Undefined while any of it loads.
  */
 export function useToCheck(now: number): ToCheckItem[] | undefined {
-  const isAdmin = useSignedInUser().role === "admin";
+  const canAnswer = useCan("work", "do");
+  const canShip = useCan("work", "edit");
   const reviews = useQuery(api.reviews.waiting);
   const extensions = useQuery(api.extensions.pending);
-  const ideas = useQuery(api.tasks.proposals, isAdmin ? {} : "skip");
-  const features = useQuery(api.features.list, isAdmin ? {} : "skip");
+  const ideas = useQuery(api.tasks.proposals, canAnswer ? {} : "skip");
+  const features = useQuery(api.features.list, canShip ? {} : "skip");
   if (reviews === undefined || extensions === undefined) return undefined;
-  if (isAdmin && (ideas === undefined || features === undefined)) return undefined;
+  if (canAnswer && ideas === undefined) return undefined;
+  if (canShip && features === undefined) return undefined;
 
   const rows = [
     ...reviews.verifications.map(({ review, task }) => ({

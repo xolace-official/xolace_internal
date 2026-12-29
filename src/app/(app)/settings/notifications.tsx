@@ -16,6 +16,7 @@ import { symbols, type SymbolSpec } from "@/components/ui/sym";
 import { OFFLINE_SAVE_MESSAGE } from "@/components/ui/use-sheet-actions";
 import { getErrorMessage } from "@/lib/errors";
 import { tick } from "@/lib/haptics";
+import { useCan } from "@/lib/use-can";
 import { useSignedInUser } from "@/lib/use-current-user";
 
 type Row = { kind: PushKind; symbol: SymbolSpec; title: string; detail: string };
@@ -48,6 +49,7 @@ const DAILY: Row[] = [
 /** Settings → Notifications: which ones you get. Yours alone; the times are the team's. */
 export default function NotificationsScreen(): JSX.Element {
   const user = useSignedInUser();
+  const canSetRules = useCan("rules", "edit");
   const rules = useQuery(api.settings.list);
   // The switch moves at once; the server catches up (and puts it back if it refuses).
   const setPush = useMutation(api.account.setPush).withOptimisticUpdate((store, change) => {
@@ -107,9 +109,9 @@ export default function NotificationsScreen(): JSX.Element {
         <FormError message={error} />
         <SettingNote>
           {`The summary comes at ${at("morningDigestTime")} and the reminder at ${at("dailyLogReminderTime")} on weekdays. ${
-            user.role === "admin"
+            canSetRules
               ? "You can change the times in Team rules."
-              : "An admin sets the times for the team."
+              : "They're set for the whole team, in Team rules."
           }`}
         </SettingNote>
         {isRunningInExpoGo() ? (

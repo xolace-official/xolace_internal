@@ -753,7 +753,7 @@ export const setRole = internalMutation({
     const user = await findUserByEmail(ctx, normalizeEmail(args.email));
     if (user === null) throw appError("NOT_FOUND", `No account for ${args.email}.`);
     if (user.role !== args.role) {
-      await ctx.db.patch("users", user._id, { role: args.role });
+      await ctx.db.patch("users", user._id, { role: args.role, access: undefined });
       await logActivity(ctx, {
         teamId: user.teamId,
         entityType: "user",

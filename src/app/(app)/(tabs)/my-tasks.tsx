@@ -17,7 +17,7 @@ import { ListSkeleton } from "@/components/ui/skeleton";
 import { symbols } from "@/components/ui/sym";
 import { Tabs } from "@/components/ui/tabs";
 import { fonts, usePageColors } from "@/components/ui/theme";
-import { useSignedInUser } from "@/lib/use-current-user";
+import { useCan } from "@/lib/use-can";
 import { useNow } from "@/lib/use-now";
 
 type Part = "mine" | "check" | "ideas";
@@ -29,7 +29,7 @@ type Part = "mine" | "check" | "ideas";
  */
 export default function MyTasksScreen(): JSX.Element {
   const data = useQuery(api.tasks.mine);
-  const user = useSignedInUser();
+  const canMake = useCan("work", "do");
   const router = useRouter();
   const now = useNow();
   const toCheck = useToCheck(now);
@@ -64,7 +64,7 @@ export default function MyTasksScreen(): JSX.Element {
         <RoundButton
           symbol={symbols.add}
           // The form creates a task for admins and an idea for members, so say which.
-          label={user.role === "admin" ? "New task" : "Suggest a task"}
+          label={canMake ? "New task" : "Suggest a task"}
           onPress={() => router.push("/tasks/new")}
         />
       }
@@ -100,7 +100,7 @@ export default function MyTasksScreen(): JSX.Element {
             empty={
               part === "check"
                 ? "Nothing is waiting for you."
-                : "Tasks you propose show here until an admin answers."
+                : "Ideas you suggest show here until someone answers."
             }
           />
         </View>

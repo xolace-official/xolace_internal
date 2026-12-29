@@ -17,7 +17,7 @@ import { fonts, usePageColors } from "@/components/ui/theme";
 /**
  * People: the team as a plain list with what each one has now, so you can see who is busy or late
  * without opening anyone. Then, for admins, invites nobody has used yet; and people who left,
- * folded away in one row. Tap someone to open their page; + invites (admins).
+ * folded away in one row. Tap someone to open their page; + invites (whoever can).
  */
 export default function PeopleScreen(): JSX.Element {
   const page = usePeoplePage();
@@ -26,7 +26,7 @@ export default function PeopleScreen(): JSX.Element {
   const c = usePageColors();
   const [showsGone, setShowsGone] = useState(false);
 
-  const invite = page.isAdmin ? (
+  const invite = page.canInvite ? (
     <RoundButton symbol={symbols.add} label="Invite someone" onPress={page.invite} />
   ) : undefined;
 

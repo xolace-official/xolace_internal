@@ -7,7 +7,7 @@ import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { isPlanLocked } from "@convex/lib/validators";
 
-import { AdminOnly } from "@/components/planning/admin-only";
+import { OnlyIf } from "@/components/planning/only-if";
 import { useToast } from "@/components/ui/toast";
 import { NotFound } from "@/components/planning/not-found";
 import { TaskForm, taskToFormValues, toTaskPlan } from "@/components/planning/task-form";
@@ -19,7 +19,7 @@ import { useNow } from "@/lib/use-now";
 import { fonts, usePageColors } from "@/components/ui/theme";
 import { FormSkeleton } from "@/components/ui/skeleton";
 
-/** Admin: edit a live task, or review a proposal (approving it completes its plan). */
+/** Edit a live task, or answer an idea (approving it completes its plan). */
 export default function EditTaskScreen(): JSX.Element {
   const { taskId } = useLocalSearchParams<{ taskId: Id<"tasks"> }>();
   const data = useQuery(api.tasks.get, { taskId });
@@ -56,10 +56,10 @@ export default function EditTaskScreen(): JSX.Element {
   // reviewer (the server refuses too): nobody approves their own work.
   const ownerIsAdmin = users.some((u) => u._id === task.ownerId && u.role === "admin");
   const deadlineLockedReason =
-    isProposal || !ownerIsAdmin
+    isProposal || (!ownerIsAdmin && task.ownerId !== user._id)
       ? undefined
       : task.ownerId === user._id
-        ? "This task is yours, so ask for more time to move its deadline. Whoever checks admins' work decides."
+        ? "This task is yours, so ask for more time to move its deadline. Someone else decides."
         : "This is an admin's task, so they ask for more time to move its deadline. Whoever checks admins' work decides.";
   // Work has begun (convex/tasks.ts → hasStarted): a later deadline is judged by the late rule.
   const started =
@@ -77,7 +77,7 @@ export default function EditTaskScreen(): JSX.Element {
       : undefined;
 
   return (
-    <AdminOnly>
+    <OnlyIf area="work" level={isProposal ? "do" : "edit"}>
       <TaskForm
         mode={isProposal ? "approve" : "edit"}
         initial={taskToFormValues(task)}
@@ -94,6 +94,6 @@ export default function EditTaskScreen(): JSX.Element {
           else router.replace({ pathname: "/tasks/[taskId]", params: { taskId } });
         }}
       />
-    </AdminOnly>
+    </OnlyIf>
   );
 }

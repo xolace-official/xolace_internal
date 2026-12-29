@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
+import { ACCESS_OF_ROLE, isWithin } from "@convex/lib/access";
 import { formatDeadline } from "@convex/lib/dates";
 import { formatInviteCode } from "@convex/lib/inviteCodes";
 import type { Role } from "@convex/lib/validators";
@@ -19,18 +20,23 @@ import { SheetHeader } from "@/components/ui/sheet-header";
 import { fonts, usePageColors } from "@/components/ui/theme";
 import { OFFLINE_SAVE_MESSAGE } from "@/components/ui/use-sheet-actions";
 import { getErrorMessage } from "@/lib/errors";
+import { useSignedInUser } from "@/lib/use-current-user";
 import { useKeyboardShown } from "@/lib/use-keyboard-shown";
 import { useNow } from "@/lib/use-now";
 
 import { hasLiveCode, inviteMessage } from "./invite-actions";
 
 const ROLES: SelectOption<Role>[] = [
-  { value: "member", label: "Member", description: "Works on tasks and suggests new ones" },
-  { value: "admin", label: "Admin", description: "Plans, approves and manages the team" },
+  {
+    value: "member",
+    label: "Member",
+    description: "Works on tasks and suggests new ones. You can give them more later",
+  },
+  { value: "admin", label: "Admin", description: "Can do everything, except lead the team" },
 ];
 
 /**
- * Invite someone (admins), in a small card over the People list: their email, title and role.
+ * Invite someone (whoever can), in a small card over the People list: their email, title and role.
  * Create makes the invite and its one-time code; the same card then says whether it was emailed, and shows the code with Share
  * (the phone's share sheet, which has Copy) and Done. The server re-checks everything (a valid
  * email, no account or pending invite for it already).
@@ -54,6 +60,8 @@ function InviteFields({ onCreated }: { onCreated: (id: Id<"invites">) => void })
   const { setLocked } = useSheet();
   const create = useMutation(api.invites.create);
   const isOffline = useIsOffline();
+  // Nobody gives more than they have.
+  const canInviteAdmin = isWithin(ACCESS_OF_ROLE.admin, useSignedInUser().can);
   const [email, setEmail] = useState("");
   const [title, setTitle] = useState("");
   const [role, setRole] = useState<Role>("member");
@@ -108,7 +116,12 @@ function InviteFields({ onCreated }: { onCreated: (id: Id<"invites">) => void })
         />
         <Field label="Title" value={title} onChangeText={setTitle} placeholder="e.g. COO" />
         <FieldFrame label="Role" hasLine={false}>
-          <SelectList label="Role" options={ROLES} selected={[role]} onPick={setRole} />
+          <SelectList
+            label="Role"
+            options={canInviteAdmin ? ROLES : ROLES.slice(0, 1)}
+            selected={[role]}
+            onPick={setRole}
+          />
         </FieldFrame>
       </SheetScrollView>
       <View style={{ gap: 12, paddingHorizontal: 20, paddingTop: 8 }}>

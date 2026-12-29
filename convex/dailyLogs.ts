@@ -3,7 +3,7 @@ import { v, type Infer } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, mutation, query, type QueryCtx } from "./_generated/server";
 import { diffFields, logActivity } from "./lib/activity";
-import { requireUser } from "./lib/auth";
+import { can, requireUser } from "./lib/auth";
 import { DAILY_LOG_LIMITS } from "./lib/constants";
 import { addDays, DAY_MS, endOfDayGmt, isWeekendDate, toDateOnly } from "./lib/dates";
 import { appError } from "./lib/errors";
@@ -244,7 +244,9 @@ export const day = query({
     ]);
     const people = [];
     const cache: TaskCache = new Map();
+    const seesAll = can(user, "logs", "see");
     for (const userId of ids) {
+      if (!seesAll && userId !== user._id) continue;
       const person = directory.get(userId);
       if (person === undefined) continue;
       const log = logByUser.get(userId);
@@ -288,7 +290,7 @@ export const range = query({
     const userId = ctx.db.normalizeId("users", args.userId);
     if (userId === null) return null;
     const person = inTeam(await ctx.db.get("users", userId), user.teamId);
-    if (person === null) return null;
+    if (person === null || (person._id !== user._id && !can(user, "logs", "see"))) return null;
     const logs = await ctx.db
       .query("dailyLogs")
       .withIndex("by_userId_and_date", (q) =>

@@ -3,7 +3,7 @@ import { v } from "convex/values";
 import { internalMutation, mutation, query } from "./_generated/server";
 import { diffFields, logActivity } from "./lib/activity";
 import { rollUpFeature } from "./lib/reviews";
-import { requireAdmin, requireUser } from "./lib/auth";
+import { requireAccess, requireUser } from "./lib/auth";
 import { toDateOnly } from "./lib/dates";
 import { appError } from "./lib/errors";
 import { cleanText, latestTaskDeadline, LIMITS, parseDeadline, requireFeature } from "./lib/tasks";
@@ -107,7 +107,7 @@ export const create = mutation({
   args: featureFields,
   returns: v.id("features"),
   handler: async (ctx, args) => {
-    const admin = await requireAdmin(ctx);
+    const admin = await requireAccess(ctx, "work", "do");
     const text = cleanFeatureText(args);
     const deadline = parseDeadline(args.deadline, Date.now());
 
@@ -135,7 +135,7 @@ export const update = mutation({
   args: { featureId: v.id("features"), ...featureFields },
   returns: v.null(),
   handler: async (ctx, { featureId, ...args }) => {
-    const admin = await requireAdmin(ctx);
+    const admin = await requireAccess(ctx, "work", "edit");
     const feature = await requireFeature(ctx, featureId, admin.teamId);
     const text = cleanFeatureText(args);
 
@@ -175,7 +175,7 @@ export const markShipped = mutation({
   args: { featureId: v.id("features") },
   returns: v.null(),
   handler: async (ctx, { featureId }) => {
-    const admin = await requireAdmin(ctx);
+    const admin = await requireAccess(ctx, "work", "edit");
     // Judge the stage its tasks are at now, not one saved before stages rolled up.
     await rollUpFeature(ctx, featureId);
     const feature = await requireFeature(ctx, featureId, admin.teamId);

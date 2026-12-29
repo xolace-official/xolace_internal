@@ -9,6 +9,18 @@ import { v, type Infer } from "convex/values";
 export const roleValidator = v.union(v.literal("admin"), v.literal("member"));
 export type Role = Infer<typeof roleValidator>;
 
+const accessLevels = {
+  work: v.union(v.literal("see"), v.literal("do"), v.literal("edit")),
+  people: v.union(v.literal("see"), v.literal("invite"), v.literal("manage")),
+  logs: v.union(v.literal("none"), v.literal("see")),
+  checks: v.union(v.literal("see"), v.literal("check"), v.literal("time")),
+  rules: v.union(v.literal("see"), v.literal("edit")),
+};
+/** Someone's level in every part of Cadence (lib/access.ts). */
+export const accessValidator = v.object(accessLevels);
+/** Only some parts: what was set by hand, over what their role gives. */
+export const someAccessValidator = accessValidator.partial();
+
 export const featureStatusValidator = v.union(
   v.literal("planned"),
   v.literal("in_progress"),

@@ -7,9 +7,9 @@ import type { Id } from "@convex/_generated/dataModel";
 
 import { EMPTY_TASK, TaskForm, toTaskPlan } from "@/components/planning/task-form";
 import { useToast } from "@/components/ui/toast";
-import { useSignedInUser } from "@/lib/use-current-user";
+import { useCan } from "@/lib/use-can";
 
-/** Admins create a live task; members propose one for the admin to approve. */
+/** A live task from whoever can make them; an idea, to be answered, from the rest. */
 export default function NewTaskScreen(): JSX.Element {
   // From a point in a talk: its words, and who it's for, are filled in, and the point follows
   // the task from then on.
@@ -19,8 +19,7 @@ export default function NewTaskScreen(): JSX.Element {
     title?: string;
     ownerId?: Id<"users">;
   }>();
-  const user = useSignedInUser();
-  const isAdmin = user.role === "admin";
+  const canMake = useCan("work", "do");
   const createTask = useMutation(api.tasks.create);
   const proposeTask = useMutation(api.tasks.propose);
   const router = useRouter();
@@ -28,7 +27,7 @@ export default function NewTaskScreen(): JSX.Element {
 
   return (
     <TaskForm
-      mode={isAdmin ? "create" : "propose"}
+      mode={canMake ? "create" : "propose"}
       initial={{
         ...EMPTY_TASK,
         featureId: featureId ?? null,
@@ -38,7 +37,7 @@ export default function NewTaskScreen(): JSX.Element {
       lockFeature={featureId !== undefined}
       onSubmit={async (values) => {
         if (values.featureId === null) return;
-        const taskId = isAdmin
+        const taskId = canMake
           ? await createTask({
               featureId: values.featureId,
               ...toTaskPlan(values),
@@ -53,7 +52,7 @@ export default function NewTaskScreen(): JSX.Element {
               priority: values.priority,
               talkPointId: pointId,
             });
-        toast(isAdmin ? "Task added" : "Idea sent to the admins");
+        toast(canMake ? "Task added" : "Idea sent");
         // Back to where it was opened (usually the feature page, to add the next task); the new
         // task is already in that list. Opened from a link, show the task instead.
         if (router.canGoBack()) router.back();

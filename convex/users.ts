@@ -13,17 +13,32 @@ import {
 import { deleteSessionTokens, revokeUserSessions } from "./lib/accounts";
 import { logActivity } from "./lib/activity";
 import {
+  assertCanManage,
   countActiveAdmins,
   getCurrentUser,
   isAdmin,
-  isProtected,
   loadTeamOf,
-  requireAdmin,
+  requireAccess,
   requireUser,
 } from "./lib/auth";
 import { emailIsOn } from "./lib/email";
+import {
+  ACCESS_AREAS,
+  ACCESS_OF_ROLE,
+  accessOf,
+  isWithin,
+  reaches,
+  setByHand,
+  type Access,
+} from "./lib/access";
 import { appError } from "./lib/errors";
-import { pushKindValidator, roleValidator, teamStatusValidator } from "./lib/validators";
+import {
+  accessValidator,
+  pushKindValidator,
+  roleValidator,
+  someAccessValidator,
+  teamStatusValidator,
+} from "./lib/validators";
 import { inTeam } from "./lib/teams";
 
 /**
@@ -82,6 +97,7 @@ const publicUserValidator = v.object({
   email: v.string(),
   title: v.string(),
   role: roleValidator,
+  can: accessValidator, // their level in each part (convex/lib/access.ts)
   isActive: v.boolean(),
   timezone: v.string(),
   about: v.string(), // empty until they write one
@@ -96,6 +112,7 @@ async function toPublicUser(ctx: QueryCtx, user: Doc<"users">) {
     email: user.email,
     title: user.title,
     role: user.role,
+    can: accessOf(user),
     isActive: user.isActive,
     timezone: user.timezone,
     about: user.about ?? "",
@@ -176,24 +193,20 @@ export const list = query({
   },
 });
 
-const HEAD_STAYS = "They run the team, so this can't be changed. The head can hand over first.";
-
-/** Admin: activate or deactivate a user. Deactivating signs them out everywhere. */
+/** People, manage: activate or deactivate a user. Deactivating signs them out everywhere. */
 export const setActive = mutation({
   args: { userId: v.id("users"), isActive: v.boolean() },
   returns: v.null(),
   handler: async (ctx, { userId, isActive }) => {
-    const admin = await requireAdmin(ctx);
+    const admin = await requireAccess(ctx, "people", "manage");
     const user = inTeam(await ctx.db.get("users", userId), admin.teamId);
     if (user === null) throw appError("NOT_FOUND", "That user doesn't exist.");
     if (user.isActive === isActive) return null;
+    if (!isActive && user._id === admin._id) {
+      throw appError("INVALID_ARGUMENT", "You can't deactivate your own account.");
+    }
+    await assertCanManage(ctx, admin, user);
     if (!isActive) {
-      if (user._id === admin._id) {
-        throw appError("INVALID_ARGUMENT", "You can't deactivate your own account.");
-      }
-      if (await isProtected(ctx, user)) {
-        throw appError("FORBIDDEN", HEAD_STAYS);
-      }
       if (isAdmin(user) && (await countActiveAdmins(ctx, admin.teamId)) <= 1) {
         throw appError("INVALID_ARGUMENT", "Cadence needs at least one active admin.");
       }
@@ -219,21 +232,25 @@ export const setActive = mutation({
   },
 });
 
-/** Admin: make a user an admin or a member. More than one admin is allowed. */
+/** People, manage: make a user an admin or a member. More than one admin is allowed. */
 export const setRole = mutation({
   args: { userId: v.id("users"), role: roleValidator },
   returns: v.null(),
   handler: async (ctx, { userId, role }) => {
-    const admin = await requireAdmin(ctx);
+    const admin = await requireAccess(ctx, "people", "manage");
     const user = inTeam(await ctx.db.get("users", userId), admin.teamId);
     if (user === null) throw appError("NOT_FOUND", "That user doesn't exist.");
     if (user.role === role) return null;
-    if (await isProtected(ctx, user)) throw appError("FORBIDDEN", HEAD_STAYS);
+    await assertCanManage(ctx, admin, user);
+    if (!isWithin(ACCESS_OF_ROLE[role], accessOf(admin))) {
+      throw appError("FORBIDDEN", "You can't give someone more than you can do yourself.");
+    }
     if (isAdmin(user) && user.isActive && (await countActiveAdmins(ctx, admin.teamId)) <= 1) {
       throw appError("INVALID_ARGUMENT", "Cadence needs at least one active admin.");
     }
 
-    await ctx.db.patch("users", userId, { role });
+    // A role is a fresh start: levels set by hand go.
+    await ctx.db.patch("users", userId, { role, access: undefined });
     await logActivity(ctx, {
       teamId: admin.teamId,
       actorId: admin._id,
@@ -242,6 +259,43 @@ export const setRole = mutation({
       action: "user.role_changed",
       before: { role: user.role },
       after: { role },
+    });
+    return null;
+  },
+});
+
+/** People, manage: set someone's level in one or more parts. Never your own, nor more than you have. */
+export const setAccess = mutation({
+  args: { userId: v.id("users"), access: someAccessValidator },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const admin = await requireAccess(ctx, "people", "manage");
+    const user = inTeam(await ctx.db.get("users", args.userId), admin.teamId);
+    if (user === null) throw appError("NOT_FOUND", "That user doesn't exist.");
+    if (user._id === admin._id) {
+      throw appError("INVALID_ARGUMENT", "You can't change what you can do yourself.");
+    }
+    await assertCanManage(ctx, admin, user);
+    const before = accessOf(user);
+    const after: Access = { ...before, ...args.access };
+    const changed = ACCESS_AREAS.filter((area) => after[area] !== before[area]);
+    const mine = accessOf(admin);
+    if (changed.some((area) => !reaches(mine, area, after[area]))) {
+      throw appError("FORBIDDEN", "You can't give someone more than you can do yourself.");
+    }
+    if (changed.length === 0) return null;
+
+    await ctx.db.patch("users", user._id, { access: setByHand(user.role, after) });
+    const only = (access: Access) =>
+      Object.fromEntries(changed.map((area) => [area, access[area]]));
+    await logActivity(ctx, {
+      teamId: admin.teamId,
+      actorId: admin._id,
+      entityType: "user",
+      entityId: user._id,
+      action: "user.access_changed",
+      before: only(before),
+      after: only(after),
     });
     return null;
   },

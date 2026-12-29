@@ -7,7 +7,7 @@ import type { Id } from "@convex/_generated/dataModel";
 import { toDateOnly } from "@convex/lib/dates";
 
 import { Screen } from "@/components/screen";
-import { AdminOnly } from "@/components/planning/admin-only";
+import { OnlyIf } from "@/components/planning/only-if";
 import { useToast } from "@/components/ui/toast";
 import { FeatureForm } from "@/components/planning/feature-form";
 import { NotFound } from "@/components/planning/not-found";
@@ -31,7 +31,7 @@ export default function EditFeatureScreen(): JSX.Element {
   const { feature } = data;
 
   return (
-    <AdminOnly>
+    <OnlyIf area="work" level="edit">
       <FeatureForm
         title="Edit feature"
         initial={{
@@ -50,6 +50,6 @@ export default function EditFeatureScreen(): JSX.Element {
           else router.replace({ pathname: "/features/[featureId]", params: { featureId } });
         }}
       />
-    </AdminOnly>
+    </OnlyIf>
   );
 }

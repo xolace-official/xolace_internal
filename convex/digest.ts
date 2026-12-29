@@ -2,7 +2,7 @@ import { v } from "convex/values";
 
 import type { Doc } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx } from "./_generated/server";
-import { isAdmin } from "./lib/auth";
+import { can } from "./lib/auth";
 import { addDays, isWeekendDate, toDateOnly } from "./lib/dates";
 import { loadDeciders } from "./lib/extensions";
 import { queuePush } from "./lib/push";
@@ -70,7 +70,8 @@ async function digestLines(
     submitted: Doc<"tasks">[];
     requests: { task: Doc<"tasks"> }[];
     proposals: number;
-    deciders: Awaited<ReturnType<typeof loadDeciders>>;
+    checkers: Awaited<ReturnType<typeof loadDeciders>>;
+    timeDeciders: Awaited<ReturnType<typeof loadDeciders>>;
   }
 ): Promise<string[]> {
   const lines: string[] = [];
@@ -94,16 +95,16 @@ async function digestLines(
     .take(100);
   let toVerify = 0;
   for (const task of waiting.submitted) {
-    if (await waiting.deciders.canDecide(user, task)) toVerify++;
+    if (await waiting.checkers.canDecide(user, task)) toVerify++;
   }
   let requests = 0;
   for (const { task } of waiting.requests) {
-    if (await waiting.deciders.canDecide(user, task)) requests++;
+    if (await waiting.timeDeciders.canDecide(user, task)) requests++;
   }
   const waitingParts = [
     reviews.length + toVerify > 0 ? plural(reviews.length + toVerify, "review") : null,
     requests > 0 ? plural(requests, "time request") : null,
-    isAdmin(user) && waiting.proposals > 0 ? plural(waiting.proposals, "idea") : null,
+    can(user, "work", "do") && waiting.proposals > 0 ? plural(waiting.proposals, "idea") : null,
   ].filter((part) => part !== null);
   if (waitingParts.length > 0) lines.push(`waiting on you: ${waitingParts.join(", ")}`);
 
@@ -153,7 +154,8 @@ export const hourly = internalMutation({
             )
             .take(200)
         ).length,
-        deciders: await loadDeciders(ctx, teamId),
+        checkers: await loadDeciders(ctx, teamId, "check"),
+        timeDeciders: await loadDeciders(ctx, teamId, "time"),
       };
       for (const request of await ctx.db
         .query("extensionRequests")

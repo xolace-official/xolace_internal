@@ -21,7 +21,7 @@ import { Fact, LongText, Section } from "@/components/ui/section";
 import { symbols } from "@/components/ui/sym";
 import { fonts, usePageColors } from "@/components/ui/theme";
 import { FEATURE_STATUS_LABELS } from "@/constants/labels";
-import { useSignedInUser } from "@/lib/use-current-user";
+import { useCan } from "@/lib/use-can";
 import { useNow } from "@/lib/use-now";
 
 /**
@@ -32,11 +32,11 @@ import { useNow } from "@/lib/use-now";
 export default function FeatureScreen(): JSX.Element {
   const { featureId } = useLocalSearchParams<{ featureId: Id<"features"> }>();
   const data = useQuery(api.features.get, { featureId });
-  const user = useSignedInUser();
   const router = useRouter();
   const now = useNow();
   const c = usePageColors();
-  const isAdmin = user.role === "admin";
+  const canMake = useCan("work", "do");
+  const canEdit = useCan("work", "edit");
   const [shipping, setShipping] = useState(false);
 
   if (data === undefined || data === null) {
@@ -59,14 +59,14 @@ export default function FeatureScreen(): JSX.Element {
   const openTask = (taskId: string) =>
     router.push({ pathname: "/tasks/[taskId]", params: { taskId } });
   const newTask = () => router.push({ pathname: "/tasks/new", params: { featureId: feature._id } });
-  const addLabel = isAdmin ? "Add a task" : "Suggest a task";
-  const canShip = isAdmin && feature.status === "internal_testing";
+  const addLabel = canMake ? "Add a task" : "Suggest a task";
+  const canShip = canEdit && feature.status === "internal_testing";
 
   return (
     <DetailPage
       title={feature.title}
       action={
-        isAdmin ? (
+        canEdit ? (
           <RoundButton
             symbol={symbols.write}
             label="Edit feature"

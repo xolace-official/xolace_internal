@@ -107,6 +107,7 @@ export async function createUserFromInvite(
     email,
     title: invite.title,
     role: invite.role,
+    access: invite.access,
     isActive: true,
     timezone: typeof timeZone === "string" ? timeZone : String(SETTINGS.timeZone.defaultValue),
     ...(setsUpTeam ? {} : { needsProfile: true }),

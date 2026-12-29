@@ -15,7 +15,7 @@ import {
   PROPOSAL_ACTIONS,
   type ActivityKind,
 } from "./lib/activityKinds";
-import { isAdmin, requireUser } from "./lib/auth";
+import { can, requireUser } from "./lib/auth";
 import { ACTIVITY_LIMITS } from "./lib/constants";
 import { loadDeciders } from "./lib/extensions";
 import { isPending } from "./lib/reviews";
@@ -27,14 +27,14 @@ import { inTeam, loadActivePeople, type TeamId } from "./lib/teams";
 /**
  * Reading the activity log (every change: who, what, when, before and after). Everyone sees it,
  * as everyone sees everything, except invite and password entries, which only admins see
- * (only admins see invites at all). The app turns each entry into a sentence
+ * (only people who can invite see invites at all). The app turns each entry into a sentence
  * (src/components/activity/).
  */
 
 type ActivityFilter = FilterBuilder<NamedTableInfo<DataModel, "activity">>;
 
 /** What happened to someone's password or sign-ins (convex/passwords.ts). */
-const ADMIN_ONLY_ACTIONS = [
+const ACCOUNT_ACTIONS = [
   "user.password_reset_issued",
   "user.password_reset",
   "user.password_changed",
@@ -44,15 +44,53 @@ const ADMIN_ONLY_ACTIONS = [
   "user.super_admin_taken",
 ] as const;
 
-/** Admins' business only: invites, passwords and sign-ins. */
-function hiddenFromMembers(entry: Doc<"activity">): boolean {
-  return entry.entityType === "invite" || ADMIN_ONLY_ACTIONS.some((a) => a === entry.action);
+/** What someone may read here beyond what everyone does (convex/lib/access.ts). */
+type Sees = {
+  me: Id<"users">;
+  invites: boolean;
+  accounts: boolean;
+  logs: boolean;
+  emails: boolean;
+};
+
+function whatSees(user: Doc<"users">): Sees {
+  const invites = can(user, "people", "invite");
+  return {
+    me: user._id,
+    invites,
+    accounts: can(user, "people", "manage"),
+    logs: can(user, "logs", "see"),
+    emails: invites || can(user, "rules", "edit"),
+  };
 }
-/** `hiddenFromMembers`, as a query filter: what a member may see. */
-function visibleToMembers(q: ActivityFilter): Expression<boolean> {
+
+const seesAll = (sees: Sees): boolean => sees.invites && sees.accounts && sees.logs;
+
+/** Not theirs to read: invites, passwords and sign-ins, or other people's daily logs. */
+function isHidden(entry: Doc<"activity">, sees: Sees): boolean {
+  if (entry.entityType === "invite") return !sees.invites;
+  if (ACCOUNT_ACTIONS.some((action) => action === entry.action)) return !sees.accounts;
+  if (entry.entityType !== "dailyLog" || sees.logs || entry.actorId === sees.me) return false;
+  const after: unknown = entry.after; // a missed day has no actor: it names the person here
+  return !(
+    typeof after === "object" &&
+    after !== null &&
+    "userId" in after &&
+    after.userId === sees.me
+  );
+}
+/** The opposite of `isHidden`, as a query filter. */
+function isVisible(q: ActivityFilter, sees: Sees): Expression<boolean> {
   return q.and(
-    q.neq(q.field("entityType"), "invite"),
-    ...ADMIN_ONLY_ACTIONS.map((action) => q.neq(q.field("action"), action))
+    sees.invites ? true : q.neq(q.field("entityType"), "invite"),
+    ...(sees.accounts ? [] : ACCOUNT_ACTIONS.map((action) => q.neq(q.field("action"), action))),
+    sees.logs
+      ? true
+      : q.or(
+          q.neq(q.field("entityType"), "dailyLog"),
+          q.eq(q.field("actorId"), sees.me),
+          q.eq(q.field("after.userId"), sees.me)
+        )
   );
 }
 
@@ -68,7 +106,7 @@ function ofKind(q: ActivityFilter, kind: ActivityKind): Expression<boolean> {
 
 /**
  * The tasks "About me" follows: the ones you own, peer review or proposed, and the ones waiting
- * on your decision (to verify, a request for more time; for admins, a proposal). Deciding is
+ * on your decision (to verify, a request for more time; for whoever makes tasks, an idea). Deciding is
  * everyone's for admins, so only what's waiting on them counts, not every task they could decide.
  */
 async function tasksAboutMe(ctx: QueryCtx, user: Doc<"users">): Promise<Id<"tasks">[]> {
@@ -93,7 +131,8 @@ async function tasksAboutMe(ctx: QueryCtx, user: Doc<"users">): Promise<Id<"task
       .withIndex("by_proposedBy_and_status", (q) => q.eq("proposedBy", user._id))
       .take(cap)
   );
-  const deciders = await loadDeciders(ctx, user.teamId);
+  const checkers = await loadDeciders(ctx, user.teamId, "check");
+  const timeDeciders = await loadDeciders(ctx, user.teamId, "time");
   const toVerify = (
     await ctx.db
       .query("verifications")
@@ -108,7 +147,7 @@ async function tasksAboutMe(ctx: QueryCtx, user: Doc<"users">): Promise<Id<"task
   ).filter(isPending);
   for (const row of toVerify) {
     const task = await ctx.db.get("tasks", row.taskId);
-    if (task !== null && task.status === "submitted" && (await deciders.canDecide(user, task))) {
+    if (task !== null && task.status === "submitted" && (await checkers.canDecide(user, task))) {
       ids.add(task._id);
     }
   }
@@ -118,9 +157,9 @@ async function tasksAboutMe(ctx: QueryCtx, user: Doc<"users">): Promise<Id<"task
     .take(200);
   for (const request of requests) {
     const task = await ctx.db.get("tasks", request.taskId);
-    if (task !== null && (await deciders.canDecide(user, task))) ids.add(task._id);
+    if (task !== null && (await timeDeciders.canDecide(user, task))) ids.add(task._id);
   }
-  if (isAdmin(user)) {
+  if (can(user, "work", "do")) {
     add(
       await ctx.db
         .query("tasks")
@@ -182,14 +221,9 @@ async function newLookups(ctx: QueryCtx, teamId: TeamId): Promise<Lookups> {
   return { directory: await loadUserDirectory(ctx, teamId), tasks: new Map(), features: new Map() };
 }
 
-async function toItem(
-  ctx: QueryCtx,
-  entry: Doc<"activity">,
-  lookups: Lookups,
-  { forAdmin }: { forAdmin: boolean }
-) {
+async function toItem(ctx: QueryCtx, entry: Doc<"activity">, lookups: Lookups, sees: Sees) {
   // A team rule naming someone who hasn't joined: members see it without their email.
-  const hide = !forAdmin && entry.entityType === "setting";
+  const hide = !sees.emails && entry.entityType === "setting";
   const taskId =
     entry.taskId ??
     (entry.entityType === "task" ? ctx.db.normalizeId("tasks", entry.entityId) : null);
@@ -256,7 +290,7 @@ export const feed = query({
   returns: paginationResultValidator(activityItemValidator),
   handler: async (ctx, args) => {
     const user = await requireUser(ctx);
-    const forAdmin = isAdmin(user);
+    const sees = whatSees(user);
     const about = args.aboutMe === true ? await tasksAboutMe(ctx, user) : null;
     const { actorId, kind } = args;
     const ordered =
@@ -272,11 +306,11 @@ export const feed = query({
             .withIndex("by_teamId", (q) => q.eq("teamId", user.teamId))
             .order("desc");
     const visible =
-      forAdmin && kind === undefined && about === null
+      seesAll(sees) && kind === undefined && about === null
         ? ordered
         : ordered.filter((q) =>
             q.and(
-              forAdmin ? true : visibleToMembers(q),
+              isVisible(q, sees),
               kind !== undefined ? ofKind(q, kind) : true,
               about !== null ? aboutMe(q, user._id, about) : true
             )
@@ -284,7 +318,7 @@ export const feed = query({
     const result = await visible.paginate(args.paginationOpts);
     const lookups = await newLookups(ctx, user.teamId);
     const page = [];
-    for (const entry of result.page) page.push(await toItem(ctx, entry, lookups, { forAdmin }));
+    for (const entry of result.page) page.push(await toItem(ctx, entry, lookups, sees));
     return { ...result, page };
   },
 });
@@ -304,7 +338,7 @@ export const seen = query({
       .withIndex("by_userId", (q) => q.eq("userId", user._id))
       .unique();
     if (row === null) return { seenAt: null, unseen: 0 };
-    const forAdmin = isAdmin(user);
+    const sees = whatSees(user);
     let unseen = 0;
     // Newest first, stopping at the first entry you'd already seen (entries are stamped when
     // they're written, so insertion order is time order).
@@ -314,7 +348,7 @@ export const seen = query({
       .order("desc");
     for await (const entry of newest) {
       if (entry.timestamp <= row.seenAt || unseen >= ACTIVITY_LIMITS.unseenCap) break;
-      if (entry.actorId === user._id || (!forAdmin && hiddenFromMembers(entry))) continue;
+      if (entry.actorId === user._id || isHidden(entry, sees)) continue;
       unseen += 1;
     }
     return { seenAt: row.seenAt, unseen };
@@ -350,7 +384,7 @@ export const lastActive = query({
   returns: v.array(v.object({ userId: v.id("users"), at: v.number() })),
   handler: async (ctx) => {
     const user = await requireUser(ctx);
-    const forAdmin = isAdmin(user);
+    const sees = whatSees(user);
     const people = await loadActivePeople(ctx, user.teamId);
     const latest = [];
     for (const person of people) {
@@ -360,7 +394,9 @@ export const lastActive = query({
           q.eq("teamId", user.teamId).eq("actorId", person._id)
         )
         .order("desc");
-      const entry = forAdmin ? await theirs.first() : await theirs.filter(visibleToMembers).first();
+      const entry = seesAll(sees)
+        ? await theirs.first()
+        : await theirs.filter((q) => isVisible(q, sees)).first();
       if (entry !== null) latest.push({ userId: person._id, at: entry.timestamp });
     }
     return latest;
@@ -393,8 +429,8 @@ export const forTask = query({
     const entries = [...byId.values()].sort((a, b) => b.timestamp - a.timestamp).slice(0, 200);
     const lookups = await newLookups(ctx, user.teamId);
     const items = [];
-    const forAdmin = isAdmin(user);
-    for (const entry of entries) items.push(await toItem(ctx, entry, lookups, { forAdmin }));
+    const sees = whatSees(user);
+    for (const entry of entries) items.push(await toItem(ctx, entry, lookups, sees));
     return items;
   },
 });

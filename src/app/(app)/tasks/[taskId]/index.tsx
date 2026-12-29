@@ -33,6 +33,7 @@ import { Fact, LongText, Section } from "@/components/ui/section";
 import { symbols } from "@/components/ui/sym";
 import { fonts, usePageColors } from "@/components/ui/theme";
 import { TASK_KIND_LABELS, TASK_PRIORITY_LABELS, TASK_STATUS_LABELS } from "@/constants/labels";
+import { useCan } from "@/lib/use-can";
 import { useSignedInUser } from "@/lib/use-current-user";
 import { useNow } from "@/lib/use-now";
 
@@ -46,7 +47,8 @@ export default function TaskScreen(): JSX.Element {
   const { data, extensions, reviews, windowHours } = useTaskData(taskId);
   const user = useSignedInUser();
   const router = useRouter();
-  const isAdmin = user.role === "admin";
+  const canAnswer = useCan("work", "do");
+  const canEdit = useCan("work", "edit");
   const c = usePageColors();
   const now = useNow();
   const [open, setOpen] = useState<"update" | "extend" | "peer" | "submit" | null>(null);
@@ -73,7 +75,7 @@ export default function TaskScreen(): JSX.Element {
   const notes = [
     canUpdate && !hasPending ? cantAsk : null,
     reviewBlocker(task, reviews, canUpdate),
-    isAdmin && isPlanLocked(task.status) ? lockedNote(task.status) : null,
+    canEdit && isPlanLocked(task.status) ? lockedNote(task.status) : null,
   ].filter((note) => note !== null);
   const edit = () =>
     router.push({ pathname: "/tasks/[taskId]/edit", params: { taskId: task._id } });
@@ -109,7 +111,7 @@ export default function TaskScreen(): JSX.Element {
       }
       subtitleHint="Opens the feature"
       action={
-        isAdmin && isLive && !isPlanLocked(task.status) ? (
+        canEdit && isLive && !isPlanLocked(task.status) ? (
           <RoundButton symbol={symbols.write} label="Edit task" onPress={edit} />
         ) : undefined
       }
@@ -143,15 +145,15 @@ export default function TaskScreen(): JSX.Element {
         ) : null}
         {isProposal ? (
           <TaskBanner
-            title={isAdmin ? "Waiting for your answer" : "Waiting for an admin"}
+            title={canAnswer ? "Waiting for your answer" : "Waiting for an answer"}
             body={
-              isAdmin
+              canAnswer
                 ? "Approve it to choose the owner and deadline, or decline it with a reason."
-                : "An admin chooses the owner and deadline when they approve it."
+                : "Whoever approves it chooses the owner and deadline."
             }
           />
         ) : null}
-        {isAdmin && isProposal ? <ProposalActions taskId={task._id} onApprove={edit} /> : null}
+        {canAnswer && isProposal ? <ProposalActions taskId={task._id} onApprove={edit} /> : null}
         {isLive && extensions !== undefined && pending !== undefined ? (
           <ExtensionPanel
             key={pending._id}

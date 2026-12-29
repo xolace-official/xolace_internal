@@ -3,7 +3,7 @@ import { v, type Infer } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import schema from "../schema";
-import { isAdmin, loadActiveAdmins } from "./auth";
+import { can, isAdmin, loadPeopleWhoCan } from "./auth";
 import { getUserSetting } from "./settings";
 import { userSummaryValidator, type UserDirectory } from "./views";
 import type { TeamId } from "./teams";
@@ -24,14 +24,14 @@ export const deciderValidator = v.union(
 export type Decider = Infer<typeof deciderValidator>;
 
 /**
- * Who decides extension requests. A member's task: the admins. An admin's task: the admin task
- * reviewer from Team rules; if the reviewer can't (none set, deactivated, or it's their own task)
- * the other admins do, so there's someone whenever there's a second admin. Nobody ever decides
- * on a task they own. Loads the reviewer and the admins once, then answers per task.
+ * Who decides: `check` whether finished work is done, or `time`, requests for more of it. A member's
+ * task: everyone whose access reaches that (lib/access.ts). An admin's task: the admin task reviewer
+ * from Team rules; if the reviewer can't (none set, deactivated, or it's their own task), everyone
+ * else who may. Nobody ever decides on a task they own. Loads them once, then answers per task.
  */
-export async function loadDeciders(ctx: QueryCtx, teamId: TeamId) {
+export async function loadDeciders(ctx: QueryCtx, teamId: TeamId, what: "check" | "time") {
   const reviewer = await getUserSetting(ctx, teamId, "adminTaskReviewer");
-  const activeAdmins = await loadActiveAdmins(ctx, teamId);
+  const allowed = await loadPeopleWhoCan(ctx, teamId, "checks", what);
   const owners = new Map<Id<"users">, Doc<"users"> | null>();
 
   async function ownerIsAdmin(task: Doc<"tasks">): Promise<boolean> {
@@ -46,9 +46,9 @@ export async function loadDeciders(ctx: QueryCtx, teamId: TeamId) {
   function reviewerDecides(task: Doc<"tasks">): boolean {
     return reviewer !== null && reviewer.isActive && reviewer._id !== task.ownerId;
   }
-  /** Another active admin than the task's owner exists. */
-  function otherAdmin(task: Doc<"tasks">): boolean {
-    return activeAdmins.some((a) => a._id !== task.ownerId);
+  /** Someone else than the task's owner may decide. */
+  function someoneElse(task: Doc<"tasks">): boolean {
+    return allowed.some((a) => a._id !== task.ownerId);
   }
 
   return {
@@ -56,7 +56,7 @@ export async function loadDeciders(ctx: QueryCtx, teamId: TeamId) {
     async canDecide(user: Doc<"users">, task: Doc<"tasks">): Promise<boolean> {
       if (!user.isActive || task.ownerId === undefined || task.ownerId === user._id) return false;
       if ((await ownerIsAdmin(task)) && reviewerDecides(task)) return reviewer!._id === user._id;
-      return isAdmin(user);
+      return can(user, "checks", what);
     },
     /**
      * The people who may decide on `task` (the same ones `canDecide` says yes to), e.g. to tell
@@ -65,18 +65,17 @@ export async function loadDeciders(ctx: QueryCtx, teamId: TeamId) {
     async decidersOf(task: Doc<"tasks">): Promise<Doc<"users">[]> {
       if (task.ownerId === undefined) return [];
       if ((await ownerIsAdmin(task)) && reviewerDecides(task)) return [reviewer!];
-      return activeAdmins.filter((a) => a._id !== task.ownerId);
+      return allowed.filter((a) => a._id !== task.ownerId);
     },
     /** Whether anyone can decide on `task` (asking is refused when nobody could). */
     async hasDecider(task: Doc<"tasks">): Promise<boolean> {
-      if (!(await ownerIsAdmin(task))) return true;
-      return reviewerDecides(task) || otherAdmin(task);
+      return ((await ownerIsAdmin(task)) && reviewerDecides(task)) || someoneElse(task);
     },
     /** Who decides on `task`, for the app to name. */
     async deciderOf(task: Doc<"tasks">): Promise<Decider> {
       if (!(await ownerIsAdmin(task))) return { kind: "admins" };
       if (reviewerDecides(task)) return { kind: "reviewer", name: reviewer!.name, isOwner: false };
-      if (otherAdmin(task)) return { kind: "admins" };
+      if (someoneElse(task)) return { kind: "admins" };
       const active = reviewer !== null && reviewer.isActive;
       return {
         kind: "reviewer",

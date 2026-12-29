@@ -30,6 +30,7 @@ import type * as lib_html from "../lib/html.js";
 import type * as lib_profile from "../lib/profile.js";
 import type * as lib_teamCopyPage from "../lib/teamCopyPage.js";
 import type * as invites from "../invites.js";
+import type * as lib_access from "../lib/access.js";
 import type * as lib_accounts from "../lib/accounts.js";
 import type * as lib_activity from "../lib/activity.js";
 import type * as lib_activityKinds from "../lib/activityKinds.js";
@@ -93,6 +94,7 @@ declare const fullApi: ApiFromModules<{
   "lib/html": typeof lib_html;
   "lib/profile": typeof lib_profile;
   "lib/teamCopyPage": typeof lib_teamCopyPage;
+  "lib/access": typeof lib_access;
   "lib/accounts": typeof lib_accounts;
   "lib/activity": typeof lib_activity;
   "lib/activityKinds": typeof lib_activityKinds;

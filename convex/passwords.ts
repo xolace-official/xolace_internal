@@ -17,9 +17,10 @@ import {
 } from "./_generated/server";
 import { findUserByEmail, normalizeEmail, revokeUserSessions } from "./lib/accounts";
 import { logActivity } from "./lib/activity";
-import { isProtected, requireAccount, requireAdmin } from "./lib/auth";
+import { assertCanManage, isProtected, requireAccess, requireAccount } from "./lib/auth";
 import { MIN_PASSWORD_LENGTH, RESET_CODE, RESET_REJECTED_MESSAGE } from "./lib/constants";
 import { emailIsOn, queuePasswordChangedEmail, queueResetEmail } from "./lib/email";
+import { accessOf, isWithin } from "./lib/access";
 import { appError } from "./lib/errors";
 import { newInviteCode, normalizeInviteCode } from "./lib/inviteCodes";
 import { checkPassword } from "./lib/checkPassword";
@@ -93,7 +94,7 @@ export const issueResetCode = mutation({
   args: { userId: v.id("users") },
   returns: v.object({ code: v.string(), expiresAt: v.number() }),
   handler: async (ctx, { userId }) => {
-    const admin = await requireAdmin(ctx);
+    const admin = await requireAccess(ctx, "people", "manage");
     const user = inTeam(await ctx.db.get("users", userId), admin.teamId);
     if (user === null) throw appError("NOT_FOUND", "That person doesn't exist.");
     if (user._id === admin._id) {
@@ -105,6 +106,11 @@ export const issueResetCode = mutation({
     // With a code you could sign in as them, and they can do more than an admin.
     if (await isProtected(ctx, user)) {
       throw appError("FORBIDDEN", "They reset it themselves, with Forgot password? on sign-in.");
+    }
+    await assertCanManage(ctx, admin, user);
+    // Signed in as them, you'd read what they can: the logs too.
+    if (!isWithin(accessOf(user), accessOf(admin))) {
+      throw appError("FORBIDDEN", "They can see more than you, so ask the head of your team.");
     }
     if (!user.isActive) {
       throw appError(

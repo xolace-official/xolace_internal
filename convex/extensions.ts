@@ -69,7 +69,7 @@ export const request = mutation({
     if (pending !== null) {
       throw appError("CONFLICT", "This task already has a request waiting for a decision.");
     }
-    const deciders = await loadDeciders(ctx, user.teamId);
+    const deciders = await loadDeciders(ctx, user.teamId, "time");
     if (!(await deciders.hasDecider(task))) {
       throw appError(
         "INVALID_ARGUMENT",
@@ -149,7 +149,7 @@ export const decide = mutation({
     if (request.requestedBy === user._id) {
       throw appError("FORBIDDEN", "You can't decide on your own request.");
     }
-    const deciders = await loadDeciders(ctx, user.teamId);
+    const deciders = await loadDeciders(ctx, user.teamId, "time");
     if (!(await deciders.canDecide(user, task))) {
       throw appError(
         "FORBIDDEN",
@@ -346,7 +346,7 @@ export const forTask = query({
       .withIndex("by_taskId_and_status", (q) => q.eq("taskId", taskId))
       .take(100);
     const directory = await loadUserDirectory(ctx, user.teamId);
-    const deciders = await loadDeciders(ctx, user.teamId);
+    const deciders = await loadDeciders(ctx, user.teamId, "time");
     return {
       requests: requests
         .sort((a, b) => b.requestedAt - a.requestedAt)
@@ -380,7 +380,7 @@ export const pending = query({
       .withIndex("by_teamId_and_status", (q) => q.eq("teamId", user.teamId).eq("status", "pending"))
       .take(200);
     const directory = await loadUserDirectory(ctx, user.teamId);
-    const deciders = await loadDeciders(ctx, user.teamId);
+    const deciders = await loadDeciders(ctx, user.teamId, "time");
     const rows = [];
     for (const request of waiting) {
       const task = await ctx.db.get("tasks", request.taskId);

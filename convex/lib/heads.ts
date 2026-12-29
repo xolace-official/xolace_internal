@@ -106,7 +106,8 @@ export async function makeHead(
   const invited = await pendingHead(ctx, team._id);
   if (invited !== null) await ctx.db.delete("invites", invited._id);
   await ctx.db.patch("teams", team._id, { headId: next._id });
-  if (next.role !== "admin") await ctx.db.patch("users", next._id, { role: "admin" });
+  // An admin with nothing set by hand: a head can do everything (convex/lib/access.ts).
+  await ctx.db.patch("users", next._id, { role: "admin", access: undefined });
   await logActivity(ctx, {
     teamId: team._id,
     actorId,

@@ -3,6 +3,7 @@ import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 
 import {
+  someAccessValidator,
   activityEntityTypeValidator,
   extensionStatusValidator,
   extensionTypeValidator,
@@ -75,6 +76,7 @@ export default defineSchema({
     email: v.string(), // normalised: trimmed + lower-case
     title: v.string(), // free text ("CTO", "Head of Ops", ...); never used in permission logic
     role: roleValidator,
+    access: v.optional(someAccessValidator), // levels set by hand, over the role's (lib/access.ts)
     isActive: v.boolean(),
     // Runs Cadence itself: makes and closes teams (convex/teams.ts). Only ever set from the CLI.
     isSuperAdmin: v.optional(v.boolean()),
@@ -293,6 +295,8 @@ export default defineSchema({
     email: v.string(), // normalised: trimmed + lower-case
     role: roleValidator,
     title: v.string(),
+    // Levels lower than the role's: whoever invited them couldn't give more than they had.
+    access: v.optional(someAccessValidator),
     // The team's head, invited by the super admin: their name as it was typed, to start from.
     isHead: v.optional(v.boolean()),
     name: v.optional(v.string()),

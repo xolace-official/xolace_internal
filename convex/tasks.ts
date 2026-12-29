@@ -3,7 +3,7 @@ import { v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
 import { mutation, query, type QueryCtx } from "./_generated/server";
 import { diffFields, logActivity } from "./lib/activity";
-import { isAdmin, loadActiveAdmins, requireAdmin, requireUser } from "./lib/auth";
+import { isAdmin, loadPeopleWhoCan, requireAccess, requireUser } from "./lib/auth";
 import { appError } from "./lib/errors";
 import { isLateExtension } from "./lib/lateRule";
 import { getSettingValue } from "./lib/settings";
@@ -228,7 +228,7 @@ export const proposals = query({
   },
 });
 
-/** Admin: create a live task (status "to do"). */
+/** Work, do: create a live task (status "to do"). */
 export const create = mutation({
   // `talkPointId`: the point from a talk it was made from.
   args: {
@@ -238,7 +238,7 @@ export const create = mutation({
   },
   returns: v.id("tasks"),
   handler: async (ctx, { featureId, talkPointId, ...input }) => {
-    const admin = await requireAdmin(ctx);
+    const admin = await requireAccess(ctx, "work", "do");
     const feature = await requireFeature(ctx, featureId, admin.teamId);
     const plan = await validateTaskPlan(ctx, feature, input, Date.now());
 
@@ -268,7 +268,7 @@ export const create = mutation({
   },
 });
 
-/** Admin: edit a live task's plan (title, criteria, owner, reviewer, deadline, priority...). */
+/** Work, edit: change a live task's plan (title, criteria, owner, reviewer, deadline, priority...). */
 export const update = mutation({
   args: {
     taskId: v.id("tasks"),
@@ -279,7 +279,7 @@ export const update = mutation({
   },
   returns: v.null(),
   handler: async (ctx, { taskId, deadlineChangeType, ...input }) => {
-    const admin = await requireAdmin(ctx);
+    const admin = await requireAccess(ctx, "work", "edit");
     const task = await requireTask(ctx, taskId, admin.teamId);
     if (!isLive(task)) {
       throw appError("INVALID_ARGUMENT", "Ideas are approved or declined, not edited.");
@@ -312,7 +312,7 @@ export const update = mutation({
       if (plan.kind !== task.kind || criteriaChanged || (reviewerChanged && !allowedSwap)) {
         throw appError(
           "FORBIDDEN",
-          "This task is yours and has been sent for review, so another admin changes its type, reviewer or when it's done."
+          "This task is yours and has been sent for review, so someone else changes its type, reviewer or when it's done."
         );
       }
     }
@@ -321,14 +321,14 @@ export const update = mutation({
     let lateMove: { type: ExtensionType; late: boolean } | null = null;
     if (plan.deadline !== task.deadline) {
       // An admin's task moves only through a request for more time, decided by the admin task
-      // reviewer: nobody approves their own work, and admins don't approve each other's.
+      // reviewer: admins don't approve each other's. Nor does anyone move their own.
       for (const ownerId of new Set([task.ownerId, plan.ownerId])) {
         const owner = ownerId !== undefined ? await ctx.db.get("users", ownerId) : null;
-        if (owner !== null && isAdmin(owner)) {
+        if (owner !== null && (isAdmin(owner) || owner._id === admin._id)) {
           throw appError(
             "FORBIDDEN",
             owner._id === admin._id
-              ? "This task is yours, so ask for more time to move its deadline. Whoever checks an admin's work decides."
+              ? "This task is yours, so ask for more time to move its deadline. Someone else decides."
               : "This is an admin's task, so they ask for more time to move its deadline. Whoever checks an admin's work decides."
           );
         }
@@ -474,7 +474,7 @@ export const postUpdate = mutation({
   },
 });
 
-/** Anyone: propose a task for a feature. It goes live only once an admin approves it. */
+/** Anyone: propose a task for a feature. It goes live only once it's approved. */
 export const propose = mutation({
   args: {
     featureId: v.id("features"),
@@ -522,11 +522,11 @@ export const propose = mutation({
       after: { featureId, ...fields },
     });
     if (talkPointId !== undefined) await linkPointToTask(ctx, talkPointId, taskId, user);
-    // The admins decide proposals: tell them one is waiting.
-    const admins = await loadActiveAdmins(ctx, user.teamId);
+    // Whoever can make tasks answers ideas: tell them one is waiting.
+    const answerers = await loadPeopleWhoCan(ctx, user.teamId, "work", "do");
     await queuePush(
       ctx,
-      admins,
+      answerers,
       {
         kind: "to_check",
         title: "New idea",
@@ -539,12 +539,12 @@ export const propose = mutation({
   },
 });
 
-/** Admin: approve a proposal, completing its plan. It becomes a live "to do" task. */
+/** Work, do: approve a proposal, completing its plan. It becomes a live "to do" task. */
 export const approveProposal = mutation({
   args: { taskId: v.id("tasks"), ...taskPlanArgs },
   returns: v.null(),
   handler: async (ctx, { taskId, ...input }) => {
-    const admin = await requireAdmin(ctx);
+    const admin = await requireAccess(ctx, "work", "do");
     const task = await requireTask(ctx, taskId, admin.teamId);
     if (task.status !== "proposed") {
       throw appError("INVALID_ARGUMENT", "This task isn't waiting for approval.");
@@ -596,12 +596,12 @@ export const approveProposal = mutation({
   },
 });
 
-/** Admin: decline a proposal with a reason the proposer can read. */
+/** Work, do: decline a proposal with a reason the proposer can read. */
 export const declineProposal = mutation({
   args: { taskId: v.id("tasks"), reason: v.string() },
   returns: v.null(),
   handler: async (ctx, { taskId, reason }) => {
-    const admin = await requireAdmin(ctx);
+    const admin = await requireAccess(ctx, "work", "do");
     const task = await requireTask(ctx, taskId, admin.teamId);
     if (task.status !== "proposed") {
       throw appError("INVALID_ARGUMENT", "This task isn't waiting for approval.");

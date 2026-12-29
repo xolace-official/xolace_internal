@@ -1,5 +1,6 @@
 import { v } from "convex/values";
 
+import type { Doc } from "./_generated/dataModel";
 import { internalMutation, mutation, query } from "./_generated/server";
 import {
   findUnusedInvite,
@@ -10,7 +11,8 @@ import {
   normalizeEmail,
 } from "./lib/accounts";
 import { logActivity } from "./lib/activity";
-import { loadTeamOf, requireAdmin } from "./lib/auth";
+import { ACCESS_OF_ROLE, accessOf, isWithin, lowerOf, setByHand } from "./lib/access";
+import { loadTeamOf, requireAccess } from "./lib/auth";
 import { queueInviteEmail } from "./lib/email";
 import { appError } from "./lib/errors";
 import { checkDomain } from "./lib/heads";
@@ -18,19 +20,25 @@ import { roleValidator } from "./lib/validators";
 import schema from "./schema";
 import { inTeam } from "./lib/teams";
 
-/** Admin: every invite, newest first, with the codes of pending ones (admins only). */
+/** Whether someone who can invite may see and change this invite (its code works like a password). */
+function isTheirs(invite: Doc<"invites">, user: Doc<"users">): boolean {
+  return invite.isHead !== true && isWithin(accessOf(invite), accessOf(user));
+}
+
+/** People, invite: every invite that's theirs to see, newest first, with the codes of pending ones. */
 export const list = query({
   args: {},
   returns: v.array(schema.doc("invites")),
   handler: async (ctx) => {
-    const admin = await requireAdmin(ctx);
+    const admin = await requireAccess(ctx, "people", "invite");
     const invites = await ctx.db
       .query("invites")
       .withIndex("by_teamId", (q) => q.eq("teamId", admin.teamId))
       .order("desc")
       .take(200);
-    // A new head is the super admin's to invite: with its code, an admin could take the team over.
-    return invites.filter((invite) => invite.isHead !== true);
+    // With an invite's code you could join as them. So a new head's is only the super admin's to see,
+    // and nobody sees one for someone who'd be able to do more than they can.
+    return invites.filter((invite) => isTheirs(invite, admin));
   },
 });
 
@@ -58,12 +66,12 @@ export const open = mutation({
   },
 });
 
-/** Admin: invite an email to sign up with the given role and title. Comes with a code, emailed to them. */
+/** People, invite: invite an email to sign up with the given role and title. Comes with a code, emailed to them. */
 export const create = mutation({
   args: { email: v.string(), role: roleValidator, title: v.string() },
   returns: v.id("invites"),
   handler: async (ctx, args) => {
-    const admin = await requireAdmin(ctx);
+    const admin = await requireAccess(ctx, "people", "invite");
     const email = normalizeEmail(args.email);
     const title = args.title.trim();
     if (!isValidEmail(email)) throw appError("INVALID_ARGUMENT", "Enter a valid email address.");
@@ -83,11 +91,19 @@ export const create = mutation({
       );
     }
 
+    // Nobody gives more than they have: a member starts with what you can do too, at most.
+    const mine = accessOf(admin);
+    const starts = ACCESS_OF_ROLE[args.role];
+    if (args.role === "admin" && !isWithin(starts, mine)) {
+      throw appError("FORBIDDEN", "Only someone who can do everything can invite an admin.");
+    }
+
     const { code, expiresAt } = freshInviteCode(Date.now());
     const inviteId = await ctx.db.insert("invites", {
       teamId: admin.teamId,
       email,
       role: args.role,
+      access: setByHand(args.role, lowerOf(starts, mine)),
       title,
       invitedBy: admin._id,
       code,
@@ -107,16 +123,16 @@ export const create = mutation({
 });
 
 /**
- * Admin: a new code for a pending invite, valid for another INVITE_DAYS. The old code stops
+ * People, invite: a new code for a pending invite, valid for another INVITE_DAYS. The old code stops
  * working, and the new one is emailed. Use it when a code expired, was lost, or the invite predates codes.
  */
 export const renew = mutation({
   args: { inviteId: v.id("invites") },
   returns: v.null(),
   handler: async (ctx, { inviteId }) => {
-    const admin = await requireAdmin(ctx);
+    const admin = await requireAccess(ctx, "people", "invite");
     const invite = inTeam(await ctx.db.get("invites", inviteId), admin.teamId);
-    if (invite === null || invite.isHead === true) {
+    if (invite === null || !isTheirs(invite, admin)) {
       throw appError("NOT_FOUND", "That invite doesn't exist.");
     }
     if (invite.usedAt !== undefined) {
@@ -173,14 +189,14 @@ export const newCode = internalMutation({
   },
 });
 
-/** Admin: withdraw an invite that hasn't been used yet. */
+/** People, invite: withdraw an invite that hasn't been used yet. */
 export const revoke = mutation({
   args: { inviteId: v.id("invites") },
   returns: v.null(),
   handler: async (ctx, { inviteId }) => {
-    const admin = await requireAdmin(ctx);
+    const admin = await requireAccess(ctx, "people", "invite");
     const invite = inTeam(await ctx.db.get("invites", inviteId), admin.teamId);
-    if (invite === null || invite.isHead === true) {
+    if (invite === null || !isTheirs(invite, admin)) {
       throw appError("NOT_FOUND", "That invite doesn't exist.");
     }
     if (invite.usedAt !== undefined) {

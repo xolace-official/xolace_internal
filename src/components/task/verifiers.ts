@@ -13,27 +13,27 @@ import type { Decider } from "@convex/lib/extensions";
 function nobodyVerifies(decider: Decider, isMine: boolean): string | null {
   if (decider.kind === "admins") return null;
   if (decider.name === null) {
-    return "Nobody can check an admin's task yet: an admin needs to choose who checks an admin's work, in Team rules.";
+    return "Nobody can check an admin's task yet: someone needs to choose who checks an admin's work, in Team rules.";
   }
   if (decider.isOwner) {
     return isMine
-      ? "You check admins' work, so nobody else can check yours. An admin can choose someone else in Team rules."
-      : `Nobody can check it: ${decider.name} checks admins' work and this task is theirs. An admin can choose someone else in Team rules.`;
+      ? "You check admins' work, so nobody else can check yours. Someone else can be chosen in Team rules."
+      : `Nobody can check it: ${decider.name} checks admins' work and this task is theirs. Someone else can be chosen in Team rules.`;
   }
   return null;
 }
 
 /**
- * To the task's owner: "An admin checks it." / "Ama, the admin task reviewer, checks it." (or
+ * To the task's owner: "Someone who checks finished work looks at it." / "Ama, the admin task reviewer, checks it." (or
  * why nobody can).
  */
 export function verifiedBy(decider: Decider): string {
-  if (decider.kind === "admins") return "An admin checks it.";
+  if (decider.kind === "admins") return "Someone who checks finished work looks at it.";
   return nobodyVerifies(decider, true) ?? `${decider.name} checks it.`;
 }
 
-/** "Waiting for an admin to check it." / "Waiting for Ama, the admin task reviewer, …". */
+/** "Waiting to be checked." / "Waiting for Ama, the admin task reviewer, …". */
 export function waitingToVerify(decider: Decider): string {
-  if (decider.kind === "admins") return "Waiting for an admin to check it.";
+  if (decider.kind === "admins") return "Waiting to be checked.";
   return nobodyVerifies(decider, false) ?? `Waiting for ${decider.name} to check it.`;
 }

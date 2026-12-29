@@ -160,10 +160,10 @@ export function useReviewDecision({
   const gone = `${reviewerName ?? "The reviewer"} has been deactivated, so nobody can review it.`;
   const waitingLine = reviewerGone
     ? isOwner
-      ? `${gone} Take it back, then ask an admin to choose another reviewer.`
+      ? `${gone} Take it back, then ask whoever plans the work to choose another reviewer.`
       : reviews.canWithdraw
         ? `${gone} Take it back, then choose another reviewer (Edit task).`
-        : `${gone} ${who} or an admin can take it back.`
+        : `${gone} ${who} can take it back.`
     : peer
       ? `Waiting for ${reviewerName ?? "the reviewer"} to review the code.`
       : waitingToVerify(reviews.verifier);

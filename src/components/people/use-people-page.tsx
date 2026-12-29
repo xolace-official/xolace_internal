@@ -15,6 +15,7 @@ import { ActionSheet } from "@/components/ui/action-sheet";
 import { fonts, usePageColors } from "@/components/ui/theme";
 import { useToast } from "@/components/ui/toast";
 import { ROLE_LABELS } from "@/constants/labels";
+import { useCan } from "@/lib/use-can";
 import { useSignedInUser } from "@/lib/use-current-user";
 import { useNow } from "@/lib/use-now";
 
@@ -33,18 +34,18 @@ type Open =
 
 /**
  * Everything the People page knows and does: the team (active and deactivated), the invites
- * waiting (admins), and an invite's sheet (its code, a new one, revoke). A person opens their own page. The server checks
+ * waiting (for whoever can invite), and an invite's sheet (its code, a new one, revoke). A person opens their own page. The server checks
  * every action itself (convex/invites.ts).
  */
 export function usePeoplePage() {
   const me = useSignedInUser();
-  const isAdmin = me.role === "admin";
+  const canInvite = useCan("people", "invite");
   const router = useRouter();
   const c = usePageColors();
   const now = useNow();
   const users = useQuery(api.users.list);
-  // Members can't read invites (the query refuses them), so they don't ask.
-  const invites = useQuery(api.invites.list, isAdmin ? {} : "skip");
+  // The query refuses everyone else, so they don't ask.
+  const invites = useQuery(api.invites.list, canInvite ? {} : "skip");
   const renew = useMutation(api.invites.renew);
   const revoke = useMutation(api.invites.revoke);
   const toast = useToast();
@@ -121,9 +122,9 @@ export function usePeoplePage() {
 
   return {
     me,
-    isAdmin,
+    canInvite,
     now,
-    loaded: users !== undefined && (!isAdmin || invites !== undefined),
+    loaded: users !== undefined && (!canInvite || invites !== undefined),
     active,
     deactivated,
     pending,

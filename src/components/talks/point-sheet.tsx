@@ -21,7 +21,7 @@ import { useToast } from "@/components/ui/toast";
 import { OFFLINE_SAVE_MESSAGE } from "@/components/ui/use-sheet-actions";
 import { getErrorMessage } from "@/lib/errors";
 import { useAnnounce } from "@/lib/use-announce";
-import { useSignedInUser } from "@/lib/use-current-user";
+import { useCan } from "@/lib/use-can";
 import { useKeyboardShown } from "@/lib/use-keyboard-shown";
 import { useNow } from "@/lib/use-now";
 
@@ -62,7 +62,7 @@ function Body({
   const now = useNow();
   const insets = useSafeAreaInsets();
   const keyboard = useKeyboardShown();
-  const isAdmin = useSignedInUser().role === "admin";
+  const canMake = useCan("work", "do");
   const isOffline = useIsOffline();
   const toast = useToast();
   const { close, setLocked } = useSheet();
@@ -188,7 +188,7 @@ function Body({
         ) : (
           <>
             <PillButton
-              label={isAdmin ? "Make it a task" : "Suggest a task"}
+              label={canMake ? "Make it a task" : "Suggest a task"}
               onPress={() => {
                 onMakeTask();
                 close();

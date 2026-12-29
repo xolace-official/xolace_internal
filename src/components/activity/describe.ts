@@ -8,8 +8,10 @@ import {
   longDate,
   shortDay,
 } from "@convex/lib/dates";
+import { ACCESS_AREAS, type AccessArea } from "@convex/lib/access";
 import type { ExtensionType, FeatureStatus, Role, TaskStatus } from "@convex/lib/validators";
 
+import { ACCESS_WORDS } from "@/components/people/access-words";
 import { clock, hoursLabel } from "@/components/team-rules/rules";
 import {
   EXTENSION_TYPE_LABELS,
@@ -82,6 +84,12 @@ export function teamWords(action: string, given: unknown): string {
     default:
       return action.replace(/[._]/g, " ");
   }
+}
+
+/** A level as an entry holds it, in words; empty for one this version doesn't know. */
+function accessLabel(area: AccessArea, level: unknown): string {
+  const levels: Record<string, { label: string }> = ACCESS_WORDS[area].levels;
+  return levels[String(level)]?.label ?? "";
 }
 
 const SETTING_NAMES: Record<string, string> = {
@@ -327,6 +335,12 @@ export function describeActivity(
       const role = after.role as Role | undefined;
       const person = item.person?.name ?? "someone";
       return plain(`made ${person} ${role === "admin" ? "an admin" : "a member"}`);
+    }
+    case "user.access_changed": {
+      const parts = ACCESS_AREAS.filter((area) => text(after[area]) !== undefined).map(
+        (area) => `${ACCESS_WORDS[area].title}: ${accessLabel(area, after[area])}`
+      );
+      return plain(`changed what ${item.person?.name ?? "someone"} can do`, parts.join("\n"));
     }
     case "user.deactivated":
       return plain(`deactivated ${item.person?.name ?? "someone"}`);

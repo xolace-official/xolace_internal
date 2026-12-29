@@ -2,6 +2,7 @@ import { getAuthUserId } from "@convex-dev/auth/server";
 
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
+import { accessOf, mayManage, reaches, type Access, type AccessArea } from "./access";
 import { appError } from "./errors";
 import { inTeam, loadActivePeople, type TeamId } from "./teams";
 import type { TeamStatus } from "./validators";
@@ -85,11 +86,52 @@ export function isAdmin(user: Doc<"users">): boolean {
   return user.role === "admin";
 }
 
-/** The signed-in, active admin. Throws for everyone else. */
-export async function requireAdmin(ctx: QueryCtx): Promise<Doc<"users">> {
+/** Whether someone's access reaches `level` in one part (convex/lib/access.ts). */
+export function can<A extends AccessArea>(user: Doc<"users">, area: A, level: Access[A]): boolean {
+  return reaches(accessOf(user), area, level);
+}
+
+/** The signed-in, active user, if their access reaches `level` in this part. Throws for the rest. */
+export async function requireAccess<A extends AccessArea>(
+  ctx: QueryCtx,
+  area: A,
+  level: Access[A]
+): Promise<Doc<"users">> {
   const user = await requireUser(ctx);
-  if (!isAdmin(user)) throw appError("FORBIDDEN", "Only admins can do this.");
+  if (!can(user, area, level)) {
+    throw appError("FORBIDDEN", "You can't do this on your team. Ask its head if you need to.");
+  }
   return user;
+}
+
+/** The team's active people whose access reaches `level` in this part, e.g. to tell them something waits. */
+export async function loadPeopleWhoCan<A extends AccessArea>(
+  ctx: QueryCtx,
+  teamId: TeamId,
+  area: A,
+  level: Access[A]
+): Promise<Doc<"users">[]> {
+  return (await loadActivePeople(ctx, teamId)).filter((user) => can(user, area, level));
+}
+
+/**
+ * Before changing someone else's account: never the head's (or whoever runs Cadence), nor someone
+ * who can do more than you. Otherwise a reset code or a role would be a way to more than you have.
+ */
+export async function assertCanManage(
+  ctx: QueryCtx,
+  actor: Doc<"users">,
+  person: Doc<"users">
+): Promise<void> {
+  if (await isProtected(ctx, person)) {
+    throw appError(
+      "FORBIDDEN",
+      "They run the team, so this can't be changed. The head can hand over first."
+    );
+  }
+  if (!mayManage(accessOf(actor), accessOf(person))) {
+    throw appError("FORBIDDEN", "They can do more than you, so ask the head of your team.");
+  }
 }
 
 /**

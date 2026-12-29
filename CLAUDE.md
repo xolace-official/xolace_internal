@@ -124,7 +124,7 @@ Aliases: `@/…` → `src/…`, `@convex/…` → `convex/…` (e.g. `@convex/_g
 **Backend (Convex)** — also read `convex/_generated/ai/guidelines.md` (see bottom of this file).
 
 - **Permissions live in Convex functions, never only in the UI.** The first line of every public
-  query/mutation is `requireUser(ctx)` or `requireAdmin(ctx)` from `convex/lib/auth.ts`
+  query/mutation is `requireUser(ctx)` or `requireAccess(ctx, area, level)` from `convex/lib/auth.ts`
   (`users.me` is the one exception: it uses `getCurrentUser` so it can report a deactivated
   account). Use `requireAssignableUser(ctx, id)` before giving anyone work. Never take a user ID
   argument as proof of identity.
@@ -145,6 +145,17 @@ Aliases: `@/…` → `src/…`, `@convex/…` → `convex/…` (e.g. `@convex/_g
   - A `domain` limits invites to that email domain (`checkDomain`; free mail such as Gmail is refused).
   - Erasing a closed team is the one place records are deleted. A new table must be added there too, and to
     the head's copy if it holds what people wrote.
+- **What someone can do** (`convex/lib/access.ts`, shared with the app): a level for each part: `work` (see, do,
+  edit), `people` (see, invite, manage), `logs` (none, see), `checks` (see, check, time), `rules` (see, edit).
+  A role is where they start (`ACCESS_OF_ROLE`); `users.access` keeps only what was set by hand (`users.setAccess`),
+  and a new role, or becoming the head, clears it.
+  - Server: `requireAccess(ctx, "work", "edit")` first, or `can(user, …)`. App: `useCan("work", "edit")`, `OnlyIf`.
+    Never test `role` for permission; it's left only for "an admin's own task" (`adminTaskReviewer`).
+  - Nobody gives more than they have, or changes, resets or invites someone who can do more (`isWithin`,
+    `assertCanManage`, which leaves logs out: `mayManage`; `invites.list` hides those invites, as a code works like a password). Never your own.
+  - `loadDeciders(ctx, teamId, "check" | "time")` says who checks work, or decides more time. Nobody moves their
+    own deadline, even with `work: edit`.
+  - `logs: none` hides other people's logs in `dailyLogs.day` / `range` and in Activity (`isHidden`, `isVisible`).
 - **Roles:** `admin` | `member`; any number of admins. **Titles are free text** — never branch on
   "CEO"/"COO" etc. Team rules (who verifies admin-owned tasks, digest times, the late-extension
   window) live in the `settings` table, described in `convex/lib/settings.ts`.
@@ -225,7 +236,7 @@ Aliases: `@/…` → `src/…`, `@convex/…` → `convex/…` (e.g. `@convex/_g
   its `kind` (`pushKindValidator`) and `queuePush` skips people who turned that kind off (`users.mutedPushes`);
   the choice is personal, so it writes no activity entry.
 - **Emails** (the team's call, 29 Dec 2026; it replaces the earlier "no email"): an invite, confirm your
-  email, reset your password, your password was changed. A mutation queues one with `convex/lib/email.ts`;
+  email, reset your password, your password was changed, your team is paused or closing (its head). A mutation queues one with `convex/lib/email.ts`;
   `convex/emails.ts` sends it through Resend (plain `fetch`, no package) from the name "Cadence";
   `lib/emailTemplates.ts` writes them in one design. They need `RESEND_API_KEY` and `RESEND_FROM_EMAIL`
   on the **deployment** (`convex env set`; Convex doesn't read `.env.local`); without both nothing is sent

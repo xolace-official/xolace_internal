@@ -13,6 +13,7 @@ import {
   type Reviewer,
   type TimeKey,
 } from "@/components/team-rules/rules";
+import { useCan } from "@/lib/use-can";
 import { useSignedInUser } from "@/lib/use-current-user";
 
 export type RuleEditing = TimeKey | "reviewer" | "lateWindow";
@@ -21,18 +22,18 @@ export type RuleEditing = TimeKey | "reviewer" | "lateWindow";
 export function reviewerWarning(reviewer: Reviewer): string | undefined {
   switch (reviewer.kind) {
     case "none":
-      return "Nobody is chosen yet. Until someone is, the admins decide for each other.";
+      return "Nobody is chosen yet. Until someone is, the others who check work decide.";
     case "invited":
       return reviewer.email !== ""
-        ? `${reviewer.email} hasn't joined yet. Until they do, the admins decide for each other.`
-        : "They haven't joined yet. Until they do, the admins decide for each other.";
+        ? `${reviewer.email} hasn't joined yet. Until they do, the others who check work decide.`
+        : "They haven't joined yet. Until they do, the others who check work decide.";
     case "person": {
       const first = firstName(reviewer.person.name);
       if (!reviewer.person.isActive) {
-        return `${first} has been deactivated. Until someone else is chosen, the admins decide for each other.`;
+        return `${first} has been deactivated. Until someone else is chosen, the others who check work decide.`;
       }
       if (reviewer.person.role === "admin") {
-        return `${first} is an admin too: for ${first}'s own tasks, the other admins decide instead.`;
+        return `${first} is an admin too: for ${first}'s own tasks, the others who check work decide instead.`;
       }
       return undefined;
     }
@@ -41,12 +42,14 @@ export function reviewerWarning(reviewer: Reviewer): string | undefined {
 
 /**
  * The team's rules and the sheet that changes one, for Team rules: the rules as they stand, the
- * admin task reviewer in words, and `edit` (admins only: everyone else gets undefined, so nothing offers to change a rule). The
+ * admin task reviewer in words, and `edit` (whoever can change rules: everyone else gets undefined, so nothing offers to change a rule). The
  * server checks the change too (convex/settings.ts).
  */
 export function useTeamRules() {
   const me = useSignedInUser();
-  const isAdmin = me.role === "admin";
+  const canEdit = useCan("rules", "edit");
+  // Being chosen lets someone check work, so whoever chooses must be able to (the server's rule).
+  const canChoose = useCan("checks", "time");
   const rules = useQuery(api.settings.list);
   const people = useQuery(api.users.list);
   const [editing, setEditing] = useState<RuleEditing | null>(null);
@@ -65,7 +68,8 @@ export function useTeamRules() {
           : "Someone invited"
         : "Nobody yet";
 
-  const edit = (what: RuleEditing) => (isAdmin && loaded ? () => setEditing(what) : undefined);
+  const edit = (what: RuleEditing) =>
+    canEdit && loaded && (what !== "reviewer" || canChoose) ? () => setEditing(what) : undefined;
 
   const overlay: JSX.Element | null =
     !loaded || editing === null ? null : editing === "reviewer" ? (
@@ -87,7 +91,7 @@ export function useTeamRules() {
     );
 
   return {
-    isAdmin,
+    canEdit,
     loaded,
     rules,
     reviewerName,

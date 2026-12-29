@@ -33,6 +33,7 @@ import { SeeAll } from "@/components/ui/see-all";
 import { Sym, symbols } from "@/components/ui/sym";
 import { fonts, usePageColors } from "@/components/ui/theme";
 import { tick } from "@/lib/haptics";
+import { useCan } from "@/lib/use-can";
 import { useSignedInUser } from "@/lib/use-current-user";
 import { useNow } from "@/lib/use-now";
 
@@ -49,7 +50,7 @@ const BAR_HEIGHT = 62;
  */
 export default function BoardScreen(): JSX.Element {
   const user = useSignedInUser();
-  const isAdmin = user.role === "admin";
+  const canMake = useCan("work", "do");
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const isFocused = useIsFocused();
@@ -143,11 +144,11 @@ export default function BoardScreen(): JSX.Element {
         ? "Nothing due"
         : `${plural(stats.dueSoon.length, "task")} due`;
 
-  // Admins choose what to add; members can only propose a task.
+  // Whoever makes tasks chooses what to add; the rest can only suggest one.
   const addButton = (onPress: () => void) => (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={isAdmin ? "New task or feature" : "Suggest a task"}
+      accessibilityLabel={canMake ? "New task or feature" : "Suggest a task"}
       onPress={onPress}
       style={({ pressed }) => ({
         width: 44,
@@ -308,9 +309,9 @@ export default function BoardScreen(): JSX.Element {
                         color: c.muted,
                       }}
                     >
-                      {isAdmin
+                      {canMake
                         ? "Nothing planned yet. Tap + to plan a feature."
-                        : "Nothing planned yet. An admin adds features after each meeting."}
+                        : "Nothing planned yet. Features show here once someone adds them."}
                     </Text>
                   )}
                 </View>
@@ -375,7 +376,7 @@ export default function BoardScreen(): JSX.Element {
               </Text>
             </Animated.View>
           </Animated.View>
-          {isAdmin ? (
+          {canMake ? (
             <PopupMenu width={210} trigger={(open) => addButton(open)}>
               {(close) => (
                 <>

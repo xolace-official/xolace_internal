@@ -20,15 +20,15 @@ it is, and whether it was really finished.
 
 ## The words
 
-| Word          | What it means                                                                                    |
-| ------------- | ------------------------------------------------------------------------------------------------ |
-| Feature       | Something the team agreed to build, with a deadline. It's split into tasks.                      |
-| Task          | One job in a feature, with one owner and one deadline (on or before the feature's).              |
-| Done when     | The short list that gets ticked off before a task is done.                                       |
-| Idea          | A task anyone suggests. An admin approves it (and picks the owner and deadline) or says why not. |
-| Code review   | A code task is read by a teammate, never its owner, before it goes to be checked.                |
-| Talk, point   | A conversation the team had, and each thing that came up in it.                                  |
-| Admin, member | The two roles. Admins plan, approve and manage the team. Titles (CEO, CTO) change nothing.       |
+| Word          | What it means                                                                                        |
+| ------------- | ---------------------------------------------------------------------------------------------------- |
+| Feature       | Something the team agreed to build, with a deadline. It's split into tasks.                          |
+| Task          | One job in a feature, with one owner and one deadline (on or before the feature's).                  |
+| Done when     | The short list that gets ticked off before a task is done.                                           |
+| Idea          | A task anyone suggests. An admin approves it (and picks the owner and deadline) or says why not.     |
+| Code review   | A code task is read by a teammate, never its owner, before it goes to be checked.                    |
+| Talk, point   | A conversation the team had, and each thing that came up in it.                                      |
+| Admin, member | Where someone starts. What each person can do is set part by part. Titles (CEO, CTO) change nothing. |
 
 ## How work flows
 
@@ -132,23 +132,34 @@ One or more people run Cadence itself (the super admin). They have one more page
   many people each has.
 - **A team's page:** who leads it, how to reach it, who can join. Change its name, choose a new head,
   pause it (nobody can use it until it's started again) or close it. Pausing, closing and a new head
-  ask for your password.
+  ask for your password. Its head is emailed when it's paused or closing.
 - **Closing** stops the team at once, with 30 days to change your mind. After that, everything in it is
   erased for good, accounts too, so those people can join another team. Its head can take a copy first.
 - **What they can't see:** a team's tasks, talks and logs, unless it's their own team.
 
 ## Who can do what
 
-|                                                               | Admin                | Member                                              |
-| ------------------------------------------------------------- | -------------------- | --------------------------------------------------- |
-| See everything, comment, write talks and logs, suggest a task | Yes                  | Yes                                                 |
-| Update, ask for more time, send to be checked                 | Their own tasks      | Same                                                |
-| Review code                                                   | When they're picked  | Same                                                |
-| Check work, decide more time                                  | Yes, never their own | Only when Team rules pick them, for an admin's task |
-| Plan features and tasks, approve ideas, mark as live          | Yes                  | No                                                  |
-| Invite and manage people, change Team rules                   | Yes                  | No                                                  |
+Everyone can see the Board, tasks, talks and the team, suggest ideas, comment, update their own tasks,
+review code when they're picked, and write their own log.
 
-Each team has one **head**: an admin nobody else on the team can demote, deactivate or reset.
+The rest is set for each person, in **People → someone → What they can do**. Everyone can see it; whoever
+manages people taps a line to change it. Admins start with the highest level of each, members with the
+lowest, except that they see everyone's logs.
+
+| Part               | Levels, lowest first                                                                                            |
+| ------------------ | --------------------------------------------------------------------------------------------------------------- |
+| Tasks and features | See. See and do: make them, and answer ideas. See, do and edit: change them and their dates, mark features live |
+| People             | See. Invite. Manage: also change what others can do, make reset codes, switch accounts off                      |
+| Everyone's logs    | Can't see (only their own). See                                                                                 |
+| Finished work      | See what's waiting. Check it. Check it and answer requests for more time                                        |
+| Team rules         | See. Change                                                                                                     |
+
+- **The head** can always do everything. Nobody else on the team can demote, deactivate or reset them.
+- **Nobody gives more than they have,** or changes someone who can do more than they can. That goes for
+  invites too. Nobody changes their own.
+- **Nobody checks their own work** or moves their own deadline. An admin's work is checked by the person
+  chosen in Team rules.
+- Making someone an admin or a member again starts them afresh.
 
 The server enforces all of this, not only the screens.
 
@@ -177,8 +188,6 @@ The server enforces all of this, not only the screens.
 - **Demo data** is for development only and is refused anywhere it hasn't been switched on.
 
 ## Coming next
-
-- **What each person can do:** the head sets a level for each part of the app, person by person.
 
 - **To release:** the app builds (TestFlight, and the same for Android), a fresh live copy of the
   server with new invites, and a last walkthrough. The steps are in

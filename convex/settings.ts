@@ -1,7 +1,7 @@
 import { v } from "convex/values";
 
 import { mutation, query } from "./_generated/server";
-import { isAdmin, requireAdmin, requireUser } from "./lib/auth";
+import { can, requireAccess, requireUser } from "./lib/auth";
 import { appError } from "./lib/errors";
 import {
   getSettingDoc,
@@ -30,7 +30,7 @@ export const list = query({
   ),
   handler: async (ctx) => {
     const user = await requireUser(ctx);
-    const admin = isAdmin(user);
+    const seesEmails = can(user, "rules", "edit") || can(user, "people", "invite");
     const rows = [];
     for (const key of SETTING_KEYS) {
       const doc = await getSettingDoc(ctx, user.teamId, key);
@@ -39,7 +39,7 @@ export const list = query({
         key,
         label: SETTINGS[key].label,
         description: SETTINGS[key].description,
-        value: admin ? value : hidePendingEmail(value),
+        value: seesEmails ? value : hidePendingEmail(value),
         isDefault: doc === null,
         updatedAt: doc?.updatedAt,
       });
@@ -49,7 +49,7 @@ export const list = query({
 });
 
 /**
- * Admin: change a setting. User-valued settings need a `userId` of an active user;
+ * Rules, edit: change a setting. User-valued settings need a `userId` of an active user;
  * the stored email is taken from that user's record.
  */
 export const set = mutation({
@@ -59,11 +59,18 @@ export const set = mutation({
   },
   returns: v.null(),
   handler: async (ctx, { key, value }) => {
-    const admin = await requireAdmin(ctx);
+    const admin = await requireAccess(ctx, "rules", "edit");
     if (key === "timeZone") {
       // Shown read-only in Team rules: dates in Cadence are counted in GMT, and every new
       // account takes this zone, so it isn't changed from the app.
       throw appError("INVALID_ARGUMENT", "The team time zone is fixed: dates in Cadence are GMT.");
+    }
+    // Being chosen lets someone check admins' work: only whoever can do that themselves gives it.
+    if (key === "adminTaskReviewer" && !can(admin, "checks", "time")) {
+      throw appError(
+        "FORBIDDEN",
+        "Only someone who can check work themselves can choose who does."
+      );
     }
     validateSettingValue(key, value);
 

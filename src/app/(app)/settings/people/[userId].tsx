@@ -4,7 +4,9 @@ import { useState, type JSX } from "react";
 import { Text, View } from "react-native";
 
 import { api } from "@convex/_generated/api";
+import { mayManage, reaches } from "@convex/lib/access";
 
+import { AccessSection } from "@/components/people/access-section";
 import { Avatar } from "@/components/people/avatar";
 import { personActions } from "@/components/people/person-actions";
 import { ResetCodeSheet, type IssuedResetCode } from "@/components/people/reset-code-sheet";
@@ -30,7 +32,7 @@ const ICONS: Record<string, SymbolSpec> = {
 
 /**
  * Someone on the team, like a contact in WhatsApp: their picture, name, title and email, then
- * their daily logs (everyone) and what an admin can do, each asking first. The server checks
+ * their daily logs, what they can do, and what you can change, each asking first. The server checks
  * every action itself (convex/users.ts, convex/passwords.ts).
  */
 export default function PersonScreen(): JSX.Element {
@@ -69,28 +71,34 @@ export default function PersonScreen(): JSX.Element {
   const reviewer = settings.find((x) => x.key === "adminTaskReviewer")?.value;
   const isReviewer =
     typeof reviewer === "object" && reviewer !== null && reviewer.userId === person._id;
-  const actions =
-    me.role !== "admin"
-      ? []
-      : personActions({
-          person,
-          myId: me._id,
-          activeAdmins: users.filter((u) => u.isActive && u.role === "admin").length,
-          isReviewer,
-          isHead: me.team?.headId === person._id,
-          setRole: async (role) => {
-            await setRole({ userId: person._id, role });
-            toast(`${person.name} is now ${role === "admin" ? "an admin" : "a member"}`);
-          },
-          setActive: async (isActive) => {
-            await setActive({ userId: person._id, isActive });
-            toast(`${person.name} ${isActive ? "reactivated" : "deactivated and signed out"}`);
-          },
-          resetPassword: async () => {
-            const { code } = await issueResetCode({ userId: person._id });
-            setIssued({ name: person.name, email: person.email, code });
-          },
-        });
+  const isHead = me.team?.headId === person._id;
+  const seesLogs = isYou || reaches(me.can, "logs", "see");
+  const canChange =
+    !isYou &&
+    !isHead &&
+    person.isActive &&
+    reaches(me.can, "people", "manage") &&
+    mayManage(me.can, person.can);
+  const actions = personActions({
+    person,
+    myId: me._id,
+    activeAdmins: users.filter((u) => u.isActive && u.role === "admin").length,
+    isReviewer,
+    isHead,
+    mine: me.can,
+    setRole: async (role) => {
+      await setRole({ userId: person._id, role });
+      toast(`${person.name} is now ${role === "admin" ? "an admin" : "a member"}`);
+    },
+    setActive: async (isActive) => {
+      await setActive({ userId: person._id, isActive });
+      toast(`${person.name} ${isActive ? "reactivated" : "deactivated and signed out"}`);
+    },
+    resetPassword: async () => {
+      const { code } = await issueResetCode({ userId: person._id });
+      setIssued({ name: person.name, email: person.email, code });
+    },
+  });
 
   const line = { fontFamily: fonts.medium, fontSize: 15, lineHeight: 22, color: c.muted } as const;
   const rowTitle = { flex: 1, fontFamily: fonts.medium, fontSize: 17 } as const;
@@ -144,19 +152,23 @@ export default function PersonScreen(): JSX.Element {
           backgroundColor: c.panel,
         }}
       />
-      <ListRow
-        leading={<RowIcon symbol={symbols.tabLogs} />}
-        leadingWidth={28}
-        accessibilityLabel="Daily logs"
-        accessibilityHint="What they did each day, and missed weekdays"
-        isFirst
-        minHeight={60}
-        onPress={() => router.push({ pathname: "/logs/[userId]", params: { userId: person._id } })}
-      >
-        <Text style={{ ...rowTitle, color: c.text }}>Daily logs</Text>
-        {chevron}
-      </ListRow>
-      {actions.map((action) => {
+      {seesLogs ? (
+        <ListRow
+          leading={<RowIcon symbol={symbols.tabLogs} />}
+          leadingWidth={28}
+          accessibilityLabel="Daily logs"
+          accessibilityHint="What they did each day, and missed weekdays"
+          isFirst
+          minHeight={60}
+          onPress={() =>
+            router.push({ pathname: "/logs/[userId]", params: { userId: person._id } })
+          }
+        >
+          <Text style={{ ...rowTitle, color: c.text }}>Daily logs</Text>
+          {chevron}
+        </ListRow>
+      ) : null}
+      {actions.map((action, i) => {
         const color = action.destructive === true ? c.danger : c.text;
         return (
           <ListRow
@@ -165,7 +177,7 @@ export default function PersonScreen(): JSX.Element {
             leadingWidth={28}
             accessibilityLabel={action.label}
             accessibilityHint={action.description}
-            isFirst={false}
+            isFirst={i === 0 && !seesLogs}
             minHeight={60}
             onPress={() => {
               setShowsCode(false);
@@ -177,6 +189,10 @@ export default function PersonScreen(): JSX.Element {
           </ListRow>
         );
       })}
+
+      <View style={{ marginTop: 26 }}>
+        <AccessSection person={person} isYou={isYou} isHead={isHead} canChange={canChange} />
+      </View>
 
       {asking !== null ? (
         <ConfirmDialog
