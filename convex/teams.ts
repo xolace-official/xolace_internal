@@ -17,7 +17,7 @@ import { isAdmin, requireSuperAdmin } from "./lib/auth";
 import { checkPassword } from "./lib/checkPassword";
 import { INVITE_DAYS, TEAM_CLOSE_DAYS, TEAM_LIMITS } from "./lib/constants";
 import { DAY_MS, longDate } from "./lib/dates";
-import { queueInviteEmail } from "./lib/email";
+import { queueInviteEmail, queueTeamStoppedEmail } from "./lib/email";
 import { appError } from "./lib/errors";
 import { cleanHead, inviteHead, makeHead, pendingHead } from "./lib/heads";
 import { queuePush } from "./lib/push";
@@ -315,6 +315,7 @@ export const applyChange = internalMutation({
       before: { status: team.status },
       after: { closesAt: after.closesAt ?? null },
     });
+    await queueTeamStoppedEmail(ctx, after);
     await queuePush(ctx, [team.headId], {
       kind: "to_check",
       title: `${team.name} is ${what.kind === "pause" ? "paused" : "closing"}`,

@@ -51,6 +51,20 @@ export async function queuePasswordChangedEmail(
   await ctx.scheduler.runAfter(0, internal.emails.sendPasswordChanged, { userId, at: Date.now() });
 }
 
+/** Tells a team's head it was paused, or is closing (`closesAt`: when it's erased). */
+export async function queueTeamStoppedEmail(
+  ctx: MutationCtx,
+  team: { headId?: Id<"users">; name: string; closesAt?: number }
+): Promise<void> {
+  if (!emailIsOn() || team.headId === undefined) return;
+  await ctx.scheduler.runAfter(0, internal.emails.sendTeamStopped, {
+    userId: team.headId,
+    teamName: team.name,
+    closesAt: team.closesAt,
+    at: Date.now(),
+  });
+}
+
 /** Counts an email someone can ask for again and again: one a minute, a few a day. */
 async function countEmail(
   ctx: MutationCtx,

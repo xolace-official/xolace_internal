@@ -95,6 +95,32 @@ export function headEmail(invite: {
   });
 }
 
+/** To a team's head, when whoever runs Cadence pauses or closes it. `closesOn`: closing, for good then. */
+export function teamStoppedEmail({
+  siteUrl,
+  teamName,
+  closesOn,
+}: {
+  siteUrl: string;
+  teamName: string;
+  closesOn?: string;
+}): Email {
+  const isClosing = closesOn !== undefined;
+  return build(siteUrl, {
+    art: "team",
+    subject: `${teamName} is ${isClosing ? "closing" : "paused"} on Cadence`,
+    title: isClosing ? "Your team is closing" : "Your team is paused",
+    intro: isClosing
+      ? `Nobody on ${teamName} can use Cadence from today. On ${closesOn}, everything your team wrote is erased for good, accounts too.`
+      : `Nobody on ${teamName} can use Cadence for now. Nothing is lost: it all comes back when the team starts again.`,
+    facts: [["Team", teamName], ...(isClosing ? ([["Erased on", closesOn]] as const) : [])],
+    alert: isClosing
+      ? `Keep your work: open Cadence and tap Get a copy of everything, before ${closesOn}.`
+      : undefined,
+    why: `You're getting this because you're the head of ${teamName}. Not expecting it? Ask whoever set your team up on Cadence.`,
+  });
+}
+
 export function confirmEmail({
   siteUrl,
   code,

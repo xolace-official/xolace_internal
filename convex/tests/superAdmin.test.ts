@@ -485,6 +485,9 @@ describe("pausing and closing", () => {
       title: "New",
     });
     await change(boss, teamId, "pause");
+    await settle(t);
+    const told = emails.filter((email) => email.subject.includes("is paused on Cadence"));
+    expect(told.map((email) => email.to)).toEqual(["ama@acacia.test"]);
     await signIn(t, { email: "ama@acacia.test" });
     await expectAppError(head.asUser.query(api.tasks.board, {}), "TEAM_NOT_OPEN");
     await expectAppError(signUp(t, { email: "k@acacia.test" }), "NOT_INVITED");
@@ -560,6 +563,9 @@ describe("pausing and closing", () => {
       again: [],
     });
     await change(boss, teamId, "close");
+    await settle(t);
+    expect(emails.at(-1)?.subject).toContain("is closing on Cadence");
+    expect(emails.at(-1)?.html).toContain("9 April 2027");
     await expectAppError(head.asUser.query(api.tasks.board, {}), "TEAM_NOT_OPEN");
     const closesAt = (await teamOf(t, teamId))!.closesAt!;
     expect(Math.abs(closesAt - Date.now() - 30 * DAY)).toBeLessThan(1000);

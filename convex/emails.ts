@@ -11,14 +11,15 @@ import {
   passwordChangedEmail,
   resetEmail,
   SENDER_NAME,
+  teamStoppedEmail,
   type Email,
 } from "./lib/emailTemplates";
 import { newInviteCode } from "./lib/inviteCodes";
 import { hashCode } from "./lib/oneTimeCodes";
 
 /**
- * Sends Cadence's emails through Resend: an invite, confirm your email, reset your password, and
- * your password was changed. They're queued from convex/lib/email.ts and written in
+ * Sends Cadence's emails through Resend: an invite, confirm your email, reset your password, your
+ * password was changed, and (to its head) your team was paused or is closing. They're queued from convex/lib/email.ts and written in
  * convex/lib/emailTemplates.ts. Two settings on the deployment turn them on (never in the app):
  *   bunx convex env set RESEND_API_KEY      the key (pasted when asked)
  *   bunx convex env set RESEND_FROM_EMAIL   an address on a domain verified in Resend
@@ -218,6 +219,30 @@ export const sendPasswordChanged = internalAction({
       passwordChangedEmail({
         siteUrl: env.CONVEX_SITE_URL,
         when: `${longDate(at)}, ${timeGmt(at)}`,
+      })
+    );
+    return null;
+  },
+});
+
+export const sendTeamStopped = internalAction({
+  args: {
+    userId: v.id("users"),
+    teamName: v.string(),
+    closesAt: v.optional(v.number()),
+    at: v.number(),
+  },
+  returns: v.null(),
+  handler: async (ctx, { userId, teamName, closesAt, at }) => {
+    const to = await ctx.runQuery(internal.emails.addressOf, { userId });
+    if (to === null) return null;
+    await deliver(
+      to,
+      `stopped-${userId}-${at}`,
+      teamStoppedEmail({
+        siteUrl: env.CONVEX_SITE_URL,
+        teamName,
+        closesOn: closesAt === undefined ? undefined : longDate(closesAt),
       })
     );
     return null;
