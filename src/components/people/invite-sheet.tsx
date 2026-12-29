@@ -31,7 +31,7 @@ const ROLES: SelectOption<Role>[] = [
 
 /**
  * Invite someone (admins), in a small card over the People list: their email, title and role.
- * Create makes the invite and its one-time code; the same card then shows the code with Share
+ * Create makes the invite and its one-time code; the same card then says whether it was emailed, and shows the code with Share
  * (the phone's share sheet, which has Copy) and Done. The server re-checks everything (a valid
  * email, no account or pending invite for it already).
  */
@@ -128,6 +128,8 @@ function InviteReady({ inviteId }: { inviteId: Id<"invites"> }): JSX.Element {
   const invite = useQuery(api.invites.list, {})?.find((i) => i._id === inviteId);
   const code =
     invite !== undefined && hasLiveCode(invite, now) ? (invite.code ?? undefined) : undefined;
+  // Emailed: there's nothing left to do, so Done is the main button.
+  const wasEmailed = invite?.emailStatus === "sending" || invite?.emailStatus === "sent";
   const until =
     invite?.expiresAt === undefined ? "" : `, until ${formatDeadline(invite.expiresAt, now)}`;
   return (
@@ -137,7 +139,13 @@ function InviteReady({ inviteId }: { inviteId: Id<"invites"> }): JSX.Element {
         note={
           invite === undefined
             ? "Send them this code."
-            : `Send this code to ${invite.email}. It works once${until}.`
+            : invite.emailStatus === "sending"
+              ? `Emailing it to ${invite.email}…`
+              : invite.emailStatus === "sent"
+                ? `We emailed ${invite.email} a button to join. It works once${until}.`
+                : invite.emailStatus === "failed"
+                  ? `The email didn't go. Send this code to ${invite.email} yourself.`
+                  : `Send this code to ${invite.email}. It works once${until}.`
         }
       />
       <View style={{ gap: 16, paddingHorizontal: 20, paddingTop: 4 }}>
@@ -169,13 +177,14 @@ function InviteReady({ inviteId }: { inviteId: Id<"invites"> }): JSX.Element {
         <View style={{ gap: 10 }}>
           <PillButton
             label="Share code"
+            variant={wasEmailed ? "secondary" : "primary"}
             isDisabled={code === undefined}
             onPress={() => {
               if (invite === undefined) return;
               Share.share({ message: inviteMessage(invite, now) }).catch(() => {});
             }}
           />
-          <PillButton label="Done" variant="secondary" onPress={close} />
+          <PillButton label="Done" variant={wasEmailed ? "primary" : "secondary"} onPress={close} />
         </View>
       </View>
     </View>

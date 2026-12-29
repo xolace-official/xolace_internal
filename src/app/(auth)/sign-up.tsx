@@ -7,12 +7,17 @@ import { EMAIL_PROBLEM, looksLikeEmail, useAuthDraft } from "@/components/auth/a
 import { AuthFormScreen } from "@/components/auth/auth-form-screen";
 import { CodeField } from "@/components/auth/code-field";
 import { EmailField } from "@/components/auth/email-field";
+import { useEmailLink } from "@/components/auth/use-email-link";
 
-/** Joining, step 1: the email you were invited with and the code that came with it. */
+/**
+ * Joining, step 1: the email you were invited with and the code that came with it. The button in
+ * the invite email opens this page with both filled in (useEmailLink).
+ */
 export default function SignUpScreen(): JSX.Element {
   const router = useRouter();
   const { email, code, change } = useAuthDraft();
   const [error, setError] = useState<string | null>(null);
+  const linkEmail = useEmailLink(change);
 
   function next() {
     if (!looksLikeEmail(email)) {
@@ -36,7 +41,7 @@ export default function SignUpScreen(): JSX.Element {
       onSubmit={next}
       link={{ label: "Already joined? Sign in", onPress: () => router.replace("/sign-in") }}
     >
-      <EmailField autoFocus={email === ""} returnKeyType="next" />
+      <EmailField autoFocus={email === "" && linkEmail === ""} returnKeyType="next" />
       <CodeField
         label="Invite code"
         hint={`It works once, for ${INVITE_DAYS} days.`}

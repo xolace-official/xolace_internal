@@ -90,7 +90,10 @@ export function inviteActions({
     confirm: live
       ? {
           title: "Make a new code?",
-          message: `The code you sent ${invite.email} stops working. Send them the new one.`,
+          message:
+            invite.emailStatus === undefined
+              ? `The code you sent ${invite.email} stops working. Send them the new one.`
+              : `The code ${invite.email} has stops working. We'll email them the new one.`,
           label: "New code",
         }
       : undefined,

@@ -21,6 +21,12 @@ import { useNow } from "@/lib/use-now";
 export type TeamPerson = FunctionReturnType<typeof api.users.list>[number];
 export type PendingInvite = Doc<"invites">;
 
+const EMAIL_STATUS = {
+  sending: "Emailing it to them…",
+  sent: "Emailed to them.",
+  failed: "The email didn't go. Send them the code yourself, or make a new one to try again.",
+} as const;
+
 type Open =
   // The invite as opened, so its sheet can play its exit after it's revoked.
   { id: Id<"invites">; invite: Doc<"invites"> } | null;
@@ -73,6 +79,17 @@ export function usePeoplePage() {
                   <Text style={{ fontFamily: fonts.medium, fontSize: 13, color: c.muted }}>
                     Works until {formatDeadline(openInvite.expiresAt, now)}. They sign up with this
                     email and the code.
+                  </Text>
+                ) : null}
+                {openInvite.emailStatus !== undefined ? (
+                  <Text
+                    style={{
+                      fontFamily: fonts.medium,
+                      fontSize: 13,
+                      color: openInvite.emailStatus === "failed" ? c.danger : c.muted,
+                    }}
+                  >
+                    {EMAIL_STATUS[openInvite.emailStatus]}
                   </Text>
                 ) : null}
               </View>

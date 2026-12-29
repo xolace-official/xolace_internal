@@ -291,7 +291,14 @@ export function describeActivity(
       return plain(`reactivated ${item.person?.name ?? "someone"}`);
     // Admins only (the feed hides these from members); never the code itself.
     case "user.password_reset_issued":
-      return plain(`gave ${item.person?.name ?? "someone"} a password reset code`);
+      // Emailed, or from the command line: nobody handed it over.
+      return plain(
+        after.source === "email"
+          ? `emailed ${item.person?.name ?? "someone"} a password reset code`
+          : `gave ${item.person?.name ?? "someone"} a password reset code`
+      );
+    case "user.email_confirmed":
+      return plain("confirmed their email");
     case "user.password_changed":
       return plain("changed their password");
     case "user.signed_out_elsewhere":

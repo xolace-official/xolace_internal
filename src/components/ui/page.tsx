@@ -53,7 +53,7 @@ export type PageProps = {
   footer?: ReactNode;
   /** false: nothing on it can change by itself (help, about), so it can't be pulled to refresh. */
   canRefresh?: boolean;
-  /** A form: it makes room for the keyboard and keeps its button above it. A modal, unless it has a back button. */
+  /** A form: it makes room for the keyboard and keeps its button above it. A modal when it has an ✕. */
   isForm?: boolean;
   children: ReactNode;
 };
@@ -87,7 +87,7 @@ export function Page({
   const [height, setHeight] = useState(windowHeight);
   // Over the tab bar, which already leaves room for the phone's own bar.
   const isTab = !isForm && leading === undefined;
-  const isModal = isForm && leading?.kind !== "back";
+  const isModal = isForm && leading?.kind === "close";
   const isSheet = isModal && Platform.OS === "ios";
 
   // Tapping the open tab again goes back to the top.

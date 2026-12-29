@@ -6,6 +6,7 @@ import { AccountUnavailable } from "@/components/account-unavailable";
 import { ErrorScreen } from "@/components/error-screen";
 import { LoadingScreen } from "@/components/loading-screen";
 import { PicturesProvider } from "@/components/people/pictures";
+import { FinishProfile } from "@/components/settings/finish-profile";
 import { useCurrentUser } from "@/lib/use-current-user";
 import { PushRegistration } from "@/lib/push";
 
@@ -38,6 +39,15 @@ export default function AppLayout(): JSX.Element {
   if (user === undefined) return <LoadingScreen />;
   if (user === null || !user.isActive) return <AccountUnavailable user={user} />;
 
+  // Just joined: one more page before the app itself (and before it asks about notifications).
+  if (user.needsProfile) {
+    return (
+      <PicturesProvider>
+        <FinishProfile />
+      </PicturesProvider>
+    );
+  }
+
   return (
     <PicturesProvider>
       <Stack
@@ -59,6 +69,10 @@ export default function AppLayout(): JSX.Element {
         <Stack.Screen name="tasks/[taskId]/index" options={{ title: "Task", ...ownHeader }} />
         <Stack.Screen name="settings/index" options={{ title: "Settings", ...ownHeader }} />
         <Stack.Screen name="settings/account" options={{ title: "Account", ...ownHeader }} />
+        <Stack.Screen
+          name="settings/confirm-email"
+          options={{ title: "Confirm your email", ...ownHeader }}
+        />
         <Stack.Screen name="settings/people/index" options={{ title: "People", ...ownHeader }} />
         <Stack.Screen name="settings/people/[userId]" options={{ title: "Person", ...ownHeader }} />
         <Stack.Screen name="settings/team-rules" options={{ title: "Team rules", ...ownHeader }} />

@@ -24,7 +24,8 @@ void SplashScreen.preventAutoHideAsync();
 export default function RootLayout(): JSX.Element {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
-      <ConvexAuthProvider client={convex} storage={authStorage}>
+      {/* A "code" in a link is one of ours (an email's button), never a sign-in code. */}
+      <ConvexAuthProvider client={convex} storage={authStorage} shouldHandleCode={false}>
         <HeroUINativeProvider>
           <ToastProvider>
             <OfflineBanner>

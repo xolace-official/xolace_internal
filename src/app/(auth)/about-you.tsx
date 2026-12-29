@@ -16,7 +16,7 @@ import { getErrorMessage } from "@/lib/errors";
 export default function AboutYouScreen(): JSX.Element {
   const { signIn } = useAuthActions();
   const isOffline = useIsOffline();
-  const { email, code, name, change } = useAuthDraft();
+  const { email, code, proof, name, change } = useAuthDraft();
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -41,7 +41,14 @@ export default function AboutYouScreen(): JSX.Element {
     setIsSubmitting(true);
     try {
       // The server only creates the account for an unused, unexpired invite and its code.
-      await signIn("password", { name, email, inviteCode: code, password, flow: "signUp" });
+      await signIn("password", {
+        name,
+        email,
+        inviteCode: code,
+        inviteProof: proof,
+        password,
+        flow: "signUp",
+      });
     } catch (e) {
       // Every refusal reads the same (including "already registered", which Convex Auth reports
       // itself), so sign-up never reveals who is invited.
