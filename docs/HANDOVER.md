@@ -21,7 +21,7 @@ stand until the team changes them.
   `com.xolace.cadence`), admin-issued password reset codes, the pushes, the morning summary and the
   weekday log reminder. No phone can get a push until the EAS project exists and its id is in
   `app.json`.
-- **The redesign (Dec 2026)** is on `cadence-mobile-only`: every screen made simpler, five tabs (Board,
+- **The redesign (Dec 2026)** is on `main`: every screen made simpler, five tabs (Board,
   Tasks, Talks, Logs, Profile), the new Talks tab, and an account people can edit. FEATURES.md
   describes it. The main flows were tested in a browser preview on 29 Dec; **the finished redesign
   still needs a walkthrough on real phones.**
@@ -52,11 +52,11 @@ reads the same for a person.
 - **The repos are public.** Never commit secrets, real email addresses, or Convex deployment
   names and URLs. `.env.local` (git-ignored) holds your own.
 
-| Branch                                     | Where        | What's on it                                                                         |
-| ------------------------------------------ | ------------ | ------------------------------------------------------------------------------------ |
-| `cadence-mobile-only`                      | Team's repo  | All of Cadence so far: every phase, then the phone-only redesign. **Continue here.** |
-| `main`                                     | Team's repo  | The starter template, until `cadence-mobile-only` is merged in                       |
-| `main`, `cadence-phase-*`, `cadence-web-*` | The old repo | History. `cadence-mobile-only` already contains Phases 1 to 7                        |
+| Branch                                     | Where        | What's on it                                                                                   |
+| ------------------------------------------ | ------------ | ---------------------------------------------------------------------------------------------- |
+| `main`                                     | Team's repo  | All of Cadence so far: every phase, then the phone-only redesign. **Start new branches here.** |
+| `cadence-mobile-only`                      | Team's repo  | The phone-only redesign, merged into `main` on 29 Dec 2026                                     |
+| `main`, `cadence-phase-*`, `cadence-web-*` | The old repo | History. The team's `main` already contains Phases 1 to 7                                      |
 
 ## Convex deployments
 
@@ -113,7 +113,6 @@ In this order. The commands are in CLAUDE.md → How to run → Production.
    the app, navigation and UX, and security. Write it up like the earlier phases'.
 8. **Walk through it** with the team, on iPhone and Android. Then tick Phase 7 in CLAUDE.md, and
    update FEATURES.md ("Coming next"), the README's status line and this page.
-9. **Merge `cadence-mobile-only` into `main`** with a pull request on the team's repo.
 
 ## Known gaps and parked items
 
