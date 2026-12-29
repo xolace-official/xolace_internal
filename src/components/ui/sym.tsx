@@ -1,7 +1,7 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { SymbolView, type SymbolViewProps } from "expo-symbols";
 import type { ComponentProps, JSX } from "react";
-import { Platform, Text, View, type TextProps } from "react-native";
+import { Platform, View } from "react-native";
 
 type SFSymbolName = Extract<SymbolViewProps["name"], string>;
 type MaterialName = ComponentProps<typeof MaterialCommunityIcons>["name"];
@@ -27,6 +27,45 @@ export const symbols = {
   send: { ios: "arrow.up", fallback: "arrow-up", fit: 1 },
   system: { ios: "clock.badge.exclamationmark.fill", fallback: "clock-alert", fit: 1.1 },
   add: { ios: "plus", fallback: "plus", fit: 1 },
+  filter: { ios: "line.3.horizontal.decrease", fallback: "filter-variant", fit: 1 },
+  tabBoard: { ios: "square.grid.2x2", fallback: "view-dashboard-outline", fit: 1 },
+  tabBoardOn: { ios: "square.grid.2x2.fill", fallback: "view-dashboard", fit: 1 },
+  tabTasks: { ios: "list.clipboard", fallback: "clipboard-check-outline", fit: 1 },
+  tabTasksOn: { ios: "list.clipboard.fill", fallback: "clipboard-check", fit: 1 },
+  tabTalks: { ios: "text.bubble", fallback: "message-text-outline", fit: 1 },
+  tabTalksOn: { ios: "text.bubble.fill", fallback: "message-text", fit: 1 },
+  tabLogs: { ios: "book", fallback: "book-open-variant-outline", fit: 1 },
+  tabLogsOn: { ios: "book.fill", fallback: "book-open-variant", fit: 1 },
+  tabProfile: { ios: "person.crop.circle", fallback: "account-circle-outline", fit: 1 },
+  tabProfileOn: { ios: "person.crop.circle.fill", fallback: "account-circle", fit: 1 },
+  settings: { ios: "gearshape", fallback: "cog-outline", fit: 1.1 },
+  // Plain outlines, for rows and headers.
+  password: { ios: "lock", fallback: "lock-outline", fit: 1 },
+  phone: { ios: "iphone", fallback: "cellphone", fit: 1.05 },
+  sun: { ios: "sun.max", fallback: "white-balance-sunny", fit: 1.05 },
+  data: { ios: "internaldrive", fallback: "database-outline", fit: 1.1 },
+  eye: { ios: "eye", fallback: "eye-outline", fit: 1.1 },
+  eyeOff: { ios: "eye.slash", fallback: "eye-off-outline", fit: 1.1 },
+  share: { ios: "square.and.arrow.up", fallback: "share-variant-outline", fit: 1 },
+  copy: { ios: "doc.on.doc", fallback: "content-copy", fit: 1 },
+  renew: { ios: "arrow.clockwise", fallback: "refresh", fit: 1 },
+  problem: { ios: "exclamationmark", fallback: "exclamation-thick", fit: 1 },
+  help: { ios: "questionmark.circle", fallback: "help-circle-outline", fit: 1.05 },
+  info: { ios: "info.circle", fallback: "information-outline", fit: 1.05 },
+  camera: { ios: "camera", fallback: "camera-outline", fit: 1.1 },
+  photo: { ios: "photo", fallback: "image-outline", fit: 1.1 },
+  trash: { ios: "trash", fallback: "trash-can-outline", fit: 1 },
+  down: { ios: "chevron.down", fallback: "chevron-down", fit: 1 },
+  moon: { ios: "moon", fallback: "weather-night", fit: 1 },
+  bell: { ios: "bell", fallback: "bell-outline", fit: 1 },
+  lateLine: { ios: "exclamationmark.triangle", fallback: "alert-outline", fit: 1 },
+  waitingLine: { ios: "tray", fallback: "inbox-outline", fit: 1.05 },
+  account: { ios: "person", fallback: "account-outline", fit: 1 },
+  people: { ios: "person.2", fallback: "account-group-outline", fit: 1.2 },
+  rules: { ios: "slider.horizontal.3", fallback: "tune-variant", fit: 1.1 },
+  write: { ios: "square.and.pencil", fallback: "square-edit-outline", fit: 1.05 },
+  signOut: { ios: "rectangle.portrait.and.arrow.right", fallback: "logout", fit: 1.05 },
+  makeAdmin: { ios: "person.badge.shield.checkmark", fallback: "shield-account-outline", fit: 1.1 },
   invite: { ios: "envelope.fill", fallback: "email", fit: 1.1 },
 } as const satisfies Record<string, SymbolSpec>;
 
@@ -63,9 +102,4 @@ export function Sym({
       <MaterialCommunityIcons name={symbol.fallback} size={size} color={color} />
     </View>
   );
-}
-
-/** Fixed-size text for the bento tiles, which are laid out to exact point sizes (as in the reference). */
-export function Txt(props: TextProps): JSX.Element {
-  return <Text allowFontScaling={false} {...props} />;
 }
