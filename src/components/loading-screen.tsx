@@ -1,8 +1,9 @@
-import { Spinner } from "heroui-native";
 import type { JSX } from "react";
 import { Text, View } from "react-native";
 
 import { useIsOffline } from "@/components/offline-banner";
+import { Spinner } from "@/components/ui/spinner";
+import { fonts, usePageColors } from "@/components/ui/theme";
 
 /**
  * A full-screen spinner while the app (or the signed-in area) loads. Offline it says why it's
@@ -10,11 +11,15 @@ import { useIsOffline } from "@/components/offline-banner";
  */
 export function LoadingScreen(): JSX.Element {
   const isOffline = useIsOffline();
+  const c = usePageColors();
   return (
     <View className="flex-1 items-center justify-center gap-3 bg-background px-8">
       <Spinner />
       {isOffline ? (
-        <Text accessibilityRole="alert" className="text-center text-sm text-muted">
+        <Text
+          accessibilityRole="alert"
+          style={{ textAlign: "center", fontFamily: fonts.medium, fontSize: 15, color: c.muted }}
+        >
           Waiting for a connection. Cadence needs the internet to load.
         </Text>
       ) : null}

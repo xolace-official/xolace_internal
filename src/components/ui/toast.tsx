@@ -9,7 +9,7 @@ import {
   type JSX,
   type ReactNode,
 } from "react";
-import { AccessibilityInfo, Platform, StyleSheet, Text, View } from "react-native";
+import { AccessibilityInfo, StyleSheet, Text, View } from "react-native";
 import Animated, {
   useAnimatedStyle,
   useReducedMotion,
@@ -19,15 +19,15 @@ import Animated, {
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { useIsDesktop } from "@/lib/use-desktop";
-
 import { colors, fonts, usePageColors } from "./theme";
 
 /** How long a confirmation stays before it fades. */
 const SHOW_MS = 2600;
 
-type Toast = { id: number; message: string };
-type ShowToast = (message: string) => void;
+type Tone = "done" | "problem";
+type Toast = { id: number; message: string; tone: Tone };
+/** `problem`: something with no form or card to show it in, e.g. a refresh that failed. */
+type ShowToast = (message: string, tone?: Tone) => void;
 
 const ToastContext = createContext<ShowToast | null>(null);
 
@@ -44,8 +44,8 @@ export function useToast(): ShowToast {
 
 /**
  * Shows confirmations over every screen: a pill in the theme's strongest colour (black, or
- * off-white in dark mode) with a green tick, at the top on a phone and at the bottom on the
- * website layout. It slides in (fades with Reduce Motion), stays a moment and fades away; a new
+ * off-white in dark mode) with a green tick, at the top of
+ * the screen. It slides in (fades with Reduce Motion), stays a moment and fades away; a new
  * one replaces it. Screen readers hear it. On iOS a card that's still closing sits above it, which
  * is why it's shown once the card's save is done.
  */
@@ -53,32 +53,35 @@ export function ToastProvider({ children }: { children: ReactNode }): JSX.Elemen
   const [toast, setToast] = useState<Toast | null>(null);
   const next = useRef(0);
   const clear = useCallback(() => setToast(null), []);
-  const show = useCallback<ShowToast>((message) => {
+  const show = useCallback<ShowToast>((message, tone = "done") => {
     next.current += 1;
-    setToast({ id: next.current, message });
-    if (Platform.OS !== "web") AccessibilityInfo.announceForAccessibility(message);
+    setToast({ id: next.current, message, tone });
+    AccessibilityInfo.announceForAccessibility(message);
   }, []);
 
   return (
     <ToastContext value={show}>
       {children}
       <View style={styles.layer}>
-        {toast !== null ? (
-          <ToastPill key={toast.id} message={toast.message} onDone={clear} />
-        ) : null}
+        {toast !== null ? <ToastPill key={toast.id} toast={toast} onDone={clear} /> : null}
       </View>
     </ToastContext>
   );
 }
 
-function ToastPill({ message, onDone }: { message: string; onDone: () => void }): JSX.Element {
+function ToastPill({
+  toast: { message, tone },
+  onDone,
+}: {
+  toast: Toast;
+  onDone: () => void;
+}): JSX.Element {
   const c = usePageColors();
   const insets = useSafeAreaInsets();
-  const desktop = useIsDesktop();
   const reduced = useReducedMotion();
   const shown = useSharedValue(0);
-  // Slides in from its edge: down from the top on a phone, up from the bottom on the website.
-  const from = desktop ? 16 : -16;
+  // Slides down from the top.
+  const from = -16;
 
   useEffect(() => {
     shown.set(
@@ -99,24 +102,23 @@ function ToastPill({ message, onDone }: { message: string; onDone: () => void })
 
   return (
     <Animated.View
-      // The website announces it through this live region; the phone through AccessibilityInfo.
-      role="status"
-      aria-live="polite"
       style={[
         styles.pill,
-        desktop
-          ? { bottom: 28, alignSelf: "center" }
-          : { top: insets.top + 8, alignSelf: "center" },
-        { backgroundColor: c.accent },
+        { top: insets.top + 8, alignSelf: "center" },
+        { backgroundColor: c.text },
         style,
       ]}
     >
-      <View style={styles.tick}>
-        <Ionicons name="checkmark" size={14} color={colors.ink} />
+      <View style={[styles.tick, tone === "problem" ? { backgroundColor: c.danger } : null]}>
+        <Ionicons
+          name={tone === "problem" ? "alert" : "checkmark"}
+          size={14}
+          color={tone === "problem" ? c.page : colors.ink}
+        />
       </View>
       <Text
         numberOfLines={2}
-        style={{ fontFamily: fonts.bold, fontSize: 14, color: c.accentText, flexShrink: 1 }}
+        style={{ fontFamily: fonts.bold, fontSize: 14, color: c.page, flexShrink: 1 }}
       >
         {message}
       </Text>
