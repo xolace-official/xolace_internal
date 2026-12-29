@@ -79,8 +79,9 @@ export async function createUserFromInvite(
   // They came from the button in the email we sent, so the address is theirs.
   const isConfirmed =
     invite.proofHash !== undefined && (await hashCode(inviteProof)) === invite.proofHash;
-  const timeZone = await getSettingValue(ctx, "timeZone");
+  const timeZone = await getSettingValue(ctx, invite.teamId, "timeZone");
   const userId = await ctx.db.insert("users", {
+    teamId: invite.teamId,
     name,
     email,
     title: invite.title,
@@ -98,8 +99,9 @@ export async function createUserFromInvite(
     proofHash: undefined,
   });
   if (!isConfirmed) await queueConfirmEmail(ctx, userId);
-  await linkPendingUserRefs(ctx, { _id: userId, email });
+  await linkPendingUserRefs(ctx, { _id: userId, email, teamId: invite.teamId });
   await logActivity(ctx, {
+    teamId: invite.teamId,
     actorId: userId,
     entityType: "user",
     entityId: userId,

@@ -39,6 +39,7 @@ export const flag = internalMutation({
         if (task.deadline === undefined || task.overdueSince !== undefined) continue;
         await ctx.db.patch("tasks", task._id, { overdueSince: now });
         await logActivity(ctx, {
+          teamId: task.teamId,
           entityType: "task",
           entityId: task._id,
           taskId: task._id,

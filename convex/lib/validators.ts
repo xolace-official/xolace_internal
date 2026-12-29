@@ -177,6 +177,7 @@ export const activityEntityTypeValidator = v.union(
   v.literal("user"),
   v.literal("invite"),
   v.literal("setting"),
+  v.literal("team"),
   v.literal("feature"),
   v.literal("task"),
   v.literal("extensionRequest"),

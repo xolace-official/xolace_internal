@@ -87,13 +87,25 @@ export function signIn(t: TestConvex, params: { email: string; password?: string
   });
 }
 
+/** The team `seed:run` made. */
+export async function seededTeamId(t: TestConvex): Promise<Id<"teams">> {
+  return await t.run(async (ctx) => (await ctx.db.query("teams").first())!._id);
+}
+
 /** Inserts a user directly (bypassing auth) and returns a client signed in as them. */
 export async function insertUser(
   t: TestConvex,
-  user: { email: string; role: "admin" | "member"; isActive?: boolean; title?: string }
+  user: {
+    email: string;
+    role: "admin" | "member";
+    isActive?: boolean;
+    title?: string;
+    teamId?: Id<"teams">;
+  }
 ) {
   const userId: Id<"users"> = await t.run(async (ctx) =>
     ctx.db.insert("users", {
+      teamId: user.teamId,
       name: user.email.split("@")[0],
       email: user.email,
       title: user.title ?? (user.role === "admin" ? "COO" : "CTO"),

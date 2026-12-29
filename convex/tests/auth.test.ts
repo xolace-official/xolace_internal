@@ -8,6 +8,7 @@ import {
   expectAppError,
   insertUser,
   inviteCodeFor,
+  seededTeamId,
   setupAuthEnv,
   signIn,
   signUp,
@@ -136,10 +137,13 @@ describe("invite-only sign-up", () => {
       "ceo@cadence.test"
     );
 
+    const teamId = await seededTeamId(t);
     const before = await t.run(async (ctx) =>
       ctx.db
         .query("settings")
-        .withIndex("by_key", (q) => q.eq("key", "adminTaskReviewer"))
+        .withIndex("by_teamId_and_key", (q) =>
+          q.eq("teamId", teamId).eq("key", "adminTaskReviewer")
+        )
         .unique()
     );
     expect(before?.value).toEqual({ email: "ceo@cadence.test" });
@@ -149,7 +153,9 @@ describe("invite-only sign-up", () => {
     const { setting, ceo } = await t.run(async (ctx) => ({
       setting: await ctx.db
         .query("settings")
-        .withIndex("by_key", (q) => q.eq("key", "adminTaskReviewer"))
+        .withIndex("by_teamId_and_key", (q) =>
+          q.eq("teamId", teamId).eq("key", "adminTaskReviewer")
+        )
         .unique(),
       ceo: await ctx.db
         .query("users")
@@ -292,9 +298,10 @@ describe("invite codes", () => {
 
   test("an admin can renew a code (the old one stops working); members can't", async () => {
     const t = createTestConvex();
-    const admin = await insertUser(t, { email: "admin@cadence.test", role: "admin" });
-    const member = await insertUser(t, { email: "member@cadence.test", role: "member" });
     await seedInvites(t, [{ email: "cto@cadence.test", title: "CTO", role: "member" }]);
+    const teamId = await seededTeamId(t);
+    const admin = await insertUser(t, { email: "admin@cadence.test", role: "admin", teamId });
+    const member = await insertUser(t, { email: "member@cadence.test", role: "member", teamId });
     const oldCode = (await inviteCodeFor(t, "cto@cadence.test"))!;
     const invite = (await admin.asUser.query(api.invites.list, {})).find(
       (i) => i.email === "cto@cadence.test"
@@ -317,8 +324,9 @@ describe("invite codes", () => {
 
   test("a revoked invite can't be used", async () => {
     const t = createTestConvex();
-    const admin = await insertUser(t, { email: "admin@cadence.test", role: "admin" });
     await seedInvites(t, [{ email: "cto@cadence.test", title: "CTO", role: "member" }]);
+    const teamId = await seededTeamId(t);
+    const admin = await insertUser(t, { email: "admin@cadence.test", role: "admin", teamId });
     const code = (await inviteCodeFor(t, "cto@cadence.test"))!;
     const invite = (await admin.asUser.query(api.invites.list, {}))[0];
 

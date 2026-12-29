@@ -16,6 +16,7 @@ import { countActiveAdmins, getCurrentUser, isAdmin, requireAdmin, requireUser }
 import { emailIsOn } from "./lib/email";
 import { appError } from "./lib/errors";
 import { pushKindValidator, roleValidator } from "./lib/validators";
+import { inTeam } from "./lib/teams";
 
 /**
  * Whether an email already has a password account. Sign-up refuses those before Convex Auth
@@ -126,9 +127,12 @@ export const list = query({
   args: {},
   returns: v.array(publicUserValidator),
   handler: async (ctx) => {
-    await requireUser(ctx);
-    const users = await ctx.db.query("users").take(500);
-    const people = await Promise.all(users.map((user) => toPublicUser(ctx, user)));
+    const user = await requireUser(ctx);
+    const users = await ctx.db
+      .query("users")
+      .withIndex("by_teamId_and_isActive", (q) => q.eq("teamId", user.teamId))
+      .take(500);
+    const people = await Promise.all(users.map((person) => toPublicUser(ctx, person)));
     return people.sort((a, b) => a.name.localeCompare(b.name));
   },
 });
@@ -139,14 +143,14 @@ export const setActive = mutation({
   returns: v.null(),
   handler: async (ctx, { userId, isActive }) => {
     const admin = await requireAdmin(ctx);
-    const user = await ctx.db.get("users", userId);
+    const user = inTeam(await ctx.db.get("users", userId), admin.teamId);
     if (user === null) throw appError("NOT_FOUND", "That user doesn't exist.");
     if (user.isActive === isActive) return null;
     if (!isActive) {
       if (user._id === admin._id) {
         throw appError("INVALID_ARGUMENT", "You can't deactivate your own account.");
       }
-      if (isAdmin(user) && (await countActiveAdmins(ctx)) <= 1) {
+      if (isAdmin(user) && (await countActiveAdmins(ctx, admin.teamId)) <= 1) {
         throw appError("INVALID_ARGUMENT", "Cadence needs at least one active admin.");
       }
     }
@@ -159,6 +163,7 @@ export const setActive = mutation({
     );
     if (!isActive) await revokeUserSessions(ctx, userId);
     await logActivity(ctx, {
+      teamId: admin.teamId,
       actorId: admin._id,
       entityType: "user",
       entityId: userId,
@@ -176,15 +181,16 @@ export const setRole = mutation({
   returns: v.null(),
   handler: async (ctx, { userId, role }) => {
     const admin = await requireAdmin(ctx);
-    const user = await ctx.db.get("users", userId);
+    const user = inTeam(await ctx.db.get("users", userId), admin.teamId);
     if (user === null) throw appError("NOT_FOUND", "That user doesn't exist.");
     if (user.role === role) return null;
-    if (isAdmin(user) && user.isActive && (await countActiveAdmins(ctx)) <= 1) {
+    if (isAdmin(user) && user.isActive && (await countActiveAdmins(ctx, admin.teamId)) <= 1) {
       throw appError("INVALID_ARGUMENT", "Cadence needs at least one active admin.");
     }
 
     await ctx.db.patch("users", userId, { role });
     await logActivity(ctx, {
+      teamId: admin.teamId,
       actorId: admin._id,
       entityType: "user",
       entityId: userId,

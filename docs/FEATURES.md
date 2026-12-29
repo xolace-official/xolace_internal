@@ -11,6 +11,7 @@ Cadence is a phone app for iPhone and Android. There is no website.
 It keeps a team accountable for everything it agrees on: who owns each piece of work, how far along
 it is, and whether it was really finished.
 
+- **Your team's work is your team's.** Everything belongs to one team, and no other team can see it.
 - **One owner, one deadline.** Every task has one person and one date.
 - **Everyone sees everything.** Every feature, task, talk and log is visible to the whole team.
 - **Done means checked.** Nothing counts as done until someone else has ticked it off.
@@ -149,6 +150,8 @@ The server enforces all of this, not only the screens.
 - **Demo data** is for development only and is refused anywhere it hasn't been switched on.
 
 ## Coming next
+
+- **Many teams:** creating teams, their heads setting them up, and choosing what each person can see and do.
 
 - **To release:** the app builds (TestFlight, and the same for Android), a fresh live copy of the
   server with new invites, and a last walkthrough. The steps are in

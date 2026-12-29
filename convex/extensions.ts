@@ -24,6 +24,7 @@ import {
 } from "./lib/tasks";
 import { extensionTypeValidator, isOwnerWorking } from "./lib/validators";
 import { loadUserDirectory } from "./lib/views";
+import { inTeam } from "./lib/teams";
 
 /**
  * Deadline extensions (docs/REQUIREMENTS.md → "Deadline extensions"). A task's owner asks for a
@@ -44,7 +45,7 @@ export const request = mutation({
   returns: v.id("extensionRequests"),
   handler: async (ctx, { taskId, newDeadline, type, reason }) => {
     const user = await requireUser(ctx);
-    const task = await requireTask(ctx, taskId);
+    const task = await requireTask(ctx, taskId, user.teamId);
     if (!isLiveTask(task) || task.deadline === undefined) {
       throw appError("INVALID_ARGUMENT", "Only live tasks have a deadline to extend.");
     }
@@ -57,7 +58,7 @@ export const request = mutation({
         "This task is being checked or already done, so its deadline can't move."
       );
     }
-    const feature = await requireFeature(ctx, task.featureId);
+    const feature = await requireFeature(ctx, task.featureId, user.teamId);
     if (feature.status === "shipped") {
       throw appError("INVALID_ARGUMENT", "This feature has shipped; its deadlines are final.");
     }
@@ -68,14 +69,14 @@ export const request = mutation({
     if (pending !== null) {
       throw appError("CONFLICT", "This task already has a request waiting for a decision.");
     }
-    const deciders = await loadDeciders(ctx);
+    const deciders = await loadDeciders(ctx, user.teamId);
     if (!(await deciders.hasDecider(task))) {
       throw appError(
         "INVALID_ARGUMENT",
         "Nobody can decide this yet: an admin needs to choose who checks an admin's work (someone other than you) in Team rules."
       );
     }
-    const windowValue = await getSettingValue(ctx, "extensionLateWindowHours");
+    const windowValue = await getSettingValue(ctx, user.teamId, "extensionLateWindowHours");
 
     const now = Date.now();
     const requestedDeadline = parseDeadline(newDeadline, now);
@@ -86,6 +87,7 @@ export const request = mutation({
     const beyondFeatureDeadline = requestedDeadline > feature.deadline;
 
     const requestId = await ctx.db.insert("extensionRequests", {
+      teamId: user.teamId,
       taskId,
       requestedBy: user._id,
       requestedAt: now,
@@ -98,6 +100,7 @@ export const request = mutation({
       lateWindowHours: typeof windowValue === "number" ? windowValue : 24,
     });
     await logActivity(ctx, {
+      teamId: user.teamId,
       actorId: user._id,
       entityType: "extensionRequest",
       entityId: requestId,
@@ -137,16 +140,16 @@ export const decide = mutation({
   returns: v.null(),
   handler: async (ctx, { requestId, approve, note }) => {
     const user = await requireUser(ctx);
-    const request = await ctx.db.get("extensionRequests", requestId);
+    const request = inTeam(await ctx.db.get("extensionRequests", requestId), user.teamId);
     if (request === null) throw appError("NOT_FOUND", "That request doesn't exist.");
     if (request.status !== "pending") {
       throw appError("CONFLICT", "This request has already been decided.");
     }
-    const task = await requireTask(ctx, request.taskId);
+    const task = await requireTask(ctx, request.taskId, user.teamId);
     if (request.requestedBy === user._id) {
       throw appError("FORBIDDEN", "You can't decide on your own request.");
     }
-    const deciders = await loadDeciders(ctx);
+    const deciders = await loadDeciders(ctx, user.teamId);
     if (!(await deciders.canDecide(user, task))) {
       throw appError(
         "FORBIDDEN",
@@ -169,6 +172,7 @@ export const decide = mutation({
         decisionNote,
       });
       await logActivity(ctx, {
+        teamId: user.teamId,
         actorId: user._id,
         entityType: "extensionRequest",
         entityId: requestId,
@@ -203,7 +207,7 @@ export const decide = mutation({
         "This task is being checked or already done, so its deadline is fixed. Decline the request instead."
       );
     }
-    const feature = await requireFeature(ctx, task.featureId);
+    const feature = await requireFeature(ctx, task.featureId, user.teamId);
     if (feature.status === "shipped") {
       throw appError(
         "INVALID_ARGUMENT",
@@ -225,7 +229,8 @@ export const decide = mutation({
 
     // The window as it was when they asked (older requests: today's).
     const windowValue =
-      request.lateWindowHours ?? (await getSettingValue(ctx, "extensionLateWindowHours"));
+      request.lateWindowHours ??
+      (await getSettingValue(ctx, user.teamId, "extensionLateWindowHours"));
     const late = isLateExtension({
       type: request.type,
       requestedAt: request.requestedAt,
@@ -247,6 +252,7 @@ export const decide = mutation({
       overdueSince: undefined,
     });
     await logActivity(ctx, {
+      teamId: user.teamId,
       actorId: user._id,
       entityType: "extensionRequest",
       entityId: requestId,
@@ -265,6 +271,7 @@ export const decide = mutation({
     if (request.requestedDeadline > feature.deadline) {
       await ctx.db.patch("features", feature._id, { deadline: request.requestedDeadline });
       await logActivity(ctx, {
+        teamId: user.teamId,
         actorId: user._id,
         entityType: "feature",
         entityId: feature._id,
@@ -295,7 +302,7 @@ export const withdraw = mutation({
   returns: v.null(),
   handler: async (ctx, { requestId }) => {
     const user = await requireUser(ctx);
-    const request = await ctx.db.get("extensionRequests", requestId);
+    const request = inTeam(await ctx.db.get("extensionRequests", requestId), user.teamId);
     if (request === null) throw appError("NOT_FOUND", "That request doesn't exist.");
     if (request.requestedBy !== user._id) {
       throw appError("FORBIDDEN", "Only the person who asked can take a request back.");
@@ -308,6 +315,7 @@ export const withdraw = mutation({
       decidedAt: Date.now(),
     });
     await logActivity(ctx, {
+      teamId: user.teamId,
       actorId: user._id,
       entityType: "extensionRequest",
       entityId: requestId,
@@ -332,13 +340,13 @@ export const forTask = query({
   }),
   handler: async (ctx, { taskId }) => {
     const user = await requireUser(ctx);
-    const task = await requireTask(ctx, taskId);
+    const task = await requireTask(ctx, taskId, user.teamId);
     const requests = await ctx.db
       .query("extensionRequests")
       .withIndex("by_taskId_and_status", (q) => q.eq("taskId", taskId))
       .take(100);
-    const directory = await loadUserDirectory(ctx);
-    const deciders = await loadDeciders(ctx);
+    const directory = await loadUserDirectory(ctx, user.teamId);
+    const deciders = await loadDeciders(ctx, user.teamId);
     return {
       requests: requests
         .sort((a, b) => b.requestedAt - a.requestedAt)
@@ -369,10 +377,10 @@ export const pending = query({
     const user = await requireUser(ctx);
     const waiting = await ctx.db
       .query("extensionRequests")
-      .withIndex("by_status", (q) => q.eq("status", "pending"))
+      .withIndex("by_teamId_and_status", (q) => q.eq("teamId", user.teamId).eq("status", "pending"))
       .take(200);
-    const directory = await loadUserDirectory(ctx);
-    const deciders = await loadDeciders(ctx);
+    const directory = await loadUserDirectory(ctx, user.teamId);
+    const deciders = await loadDeciders(ctx, user.teamId);
     const rows = [];
     for (const request of waiting) {
       const task = await ctx.db.get("tasks", request.taskId);

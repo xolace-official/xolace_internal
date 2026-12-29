@@ -58,6 +58,8 @@ convex/                  Backend (deployed by `bunx convex dev`)
   auth.ts                Convex Auth: Password provider, invite gate (email + one-time code),
                          inactive gate
   emails.ts              Internal: sends every email through Resend (queued from lib/email.ts)
+  teams.ts               Internal: moveIn (CLI, once on a deployment from before teams), runForEach
+                         (the hourly jobs, a team at a time)
   users.ts invites.ts settings.ts   Public functions (invites: list, create, renew (new code),
                          revoke; internal newCode for the CLI)
   passwords.ts           issueResetCode (admin: a one-time reset code for someone else),
@@ -96,6 +98,7 @@ convex/                  Backend (deployed by `bunx convex dev`)
   lib/                   Server helpers: auth (permissions), accounts, settings, activity,
                          validators (enums), errors, constants, dates (EVERY date helper:
                          GMT days, "Fri 14 Nov", "in 3 days"; shared with the app),
+                         teams (which team a row is in: inTeam, loadActivePeople),
                          inviteCodes (shared with the app), tasks (task rules), views (shapes
                          sent to the app), extensions (who decides), lateRule (the late rule;
                          shared with the app), reviews (review rules, rollUpFeature)
@@ -120,6 +123,13 @@ Aliases: `@/…` → `src/…`, `@convex/…` → `convex/…` (e.g. `@convex/_g
   (`users.me` is the one exception: it uses `getCurrentUser` so it can report a deactivated
   account). Use `requireAssignableUser(ctx, id)` before giving anyone work. Never take a user ID
   argument as proof of identity.
+- **Teams** (being built, 29 Dec 2026; `convex/lib/teams.ts`): everyone and everything belongs to one team, and
+  nobody sees another's. The team is always the caller's (`user.teamId`), never an argument.
+  - Lists read a `by_teamId_and_…` index. Anything looked up by id goes through `inTeam` (or `requireTask`,
+    `requireFeature`, `requireAssignableUser`, which take the team), so another team's reads as not there.
+  - Every new row, and every `logActivity` entry, says its `teamId`. An email is in one team at most.
+  - `teamId` is unset only on rows from before teams; it matches only itself, so the app works before and after
+    `teams:moveIn`. A new public function gets a line in `convex/tests/teams.test.ts`.
 - **Roles:** `admin` | `member`; any number of admins. **Titles are free text** — never branch on
   "CEO"/"COO" etc. Team rules (who verifies admin-owned tasks, digest times, the late-extension
   window) live in the `settings` table, described in `convex/lib/settings.ts`.
@@ -483,6 +493,9 @@ lead's "System audit" doc).
 6. Once on a deployment whose features predate Phase 6: `bunx convex run features:rollUpStages`
    (moves each unshipped feature to the stage its tasks are at; before Phase 6 nothing moved a
    feature on). Safe to re-run. A fresh deployment doesn't need it.
+7. Once on a deployment from before teams: `bunx convex run teams:moveIn "{name:'Xolace'}"` (makes the
+   first team and puts everyone and everything into it). Safe to re-run. On a fresh one the seed makes the
+   team: add `team:'…'` to its arguments to name it.
 
 **Daily**
 

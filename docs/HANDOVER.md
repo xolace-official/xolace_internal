@@ -25,6 +25,10 @@ stand until the team changes them.
   Tasks, Talks, Logs, Profile), the new Talks tab, and an account people can edit. FEATURES.md
   describes it. The main flows were tested in a browser preview on 29 Dec; **the finished redesign
   still needs a walkthrough on real phones.**
+- **Teams (being built, 29 Dec):** Cadence is becoming an app many teams can use, each seeing only its
+  own work. Done: everything belongs to a team, and `teams:moveIn` puts an existing deployment into its
+  first one (CLAUDE.md → How to run, step 7). Next: the page where teams are created and the steps
+  their heads follow to set up, then what each person can see and do.
 - **Not started:** the release itself (app builds, a production Convex deployment)
   and Phase 7's end-of-phase audit. The checklist is below.
 

@@ -11,6 +11,7 @@ import { cleanText, isLiveTask } from "./lib/tasks";
 import { taskStatusValidator } from "./lib/validators";
 import { loadUserDirectory, userSummaryValidator } from "./lib/views";
 import schema from "./schema";
+import { inTeam, loadActivePeople } from "./lib/teams";
 
 /**
  * Daily logs (Phase 5). Everyone writes one short log each weekday (what I did, what's next,
@@ -158,8 +159,14 @@ export const save = mutation({
     }
 
     if (existing === null) {
-      const logId = await ctx.db.insert("dailyLogs", { userId: user._id, date, ...fields });
+      const logId = await ctx.db.insert("dailyLogs", {
+        teamId: user.teamId,
+        userId: user._id,
+        date,
+        ...fields,
+      });
       await logActivity(ctx, {
+        teamId: user.teamId,
         actorId: user._id,
         entityType: "dailyLog",
         entityId: logId,
@@ -184,6 +191,7 @@ export const save = mutation({
       edits: edits + 1,
     });
     await logActivity(ctx, {
+      teamId: user.teamId,
       actorId: user._id,
       entityType: "dailyLog",
       entityId: existing._id,
@@ -215,21 +223,18 @@ export const day = query({
     people: v.array(dayPersonValidator),
   }),
   handler: async (ctx, args) => {
-    await requireUser(ctx);
+    const user = await requireUser(ctx);
     const date = requireDate(args.date);
     const logs = await ctx.db
       .query("dailyLogs")
-      .withIndex("by_date", (q) => q.eq("date", date))
+      .withIndex("by_teamId_and_date", (q) => q.eq("teamId", user.teamId).eq("date", date))
       .take(500);
     const missed = await ctx.db
       .query("missedDays")
-      .withIndex("by_date", (q) => q.eq("date", date))
+      .withIndex("by_teamId_and_date", (q) => q.eq("teamId", user.teamId).eq("date", date))
       .take(500);
-    const active = await ctx.db
-      .query("users")
-      .withIndex("by_isActive", (q) => q.eq("isActive", true))
-      .take(500);
-    const directory = await loadUserDirectory(ctx);
+    const active = await loadActivePeople(ctx, user.teamId);
+    const directory = await loadUserDirectory(ctx, user.teamId);
     const logByUser = new Map(logs.map((log) => [log.userId, log]));
     const missedUsers = new Set(missed.map((m) => m.userId));
     const ids = new Set<Id<"users">>([
@@ -240,11 +245,11 @@ export const day = query({
     const people = [];
     const cache: TaskCache = new Map();
     for (const userId of ids) {
-      const user = directory.get(userId);
-      if (user === undefined) continue;
+      const person = directory.get(userId);
+      if (person === undefined) continue;
       const log = logByUser.get(userId);
       people.push({
-        user,
+        user: person,
         log: log === undefined ? null : await toLogView(ctx, log, cache),
         missed: missedUsers.has(userId),
       });
@@ -272,7 +277,7 @@ export const range = query({
     })
   ),
   handler: async (ctx, args) => {
-    await requireUser(ctx);
+    const user = await requireUser(ctx);
     const from = requireDate(args.from);
     const to = requireDate(args.to);
     if (from > to) throw appError("INVALID_ARGUMENT", "The range starts after it ends.");
@@ -282,7 +287,7 @@ export const range = query({
     }
     const userId = ctx.db.normalizeId("users", args.userId);
     if (userId === null) return null;
-    const person = await ctx.db.get("users", userId);
+    const person = inTeam(await ctx.db.get("users", userId), user.teamId);
     if (person === null) return null;
     const logs = await ctx.db
       .query("dailyLogs")
@@ -387,16 +392,16 @@ function touchesDay(spans: [number, number][], date: string): boolean {
 
 /**
  * Records each weekday among the last MISSED_LOOKBACK_DAYS ended days as missed for everyone who
- * didn't log it. Run hourly (convex/crons.ts): the run just after midnight records the day that
+ * on the team who didn't log it. Run hourly for each team (convex/crons.ts): the run just after midnight records the day that
  * ended, and the later ones change nothing unless a run was missed; a day is never recorded twice.
  * Skipped: anyone who joined that day or later, and anyone deactivated at any point that day
  * (from the activity log, so reactivating someone later doesn't count it). Each missed day is an
  * activity entry with no actor (Cadence did it).
  */
 export const recordMissed = internalMutation({
-  args: {},
+  args: { teamId: v.optional(v.id("teams")) },
   returns: v.number(),
-  handler: async (ctx) => {
+  handler: async (ctx, { teamId }) => {
     const today = toDateOnly(Date.now());
     const days: string[] = [];
     for (let back = 1; back <= MISSED_LOOKBACK_DAYS; back++) {
@@ -405,7 +410,10 @@ export const recordMissed = internalMutation({
     }
     if (days.length === 0) return 0;
     // Everyone, not just the active: a day before someone was deactivated may still count.
-    const users = await ctx.db.query("users").take(500);
+    const users = await ctx.db
+      .query("users")
+      .withIndex("by_teamId_and_isActive", (q) => q.eq("teamId", teamId))
+      .take(500);
     let recorded = 0;
     for (const user of users) {
       const spans = await deactivatedSpans(ctx, user);
@@ -418,8 +426,9 @@ export const recordMissed = internalMutation({
           .withIndex("by_userId_and_date", (q) => q.eq("userId", user._id).eq("date", date))
           .first();
         if (already !== null) continue;
-        const missedId = await ctx.db.insert("missedDays", { userId: user._id, date });
+        const missedId = await ctx.db.insert("missedDays", { teamId, userId: user._id, date });
         await logActivity(ctx, {
+          teamId,
           entityType: "dailyLog",
           entityId: missedId,
           action: "dailyLog.missed",

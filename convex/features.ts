@@ -15,6 +15,7 @@ import {
   userSummaryValidator,
 } from "./lib/views";
 import schema from "./schema";
+import { inTeam } from "./lib/teams";
 
 const featureFields = {
   title: v.string(),
@@ -52,8 +53,11 @@ export const list = query({
   args: {},
   returns: v.array(schema.doc("features")),
   handler: async (ctx) => {
-    await requireUser(ctx);
-    return await ctx.db.query("features").withIndex("by_deadline").take(500);
+    const user = await requireUser(ctx);
+    return await ctx.db
+      .query("features")
+      .withIndex("by_teamId_and_deadline", (q) => q.eq("teamId", user.teamId))
+      .take(500);
   },
 });
 
@@ -73,12 +77,13 @@ export const get = query({
     })
   ),
   handler: async (ctx, args) => {
-    await requireUser(ctx);
+    const user = await requireUser(ctx);
     const featureId = ctx.db.normalizeId("features", args.featureId);
-    const feature = featureId === null ? null : await ctx.db.get("features", featureId);
+    const feature =
+      featureId === null ? null : inTeam(await ctx.db.get("features", featureId), user.teamId);
     if (feature === null) return null;
 
-    const directory = await loadUserDirectory(ctx);
+    const directory = await loadUserDirectory(ctx, user.teamId);
     const all = await ctx.db
       .query("tasks")
       .withIndex("by_featureId_and_status", (q) => q.eq("featureId", feature._id))
@@ -107,12 +112,14 @@ export const create = mutation({
     const deadline = parseDeadline(args.deadline, Date.now());
 
     const featureId = await ctx.db.insert("features", {
+      teamId: admin.teamId,
       ...text,
       deadline,
       status: "planned",
       createdBy: admin._id,
     });
     await logActivity(ctx, {
+      teamId: admin.teamId,
       actorId: admin._id,
       entityType: "feature",
       entityId: featureId,
@@ -129,7 +136,7 @@ export const update = mutation({
   returns: v.null(),
   handler: async (ctx, { featureId, ...args }) => {
     const admin = await requireAdmin(ctx);
-    const feature = await requireFeature(ctx, featureId);
+    const feature = await requireFeature(ctx, featureId, admin.teamId);
     const text = cleanFeatureText(args);
 
     let deadline = feature.deadline;
@@ -148,6 +155,7 @@ export const update = mutation({
     if (changes === null) return null;
     await ctx.db.patch("features", featureId, { ...text, deadline });
     await logActivity(ctx, {
+      teamId: admin.teamId,
       actorId: admin._id,
       entityType: "feature",
       entityId: featureId,
@@ -170,7 +178,7 @@ export const markShipped = mutation({
     const admin = await requireAdmin(ctx);
     // Judge the stage its tasks are at now, not one saved before stages rolled up.
     await rollUpFeature(ctx, featureId);
-    const feature = await requireFeature(ctx, featureId);
+    const feature = await requireFeature(ctx, featureId, admin.teamId);
     if (feature.status !== "internal_testing") {
       throw appError(
         "INVALID_ARGUMENT",
@@ -193,6 +201,7 @@ export const markShipped = mutation({
     }
     await ctx.db.patch("features", featureId, { status: "shipped" });
     await logActivity(ctx, {
+      teamId: admin.teamId,
       actorId: admin._id,
       entityType: "feature",
       entityId: featureId,

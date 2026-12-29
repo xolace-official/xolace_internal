@@ -159,6 +159,7 @@ export async function rollUpFeature(
   if (next === feature.status) return;
   await ctx.db.patch("features", featureId, { status: next });
   await logActivity(ctx, {
+    teamId: feature.teamId,
     entityType: "feature",
     entityId: featureId,
     ...(taskId !== undefined ? { taskId } : {}),

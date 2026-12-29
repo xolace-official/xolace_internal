@@ -1,8 +1,11 @@
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import type { ActivityEntityType } from "./validators";
+import type { TeamId } from "./teams";
 
 export type ActivityEntry = {
+  /** Whose log it goes in. Always said, so no entry is ever left without a team by mistake. */
+  teamId: TeamId;
   actorId?: Id<"users">; // omit for scheduled jobs
   entityType: ActivityEntityType;
   entityId: string;

@@ -2,6 +2,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { logActivity } from "./activity";
 import { appError } from "./errors";
+import { inTeam, type TeamId } from "./teams";
 
 /**
  * Talks: what the team talked about, point by point, and what became of each point. A point is
@@ -12,9 +13,10 @@ import { appError } from "./errors";
 /** The point, if it's still waiting for someone to do something about it. */
 export async function requireOpenPoint(
   ctx: MutationCtx,
-  pointId: Id<"talkPoints">
+  pointId: Id<"talkPoints">,
+  teamId: TeamId
 ): Promise<Doc<"talkPoints">> {
-  const point = await ctx.db.get("talkPoints", pointId);
+  const point = inTeam(await ctx.db.get("talkPoints", pointId), teamId);
   if (point === null) throw appError("NOT_FOUND", "That point doesn't exist.");
   if (point.status === "task") {
     throw appError("INVALID_ARGUMENT", "There's already a task for this.");
@@ -30,12 +32,13 @@ export async function linkPointToTask(
   ctx: MutationCtx,
   pointId: Id<"talkPoints">,
   taskId: Id<"tasks">,
-  actorId: Id<"users">
+  actor: Doc<"users">
 ): Promise<void> {
-  const point = await requireOpenPoint(ctx, pointId);
+  const point = await requireOpenPoint(ctx, pointId, actor.teamId);
   await ctx.db.patch("talkPoints", pointId, { status: "task", taskId });
   await logActivity(ctx, {
-    actorId,
+    teamId: actor.teamId,
+    actorId: actor._id,
     entityType: "talk",
     entityId: point.talkId,
     taskId,

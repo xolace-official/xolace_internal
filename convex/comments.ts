@@ -17,13 +17,14 @@ export const add = mutation({
   returns: v.id("comments"),
   handler: async (ctx, { taskId, body }) => {
     const user = await requireUser(ctx);
-    const task = await requireTask(ctx, taskId);
+    const task = await requireTask(ctx, taskId, user.teamId);
     if (task.status === "declined") {
       throw appError("INVALID_ARGUMENT", "This idea was declined, so it's closed.");
     }
     const text = cleanText(body, "Comment", { required: true, max: LIMITS.comment });
     const commentId = await ctx.db.insert("comments", { taskId, authorId: user._id, body: text });
     await logActivity(ctx, {
+      teamId: user.teamId,
       actorId: user._id,
       entityType: "comment",
       entityId: commentId,

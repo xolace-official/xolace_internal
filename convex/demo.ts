@@ -4,7 +4,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { env, internalMutation, type MutationCtx } from "./_generated/server";
 import { findUserByEmail, normalizeEmail } from "./lib/accounts";
 import { logActivity } from "./lib/activity";
-import { countActiveAdmins } from "./lib/auth";
+import { countActiveAdmins, loadActiveAdmins } from "./lib/auth";
 import { DAY_MS, endOfDayGmt, isWeekendDate, toDateOnly } from "./lib/dates";
 import { appError } from "./lib/errors";
 import { rollUpFeature } from "./lib/reviews";
@@ -17,6 +17,7 @@ import {
   type TaskPriority,
   type TaskStatus,
 } from "./lib/validators";
+import { firstTeamId, type TeamId } from "./lib/teams";
 
 /**
  * Demo data for the dev deployment, so the Board has something to show. CLI only, never prod.
@@ -288,6 +289,7 @@ export const seed = internalMutation({
       }.`;
     }
     const now = Date.now();
+    const teamId = await firstTeamId(ctx);
 
     // People: the demo team, plus whoever has really signed up (they get the "you" tasks).
     const people = new Map<PersonKey, Id<"users">>();
@@ -298,6 +300,7 @@ export const seed = internalMutation({
         person.key,
         existing?._id ??
           (await ctx.db.insert("users", {
+            teamId,
             name: person.name,
             email,
             title: person.title,
@@ -308,7 +311,7 @@ export const seed = internalMutation({
       );
     }
     const realUsers = (await ctx.db.query("users").take(500)).filter(
-      (u) => u.isActive && !u.email.endsWith(DEMO_EMAIL_DOMAIN)
+      (u) => u.teamId === teamId && u.isActive && !u.email.endsWith(DEMO_EMAIL_DOMAIN)
     );
     people.set("you", realUsers[0]?._id ?? people.get("abena")!);
     const who = (key: PersonKey) => people.get(key)!;
@@ -319,6 +322,7 @@ export const seed = internalMutation({
     const openTasks = new Map<PersonKey, Id<"tasks">[]>();
     for (const feature of DEMO_FEATURES) {
       const featureId = await ctx.db.insert("features", {
+        teamId,
         title: `${DEMO_TITLE_PREFIX}${feature.title}`,
         description: feature.description,
         expectedResult: feature.expectedResult,
@@ -333,6 +337,7 @@ export const seed = internalMutation({
         const done = task.status === "verified";
         const submitted = done || task.status === "submitted";
         const taskId = await ctx.db.insert("tasks", {
+          teamId,
           featureId,
           title: task.title,
           description: task.description ?? "",
@@ -359,6 +364,7 @@ export const seed = internalMutation({
 
       for (const proposal of feature.proposals) {
         await ctx.db.insert("tasks", {
+          teamId,
           featureId,
           title: proposal.title,
           description: "Proposed from the demo seed.",
@@ -375,7 +381,7 @@ export const seed = internalMutation({
       }
     }
 
-    const logCount = await seedDemoLogs(ctx, who, openTasks, now);
+    const logCount = await seedDemoLogs(ctx, who, openTasks, now, teamId);
     return `Added ${DEMO_PEOPLE.length} demo people, ${DEMO_FEATURES.length} features, ${taskCount} tasks and ${logCount} daily logs.`;
   },
 });
@@ -390,7 +396,8 @@ async function seedDemoLogs(
   ctx: MutationCtx,
   who: (key: (typeof DEMO_PEOPLE)[number]["key"]) => Id<"users">,
   openTasks: Map<PersonKey, Id<"tasks">[]>,
-  now: number
+  now: number,
+  teamId: TeamId
 ): Promise<number> {
   let logCount = 0;
   for (const [index, person] of DEMO_PEOPLE.entries()) {
@@ -409,6 +416,7 @@ async function seedDemoLogs(
       if (isWeekendDate(date)) {
         if (person.key === "kofi" && daysAgo <= 2) {
           await ctx.db.insert("dailyLogs", {
+            teamId,
             userId,
             date,
             isWeekend: true,
@@ -420,11 +428,12 @@ async function seedDemoLogs(
         continue;
       }
       if ((index + daysAgo) % 5 === 0) {
-        await ctx.db.insert("missedDays", { userId, date });
+        await ctx.db.insert("missedDays", { teamId, userId, date });
         continue;
       }
       const entry = DEMO_LOGS[(index + daysAgo) % DEMO_LOGS.length];
       await ctx.db.insert("dailyLogs", {
+        teamId,
         userId,
         date,
         isWeekend: false,
@@ -462,7 +471,7 @@ async function topUpDemoLogs(ctx: MutationCtx, now: number): Promise<number> {
         .map((t) => t._id)
     );
   }
-  return await seedDemoLogs(ctx, (key) => ids.get(key)!, openTasks, now);
+  return await seedDemoLogs(ctx, (key) => ids.get(key)!, openTasks, now, demoUsers[0]?.teamId);
 }
 
 /**
@@ -500,6 +509,7 @@ async function seedDemoReviews(
   const peerApproved = async (decidedAt: number) => {
     if (task.kind !== "code" || task.peerReviewerId === undefined) return;
     await ctx.db.insert("verifications", {
+      teamId: task.teamId,
       taskId: task._id,
       stage: "peer_review",
       submittedBy: ownerId,
@@ -514,6 +524,7 @@ async function seedDemoReviews(
   switch (task.status) {
     case "in_peer_review":
       await ctx.db.insert("verifications", {
+        teamId: task.teamId,
         taskId: task._id,
         stage: "peer_review",
         submittedBy: ownerId,
@@ -525,6 +536,7 @@ async function seedDemoReviews(
     case "submitted":
       await peerApproved(now - 2 * DAY_MS);
       await ctx.db.insert("verifications", {
+        teamId: task.teamId,
         taskId: task._id,
         stage: "verification",
         submittedBy: ownerId,
@@ -536,6 +548,7 @@ async function seedDemoReviews(
     case "changes_requested":
       await peerApproved(now - 3 * DAY_MS);
       await ctx.db.insert("verifications", {
+        teamId: task.teamId,
         taskId: task._id,
         stage: "verification",
         submittedBy: ownerId,
@@ -553,6 +566,7 @@ async function seedDemoReviews(
     case "verified":
       await peerApproved((task.verifiedAt ?? now) - DAY_MS);
       await ctx.db.insert("verifications", {
+        teamId: task.teamId,
         taskId: task._id,
         stage: "verification",
         submittedBy: ownerId,
@@ -606,13 +620,9 @@ async function refuseIfStillNeeded(
   demoFeatures: Doc<"features">[],
   demoPeople: Doc<"users">[]
 ): Promise<void> {
+  const teamId = await firstTeamId(ctx);
   const demoIds = new Set(demoPeople.map((p) => p._id));
-  const realAdmins = (
-    await ctx.db
-      .query("users")
-      .withIndex("by_isActive", (q) => q.eq("isActive", true))
-      .take(500)
-  ).filter((u) => u.role === "admin" && !demoIds.has(u._id));
+  const realAdmins = (await loadActiveAdmins(ctx, teamId)).filter((u) => !demoIds.has(u._id));
   if (realAdmins.length === 0) {
     throw appError(
       "INVALID_ARGUMENT",
@@ -634,7 +644,7 @@ async function refuseIfStillNeeded(
       if (!demoFeatureIds.has(task.featureId)) realWork.push(`"${task.title}" (${person.name})`);
     }
   }
-  const reviewer = await getUserSetting(ctx, "adminTaskReviewer");
+  const reviewer = await getUserSetting(ctx, teamId, "adminTaskReviewer");
   if (reviewer !== null && demoIds.has(reviewer._id)) {
     realWork.push(`the admin task reviewer (${reviewer.name})`);
   }
@@ -745,6 +755,7 @@ export const setRole = internalMutation({
     if (user.role !== args.role) {
       await ctx.db.patch("users", user._id, { role: args.role });
       await logActivity(ctx, {
+        teamId: user.teamId,
         entityType: "user",
         entityId: user._id,
         action: "user.role_changed",
@@ -752,7 +763,7 @@ export const setRole = internalMutation({
         after: { role: args.role, source: "demo:setRole" },
       });
     }
-    const admins = await countActiveAdmins(ctx);
+    const admins = await countActiveAdmins(ctx, user.teamId);
     return `${user.name} is now ${args.role === "admin" ? "an admin" : "a member"}.${
       admins === 0 ? " Nobody is an active admin now." : ` Active admins: ${admins}.`
     }`;

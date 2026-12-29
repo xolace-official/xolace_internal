@@ -3,6 +3,7 @@ import { getAuthUserId } from "@convex-dev/auth/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { appError } from "./errors";
+import { inTeam, loadActivePeople, type TeamId } from "./teams";
 
 /**
  * Permission helpers. Every public query and mutation calls one of these first.
@@ -37,12 +38,13 @@ export async function requireAdmin(ctx: QueryCtx): Promise<Doc<"users">> {
   return user;
 }
 
-/** A user who can be given work (owner, peer reviewer, verifier): exists and is active. */
+/** Someone on the team who can be given work (owner, peer reviewer, verifier): active. */
 export async function requireAssignableUser(
   ctx: QueryCtx,
-  userId: Id<"users">
+  userId: Id<"users">,
+  teamId: TeamId
 ): Promise<Doc<"users">> {
-  const user = await ctx.db.get("users", userId);
+  const user = inTeam(await ctx.db.get("users", userId), teamId);
   if (user === null) throw appError("NOT_FOUND", "That user doesn't exist.");
   if (!user.isActive) {
     throw appError("INVALID_ARGUMENT", `${user.name} is deactivated and can't be assigned work.`);
@@ -50,11 +52,12 @@ export async function requireAssignableUser(
   return user;
 }
 
-/** Number of active admins; used to stop the last admin from being removed. */
-export async function countActiveAdmins(ctx: QueryCtx): Promise<number> {
-  const activeUsers = await ctx.db
-    .query("users")
-    .withIndex("by_isActive", (q) => q.eq("isActive", true))
-    .take(500);
-  return activeUsers.filter(isAdmin).length;
+/** The team's active admins. */
+export async function loadActiveAdmins(ctx: QueryCtx, teamId: TeamId): Promise<Doc<"users">[]> {
+  return (await loadActivePeople(ctx, teamId)).filter(isAdmin);
+}
+
+/** How many active admins the team has; used to stop the last one from being removed. */
+export async function countActiveAdmins(ctx: QueryCtx, teamId: TeamId): Promise<number> {
+  return (await loadActiveAdmins(ctx, teamId)).length;
 }

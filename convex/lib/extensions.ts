@@ -3,9 +3,10 @@ import { v, type Infer } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import schema from "../schema";
-import { isAdmin } from "./auth";
+import { isAdmin, loadActiveAdmins } from "./auth";
 import { getUserSetting } from "./settings";
 import { userSummaryValidator, type UserDirectory } from "./views";
+import type { TeamId } from "./teams";
 
 /** Who decides a task's extension requests, as the app says it. */
 export const deciderValidator = v.union(
@@ -28,14 +29,9 @@ export type Decider = Infer<typeof deciderValidator>;
  * the other admins do, so there's someone whenever there's a second admin. Nobody ever decides
  * on a task they own. Loads the reviewer and the admins once, then answers per task.
  */
-export async function loadDeciders(ctx: QueryCtx) {
-  const reviewer = await getUserSetting(ctx, "adminTaskReviewer");
-  const activeAdmins = (
-    await ctx.db
-      .query("users")
-      .withIndex("by_isActive", (q) => q.eq("isActive", true))
-      .take(500)
-  ).filter(isAdmin);
+export async function loadDeciders(ctx: QueryCtx, teamId: TeamId) {
+  const reviewer = await getUserSetting(ctx, teamId, "adminTaskReviewer");
+  const activeAdmins = await loadActiveAdmins(ctx, teamId);
   const owners = new Map<Id<"users">, Doc<"users"> | null>();
 
   async function ownerIsAdmin(task: Doc<"tasks">): Promise<boolean> {

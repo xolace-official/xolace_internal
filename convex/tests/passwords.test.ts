@@ -8,6 +8,7 @@ import {
   createTestConvex,
   expectAppError,
   insertUser,
+  seededTeamId,
   setupAuthEnv,
   signIn,
   signUp,
@@ -143,7 +144,11 @@ describe("password reset with an admin-issued code", () => {
       "INVALID_ARGUMENT"
     );
     // Someone who never signed up has no password to reset.
-    const neverSignedUp = await insertUser(t, { email: "demo@cadence.test", role: "member" });
+    const neverSignedUp = await insertUser(t, {
+      email: "demo@cadence.test",
+      role: "member",
+      teamId: await seededTeamId(t),
+    });
     await expectAppError(
       asCoo.mutation(api.passwords.issueResetCode, { userId: neverSignedUp.userId }),
       "INVALID_ARGUMENT"

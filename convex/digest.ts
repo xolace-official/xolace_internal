@@ -8,6 +8,7 @@ import { loadDeciders } from "./lib/extensions";
 import { queuePush } from "./lib/push";
 import { getSettingValue } from "./lib/settings";
 import { isOwnerWorking } from "./lib/validators";
+import { loadActivePeople, type TeamId } from "./lib/teams";
 
 /**
  * The morning digest and the evening log reminder (Phase 7), sent by one hourly job at the hours
@@ -48,13 +49,8 @@ function plural(n: number, one: string, many = `${one}s`): string {
   return `${n} ${n === 1 ? one : many}`;
 }
 
-async function people(ctx: MutationCtx): Promise<Doc<"users">[]> {
-  return (
-    await ctx.db
-      .query("users")
-      .withIndex("by_isActive", (q) => q.eq("isActive", true))
-      .take(500)
-  ).filter((u) => u.pushToken !== undefined);
+async function people(ctx: MutationCtx, teamId: TeamId): Promise<Doc<"users">[]> {
+  return (await loadActivePeople(ctx, teamId)).filter((u) => u.pushToken !== undefined);
 }
 
 async function hasLog(ctx: MutationCtx, user: Doc<"users">, date: string): Promise<boolean> {
@@ -129,40 +125,44 @@ async function digestLines(
   return lines;
 }
 
-/** Hourly (crons.ts): the digest at its hour, the weekday reminder at its. */
+/** Hourly for each team (crons.ts): the digest at its hour, the weekday reminder at its. */
 export const hourly = internalMutation({
-  args: {},
+  args: { teamId: v.optional(v.id("teams")) },
   returns: v.object({ digests: v.number(), reminders: v.number() }),
-  handler: async (ctx) => {
+  handler: async (ctx, { teamId }) => {
     const now = Date.now();
     const hour = new Date(now).getUTCHours();
     const today = toDateOnly(now);
     let digests = 0;
     let reminders = 0;
 
-    if (hourOf(await getSettingValue(ctx, "morningDigestTime")) === hour) {
+    if (hourOf(await getSettingValue(ctx, teamId, "morningDigestTime")) === hour) {
       const waiting = {
         submitted: await ctx.db
           .query("tasks")
-          .withIndex("by_status_and_deadline", (q) => q.eq("status", "submitted"))
+          .withIndex("by_teamId_and_status_and_deadline", (q) =>
+            q.eq("teamId", teamId).eq("status", "submitted")
+          )
           .take(200),
         requests: [] as { task: Doc<"tasks"> }[],
         proposals: (
           await ctx.db
             .query("tasks")
-            .withIndex("by_status_and_deadline", (q) => q.eq("status", "proposed"))
+            .withIndex("by_teamId_and_status_and_deadline", (q) =>
+              q.eq("teamId", teamId).eq("status", "proposed")
+            )
             .take(200)
         ).length,
-        deciders: await loadDeciders(ctx),
+        deciders: await loadDeciders(ctx, teamId),
       };
       for (const request of await ctx.db
         .query("extensionRequests")
-        .withIndex("by_status", (q) => q.eq("status", "pending"))
+        .withIndex("by_teamId_and_status", (q) => q.eq("teamId", teamId).eq("status", "pending"))
         .take(200)) {
         const task = await ctx.db.get("tasks", request.taskId);
         if (task !== null) waiting.requests.push({ task });
       }
-      for (const user of await people(ctx)) {
+      for (const user of await people(ctx, teamId)) {
         const lines = await digestLines(ctx, user, now, waiting);
         if (lines.length === 0) continue;
         const body = lines.join(" · ");
@@ -177,10 +177,10 @@ export const hourly = internalMutation({
     }
 
     if (
-      hourOf(await getSettingValue(ctx, "dailyLogReminderTime")) === hour &&
+      hourOf(await getSettingValue(ctx, teamId, "dailyLogReminderTime")) === hour &&
       !isWeekendDate(today)
     ) {
-      for (const user of await people(ctx)) {
+      for (const user of await people(ctx, teamId)) {
         // Not on the day they joined (it never counts), nor once today's log is in.
         if (toDateOnly(user._creationTime) >= today || (await hasLog(ctx, user, today))) continue;
         await queuePush(ctx, [user], {

@@ -23,7 +23,7 @@ export const KIND_ENTITY_TYPES: Record<ActivityKind, readonly ActivityEntityType
   reviews: ["verification"],
   comments: ["comment"],
   logs: ["dailyLog"],
-  team: ["user", "invite", "setting"],
+  team: ["user", "invite", "setting", "team"],
 };
 
 /** Task entries that are reviews rather than work: a proposal, and an admin deciding it. */

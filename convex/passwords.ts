@@ -7,7 +7,7 @@ import {
 import { v } from "convex/values";
 
 import { internal } from "./_generated/api";
-import type { Id } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import {
   action,
   internalMutation,
@@ -24,6 +24,7 @@ import { emailIsOn, queuePasswordChangedEmail, queueResetEmail } from "./lib/ema
 import { appError } from "./lib/errors";
 import { newInviteCode, normalizeInviteCode } from "./lib/inviteCodes";
 import { hashCode } from "./lib/oneTimeCodes";
+import { inTeam } from "./lib/teams";
 
 /**
  * Password reset with a one-time code, from either place: emailed to the person when they ask
@@ -54,13 +55,13 @@ async function hasPassword(ctx: MutationCtx, email: string): Promise<boolean> {
  */
 async function issueCode(
   ctx: MutationCtx,
-  userId: Id<"users">,
+  user: Doc<"users">,
   from: Id<"users"> | "cli" | "email"
 ): Promise<{ code: string; expiresAt: number }> {
   const issuedBy = from === "cli" || from === "email" ? undefined : from;
   const earlier = await ctx.db
     .query("passwordResets")
-    .withIndex("by_userId", (q) => q.eq("userId", userId))
+    .withIndex("by_userId", (q) => q.eq("userId", user._id))
     .take(50);
   for (const row of earlier) {
     if (row.usedAt !== undefined || (from === "email" && row.issuedBy !== undefined)) continue;
@@ -69,7 +70,7 @@ async function issueCode(
   const code = newInviteCode();
   const expiresAt = Date.now() + RESET_CODE.hours * 60 * 60 * 1000;
   await ctx.db.insert("passwordResets", {
-    userId,
+    userId: user._id,
     codeHash: await hashCode(code),
     issuedBy,
     expiresAt,
@@ -77,9 +78,10 @@ async function issueCode(
   });
   // The code itself is never written to the activity log.
   await logActivity(ctx, {
+    teamId: user.teamId,
     actorId: issuedBy,
     entityType: "user",
-    entityId: userId,
+    entityId: user._id,
     action: "user.password_reset_issued",
     after: { expiresAt, ...(issuedBy === undefined ? { source: from } : {}) },
   });
@@ -92,7 +94,7 @@ export const issueResetCode = mutation({
   returns: v.object({ code: v.string(), expiresAt: v.number() }),
   handler: async (ctx, { userId }) => {
     const admin = await requireAdmin(ctx);
-    const user = await ctx.db.get("users", userId);
+    const user = inTeam(await ctx.db.get("users", userId), admin.teamId);
     if (user === null) throw appError("NOT_FOUND", "That person doesn't exist.");
     if (user._id === admin._id) {
       throw appError(
@@ -109,7 +111,7 @@ export const issueResetCode = mutation({
     if (!(await hasPassword(ctx, user.email))) {
       throw appError("INVALID_ARGUMENT", "They haven't signed up, so they have no password yet.");
     }
-    return await issueCode(ctx, user._id, admin._id);
+    return await issueCode(ctx, user, admin._id);
   },
 });
 
@@ -130,7 +132,7 @@ export const newResetCode = internalMutation({
     if (!(await hasPassword(ctx, email))) {
       throw appError("INVALID_ARGUMENT", `${email} hasn't signed up, so has no password yet.`);
     }
-    return { email, ...(await issueCode(ctx, user._id, "cli")) };
+    return { email, ...(await issueCode(ctx, user, "cli")) };
   },
 });
 
@@ -160,7 +162,7 @@ export const issueEmailedCode = internalMutation({
   handler: async (ctx, { userId }) => {
     const user = await ctx.db.get("users", userId);
     if (user?.isActive !== true || !(await hasPassword(ctx, user.email))) return null;
-    const { code } = await issueCode(ctx, userId, "email");
+    const { code } = await issueCode(ctx, user, "email");
     return { email: user.email, code };
   },
 });
@@ -209,6 +211,7 @@ export const finishReset = internalMutation({
   handler: async (ctx, { userId }) => {
     await revokeUserSessions(ctx, userId);
     await logActivity(ctx, {
+      teamId: (await ctx.db.get("users", userId))?.teamId,
       actorId: userId,
       entityType: "user",
       entityId: userId,
@@ -271,6 +274,7 @@ export const recordOwnChange = internalMutation({
   returns: v.null(),
   handler: async (ctx, { userId, action: what }) => {
     await logActivity(ctx, {
+      teamId: (await ctx.db.get("users", userId))?.teamId,
       actorId: userId,
       entityType: "user",
       entityId: userId,

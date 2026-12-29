@@ -3,7 +3,7 @@ import { v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
 import { mutation, query, type MutationCtx } from "./_generated/server";
 import { diffFields, logActivity } from "./lib/activity";
-import { requireUser } from "./lib/auth";
+import { loadActiveAdmins, requireUser } from "./lib/auth";
 import { EMAILED_CODE, PICTURE_LIMITS, PROFILE_LIMITS } from "./lib/constants";
 import { queueConfirmEmail } from "./lib/email";
 import { appError } from "./lib/errors";
@@ -71,6 +71,7 @@ async function changeDetails(
   if (changed === null) return;
   await ctx.db.patch("users", user._id, changed.after);
   await logActivity(ctx, {
+    teamId: user.teamId,
     actorId: user._id,
     entityType: "user",
     entityId: user._id,
@@ -122,6 +123,7 @@ export const confirmEmail = mutation({
     await ctx.db.delete("emailConfirmations", row._id);
     await ctx.db.patch("users", user._id, { emailVerificationTime: now });
     await logActivity(ctx, {
+      teamId: user.teamId,
       actorId: user._id,
       entityType: "user",
       entityId: user._id,
@@ -165,13 +167,17 @@ export const setPicture = mutation({
       throw appError("INVALID_ARGUMENT", "That picture is too big. Choose a smaller one.");
     }
     // One file, one person: otherwise changing one picture would delete someone else's.
-    const users = await ctx.db.query("users").take(500);
-    if (users.some((other) => other.pictureId === storageId)) {
+    const holder = await ctx.db
+      .query("users")
+      .withIndex("by_pictureId", (q) => q.eq("pictureId", storageId))
+      .first();
+    if (holder !== null) {
       throw appError("INVALID_ARGUMENT", "That picture is already in use.");
     }
     if (user.pictureId !== undefined) await ctx.storage.delete(user.pictureId);
     await ctx.db.patch("users", user._id, { pictureId: storageId });
     await logActivity(ctx, {
+      teamId: user.teamId,
       actorId: user._id,
       entityType: "user",
       entityId: user._id,
@@ -191,6 +197,7 @@ export const removePicture = mutation({
     await ctx.storage.delete(user.pictureId);
     await ctx.db.patch("users", user._id, { pictureId: undefined });
     await logActivity(ctx, {
+      teamId: user.teamId,
       actorId: user._id,
       entityType: "user",
       entityId: user._id,
@@ -292,18 +299,14 @@ export const reportProblem = mutation({
       max: PROFILE_LIMITS.problem,
     });
     await logActivity(ctx, {
+      teamId: user.teamId,
       actorId: user._id,
       entityType: "user",
       entityId: user._id,
       action: "user.problem_reported",
       after: { text, version: clip(args.version, 40), phone: clip(args.phone, 40) },
     });
-    const admins = (
-      await ctx.db
-        .query("users")
-        .withIndex("by_isActive", (q) => q.eq("isActive", true))
-        .take(500)
-    ).filter((other) => other.role === "admin");
+    const admins = await loadActiveAdmins(ctx, user.teamId);
     await queuePush(
       ctx,
       admins,

@@ -33,7 +33,12 @@ export default defineSchema({
   // Convex Auth's tables (sessions, accounts, refresh tokens, ...). `users` is overridden below.
   ...authTables,
 
+  // A company or group using Cadence. Everyone and everything below belongs to one
+  // (convex/lib/teams.ts); `teamId` is unset only on rows from before teams, until teams:moveIn.
+  teams: defineTable({ name: v.string() }),
+
   users: defineTable({
+    teamId: v.optional(v.id("teams")),
     // Convex Auth's optional built-in fields. Cadence doesn't use them, but the library's
     // `users` shape includes them, so they stay for compatibility.
     image: v.optional(v.string()),
@@ -58,9 +63,12 @@ export default defineSchema({
     // "email" and "phone" are the index names Convex Auth expects.
     .index("email", ["email"])
     .index("phone", ["phone"])
-    .index("by_isActive", ["isActive"]),
+    .index("by_pushToken", ["pushToken"])
+    .index("by_pictureId", ["pictureId"])
+    .index("by_teamId_and_isActive", ["teamId", "isActive"]),
 
   features: defineTable({
+    teamId: v.optional(v.id("teams")),
     title: v.string(),
     description: v.string(),
     expectedResult: v.string(),
@@ -69,10 +77,11 @@ export default defineSchema({
     status: featureStatusValidator,
     createdBy: v.id("users"),
   })
-    .index("by_status_and_deadline", ["status", "deadline"])
-    .index("by_deadline", ["deadline"]),
+    .index("by_teamId_and_status_and_deadline", ["teamId", "status", "deadline"])
+    .index("by_teamId_and_deadline", ["teamId", "deadline"]),
 
   tasks: defineTable({
+    teamId: v.optional(v.id("teams")),
     featureId: v.id("features"),
     title: v.string(),
     description: v.string(),
@@ -99,13 +108,14 @@ export default defineSchema({
     .index("by_featureId_and_status", ["featureId", "status"])
     .index("by_ownerId_and_status", ["ownerId", "status"])
     .index("by_ownerId_and_deadline", ["ownerId", "deadline"])
-    .index("by_status_and_deadline", ["status", "deadline"])
+    .index("by_teamId_and_status_and_deadline", ["teamId", "status", "deadline"])
     .index("by_peerReviewerId_and_status", ["peerReviewerId", "status"])
     .index("by_proposedBy_and_status", ["proposedBy", "status"])
     // The overdue job: tasks of a status not yet flagged, past their deadline.
     .index("by_status_and_overdueSince_and_deadline", ["status", "overdueSince", "deadline"]),
 
   extensionRequests: defineTable({
+    teamId: v.optional(v.id("teams")),
     taskId: v.id("tasks"),
     requestedBy: v.id("users"),
     requestedAt: v.number(),
@@ -126,10 +136,11 @@ export default defineSchema({
     countsAsLate: v.optional(v.boolean()), // set when approved (convex/lib/lateRule.ts)
   })
     .index("by_taskId_and_status", ["taskId", "status"])
-    .index("by_status", ["status"])
+    .index("by_teamId_and_status", ["teamId", "status"])
     .index("by_requestedBy", ["requestedBy"]),
 
   verifications: defineTable({
+    teamId: v.optional(v.id("teams")),
     taskId: v.id("tasks"),
     stage: verificationStageValidator,
     submittedBy: v.id("users"),
@@ -150,11 +161,17 @@ export default defineSchema({
   })
     .index("by_taskId", ["taskId"])
     // Waiting requests: no decision and not taken back (`waiting` reads only these).
-    .index("by_stage_and_decision_and_withdrawnAt", ["stage", "decision", "withdrawnAt"]),
+    .index("by_teamId_and_stage_and_decision_and_withdrawnAt", [
+      "teamId",
+      "stage",
+      "decision",
+      "withdrawnAt",
+    ]),
 
   // One per person per GMT day, written that day (convex/dailyLogs.ts). Editable until the day
   // ends, then locked; never deleted. A weekend log is one line (`done`) with no tasks.
   dailyLogs: defineTable({
+    teamId: v.optional(v.id("teams")),
     userId: v.id("users"),
     date: v.string(), // "YYYY-MM-DD" in GMT
     isWeekend: v.boolean(),
@@ -166,16 +183,17 @@ export default defineSchema({
     edits: v.optional(v.number()), // how many times it's been edited (capped: DAILY_LOG_LIMITS)
   })
     .index("by_userId_and_date", ["userId", "date"])
-    .index("by_date", ["date"]),
+    .index("by_teamId_and_date", ["teamId", "date"]),
 
   // A weekday someone didn't log, recorded just after it ended (dailyLogs.recordMissed). Part of
   // the record like the logs: never deleted, and a missed day can't be logged afterwards.
   missedDays: defineTable({
+    teamId: v.optional(v.id("teams")),
     userId: v.id("users"),
     date: v.string(), // "YYYY-MM-DD" in GMT, Monday to Friday
   })
     .index("by_userId_and_date", ["userId", "date"])
-    .index("by_date", ["date"]),
+    .index("by_teamId_and_date", ["teamId", "date"]),
 
   comments: defineTable({
     taskId: v.id("tasks"),
@@ -185,13 +203,15 @@ export default defineSchema({
 
   // A meeting or a chat the team wrote down (convex/talks.ts), as the points talked about.
   talks: defineTable({
+    teamId: v.optional(v.id("teams")),
     title: v.string(),
     date: v.string(), // the day it happened, "YYYY-MM-DD" in GMT
     createdBy: v.id("users"),
-  }).index("by_date", ["date"]),
+  }).index("by_teamId_and_date", ["teamId", "date"]),
 
   // One thing talked about, for one person or for everyone, and what became of it. Never deleted.
   talkPoints: defineTable({
+    teamId: v.optional(v.id("teams")),
     talkId: v.id("talks"), // the talk it was first written down in
     firstDate: v.string(), // the earliest day it was talked about
     text: v.string(),
@@ -204,7 +224,7 @@ export default defineSchema({
     settledBy: v.optional(v.id("users")), // who decided or dropped it
     settledAt: v.optional(v.number()),
   })
-    .index("by_status_and_firstDate", ["status", "firstDate"])
+    .index("by_teamId_and_status_and_firstDate", ["teamId", "status", "firstDate"])
     .index("by_forUserId_and_status", ["forUserId", "status"])
     .index("by_taskId", ["taskId"]),
 
@@ -215,6 +235,7 @@ export default defineSchema({
   }).index("by_talkId", ["talkId"]),
 
   activity: defineTable({
+    teamId: v.optional(v.id("teams")),
     actorId: v.optional(v.id("users")), // unset for scheduled jobs
     entityType: activityEntityTypeValidator,
     entityId: v.string(),
@@ -227,7 +248,10 @@ export default defineSchema({
     taskId: v.optional(v.id("tasks")),
   })
     .index("by_entityType_and_entityId", ["entityType", "entityId"])
-    .index("by_actorId", ["actorId"])
+    // The feed: a team's entries in the order they were written, which the next index can't give.
+    // eslint-disable-next-line @convex-dev/no-duplicate-indexes
+    .index("by_teamId", ["teamId"])
+    .index("by_teamId_and_actorId", ["teamId", "actorId"])
     .index("by_taskId", ["taskId"]),
 
   // When each person last had the Activity page open, for "new since you last looked" and the
@@ -239,6 +263,7 @@ export default defineSchema({
   }).index("by_userId", ["userId"]),
 
   invites: defineTable({
+    teamId: v.optional(v.id("teams")),
     email: v.string(), // normalised: trimmed + lower-case
     role: roleValidator,
     title: v.string(),
@@ -255,7 +280,9 @@ export default defineSchema({
     proofHash: v.optional(v.string()),
     // How emailing the current code went (convex/emails.ts); unset when it wasn't emailed.
     emailStatus: v.optional(v.union(v.literal("sending"), v.literal("sent"), v.literal("failed"))),
-  }).index("by_email", ["email"]),
+  })
+    .index("by_email", ["email"])
+    .index("by_teamId", ["teamId"]),
 
   // Password reset codes an admin issued (convex/passwords.ts). Only a hash of the code is kept;
   // a code works once, before `expiresAt`, and `attempts` wrong tries end it. Issuing a new one
@@ -285,9 +312,10 @@ export default defineSchema({
   }).index("by_userId_and_kind", ["userId", "kind"]),
 
   settings: defineTable({
+    teamId: v.optional(v.id("teams")),
     key: settingKeyValidator,
     value: settingValueValidator,
     updatedBy: v.optional(v.id("users")),
     updatedAt: v.number(),
-  }).index("by_key", ["key"]),
+  }).index("by_teamId_and_key", ["teamId", "key"]),
 });

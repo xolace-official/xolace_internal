@@ -22,6 +22,7 @@ import { isPending } from "./lib/reviews";
 import { hidePendingEmail } from "./lib/settings";
 import { activityEntityTypeValidator, type ActivityEntityType } from "./lib/validators";
 import { loadUserDirectory, userSummaryValidator, type UserDirectory } from "./lib/views";
+import { inTeam, loadActivePeople, type TeamId } from "./lib/teams";
 
 /**
  * Reading the activity log (every change: who, what, when, before and after). Everyone sees it,
@@ -90,12 +91,16 @@ async function tasksAboutMe(ctx: QueryCtx, user: Doc<"users">): Promise<Id<"task
       .withIndex("by_proposedBy_and_status", (q) => q.eq("proposedBy", user._id))
       .take(cap)
   );
-  const deciders = await loadDeciders(ctx);
+  const deciders = await loadDeciders(ctx, user.teamId);
   const toVerify = (
     await ctx.db
       .query("verifications")
-      .withIndex("by_stage_and_decision_and_withdrawnAt", (q) =>
-        q.eq("stage", "verification").eq("decision", undefined).eq("withdrawnAt", undefined)
+      .withIndex("by_teamId_and_stage_and_decision_and_withdrawnAt", (q) =>
+        q
+          .eq("teamId", user.teamId)
+          .eq("stage", "verification")
+          .eq("decision", undefined)
+          .eq("withdrawnAt", undefined)
       )
       .take(200)
   ).filter(isPending);
@@ -107,7 +112,7 @@ async function tasksAboutMe(ctx: QueryCtx, user: Doc<"users">): Promise<Id<"task
   }
   const requests = await ctx.db
     .query("extensionRequests")
-    .withIndex("by_status", (q) => q.eq("status", "pending"))
+    .withIndex("by_teamId_and_status", (q) => q.eq("teamId", user.teamId).eq("status", "pending"))
     .take(200);
   for (const request of requests) {
     const task = await ctx.db.get("tasks", request.taskId);
@@ -117,7 +122,9 @@ async function tasksAboutMe(ctx: QueryCtx, user: Doc<"users">): Promise<Id<"task
     add(
       await ctx.db
         .query("tasks")
-        .withIndex("by_status_and_deadline", (q) => q.eq("status", "proposed"))
+        .withIndex("by_teamId_and_status_and_deadline", (q) =>
+          q.eq("teamId", user.teamId).eq("status", "proposed")
+        )
         .take(200)
     );
   }
@@ -169,8 +176,8 @@ type Lookups = {
   features: Map<Id<"features">, Doc<"features"> | null>;
 };
 
-async function newLookups(ctx: QueryCtx): Promise<Lookups> {
-  return { directory: await loadUserDirectory(ctx), tasks: new Map(), features: new Map() };
+async function newLookups(ctx: QueryCtx, teamId: TeamId): Promise<Lookups> {
+  return { directory: await loadUserDirectory(ctx, teamId), tasks: new Map(), features: new Map() };
 }
 
 async function toItem(
@@ -254,9 +261,14 @@ export const feed = query({
       actorId !== undefined
         ? ctx.db
             .query("activity")
-            .withIndex("by_actorId", (q) => q.eq("actorId", actorId))
+            .withIndex("by_teamId_and_actorId", (q) =>
+              q.eq("teamId", user.teamId).eq("actorId", actorId)
+            )
             .order("desc")
-        : ctx.db.query("activity").order("desc");
+        : ctx.db
+            .query("activity")
+            .withIndex("by_teamId", (q) => q.eq("teamId", user.teamId))
+            .order("desc");
     const visible =
       forAdmin && kind === undefined && about === null
         ? ordered
@@ -268,7 +280,7 @@ export const feed = query({
             )
           );
     const result = await visible.paginate(args.paginationOpts);
-    const lookups = await newLookups(ctx);
+    const lookups = await newLookups(ctx, user.teamId);
     const page = [];
     for (const entry of result.page) page.push(await toItem(ctx, entry, lookups, { forAdmin }));
     return { ...result, page };
@@ -294,7 +306,11 @@ export const seen = query({
     let unseen = 0;
     // Newest first, stopping at the first entry you'd already seen (entries are stamped when
     // they're written, so insertion order is time order).
-    for await (const entry of ctx.db.query("activity").order("desc")) {
+    const newest = ctx.db
+      .query("activity")
+      .withIndex("by_teamId", (q) => q.eq("teamId", user.teamId))
+      .order("desc");
+    for await (const entry of newest) {
       if (entry.timestamp <= row.seenAt || unseen >= ACTIVITY_LIMITS.unseenCap) break;
       if (entry.actorId === user._id || (!forAdmin && hiddenFromMembers(entry))) continue;
       unseen += 1;
@@ -333,15 +349,14 @@ export const lastActive = query({
   handler: async (ctx) => {
     const user = await requireUser(ctx);
     const forAdmin = isAdmin(user);
-    const people = await ctx.db
-      .query("users")
-      .withIndex("by_isActive", (q) => q.eq("isActive", true))
-      .take(200);
+    const people = await loadActivePeople(ctx, user.teamId);
     const latest = [];
     for (const person of people) {
       const theirs = ctx.db
         .query("activity")
-        .withIndex("by_actorId", (q) => q.eq("actorId", person._id))
+        .withIndex("by_teamId_and_actorId", (q) =>
+          q.eq("teamId", user.teamId).eq("actorId", person._id)
+        )
         .order("desc");
       const entry = forAdmin ? await theirs.first() : await theirs.filter(visibleToMembers).first();
       if (entry !== null) latest.push({ userId: person._id, at: entry.timestamp });
@@ -356,6 +371,8 @@ export const forTask = query({
   returns: v.array(activityItemValidator),
   handler: async (ctx, { taskId }) => {
     const user = await requireUser(ctx);
+    // Another team's task has no history here.
+    if (inTeam(await ctx.db.get("tasks", taskId), user.teamId) === null) return [];
     const tagged = await ctx.db
       .query("activity")
       .withIndex("by_taskId", (q) => q.eq("taskId", taskId))
@@ -372,7 +389,7 @@ export const forTask = query({
     const byId = new Map<Id<"activity">, Doc<"activity">>();
     for (const entry of [...tagged, ...untagged]) byId.set(entry._id, entry);
     const entries = [...byId.values()].sort((a, b) => b.timestamp - a.timestamp).slice(0, 200);
-    const lookups = await newLookups(ctx);
+    const lookups = await newLookups(ctx, user.teamId);
     const items = [];
     const forAdmin = isAdmin(user);
     for (const entry of entries) items.push(await toItem(ctx, entry, lookups, { forAdmin }));

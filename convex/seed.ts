@@ -12,6 +12,8 @@ import { logActivity } from "./lib/activity";
 import { appError } from "./lib/errors";
 import { getSettingDoc, SETTING_KEYS, SETTINGS, writeSetting } from "./lib/settings";
 import { roleValidator } from "./lib/validators";
+import { cleanText, LIMITS } from "./lib/tasks";
+import { firstTeamId } from "./lib/teams";
 
 /**
  * Seeds invites and default settings. Internal (CLI only) and safe to re-run:
@@ -26,6 +28,8 @@ import { roleValidator } from "./lib/validators";
 export const run = internalMutation({
   args: {
     invites: v.array(v.object({ email: v.string(), title: v.string(), role: roleValidator })),
+    // The team they join, made if there's none yet. Leave it out once there is one.
+    team: v.optional(v.string()),
     // Who verifies tasks owned by an admin. Linked to their user when they sign up.
     adminTaskReviewerEmail: v.optional(v.string()),
   },
@@ -35,6 +39,21 @@ export const run = internalMutation({
     settingsCreated: v.array(v.string()),
   }),
   handler: async (ctx, args) => {
+    let teamId = await firstTeamId(ctx);
+    if (teamId === undefined) {
+      if ((await ctx.db.query("users").first()) !== null) {
+        throw appError("INVALID_ARGUMENT", "Put what's here into a team first: teams:moveIn.");
+      }
+      const name = cleanText(args.team ?? "My team", "Team", { required: true, max: LIMITS.title });
+      teamId = await ctx.db.insert("teams", { name });
+      await logActivity(ctx, {
+        teamId,
+        entityType: "team",
+        entityId: teamId,
+        action: "team.created",
+        after: { name, source: "seed" },
+      });
+    }
     const invitesCreated: { email: string; code: string }[] = [];
     const invitesSkipped: string[] = [];
     const settingsCreated: string[] = [];
@@ -54,6 +73,7 @@ export const run = internalMutation({
       }
       const { code, expiresAt } = freshInviteCode(Date.now());
       const inviteId = await ctx.db.insert("invites", {
+        teamId,
         email,
         title,
         role: invite.role,
@@ -61,6 +81,7 @@ export const run = internalMutation({
         expiresAt,
       });
       await logActivity(ctx, {
+        teamId,
         entityType: "invite",
         entityId: inviteId,
         action: "invite.created",
@@ -70,7 +91,7 @@ export const run = internalMutation({
     }
 
     for (const key of SETTING_KEYS) {
-      if ((await getSettingDoc(ctx, key)) !== null) continue;
+      if ((await getSettingDoc(ctx, teamId, key)) !== null) continue;
       let value = SETTINGS[key].defaultValue;
       if (key === "adminTaskReviewer" && args.adminTaskReviewerEmail !== undefined) {
         const email = normalizeEmail(args.adminTaskReviewerEmail);
@@ -80,7 +101,7 @@ export const run = internalMutation({
         const user = await findUserByEmail(ctx, email);
         value = user === null ? { email } : { email, userId: user._id };
       }
-      await writeSetting(ctx, key, value);
+      await writeSetting(ctx, teamId, key, value);
       settingsCreated.push(key);
     }
 

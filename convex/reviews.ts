@@ -59,18 +59,18 @@ function toReviewView(row: Doc<"verifications">, directory: UserDirectory): Revi
 async function requireOwnersLiveTask(
   ctx: QueryCtx,
   taskId: Id<"tasks">,
-  userId: Id<"users">
+  user: Doc<"users">
 ): Promise<Doc<"tasks">> {
-  const task = await requireTask(ctx, taskId);
+  const task = await requireTask(ctx, taskId, user.teamId);
   if (!isLiveTask(task)) throw appError("INVALID_ARGUMENT", "Only live tasks are reviewed.");
-  if (task.ownerId !== userId) {
+  if (task.ownerId !== user._id) {
     throw appError("FORBIDDEN", "Only the task's owner can do this.");
   }
   return task;
 }
 
 async function requireOpenFeature(ctx: QueryCtx, task: Doc<"tasks">): Promise<void> {
-  const feature = await requireFeature(ctx, task.featureId);
+  const feature = await requireFeature(ctx, task.featureId, task.teamId);
   if (feature.status === "shipped") {
     throw appError("INVALID_ARGUMENT", "This feature has shipped; its tasks are closed.");
   }
@@ -110,6 +110,7 @@ async function closeExtensionRequests(
       decisionNote: note,
     });
     await logActivity(ctx, {
+      teamId: task.teamId,
       actorId: verifierId,
       entityType: "extensionRequest",
       entityId: request._id,
@@ -127,7 +128,7 @@ export const requestPeerReview = mutation({
   returns: v.id("verifications"),
   handler: async (ctx, args) => {
     const user = await requireUser(ctx);
-    const task = await requireOwnersLiveTask(ctx, args.taskId, user._id);
+    const task = await requireOwnersLiveTask(ctx, args.taskId, user);
     if (task.kind !== "code" || task.peerReviewerId === undefined) {
       throw appError("INVALID_ARGUMENT", "Only code tasks get a code review.");
     }
@@ -153,6 +154,7 @@ export const requestPeerReview = mutation({
     const proofUrl = cleanProofUrl(args.proofUrl);
 
     const reviewId = await ctx.db.insert("verifications", {
+      teamId: user.teamId,
       taskId: task._id,
       stage: "peer_review",
       submittedBy: user._id,
@@ -161,6 +163,7 @@ export const requestPeerReview = mutation({
     });
     await setStatus(ctx, task, { status: "in_peer_review" });
     await logActivity(ctx, {
+      teamId: user.teamId,
       actorId: user._id,
       entityType: "verification",
       entityId: reviewId,
@@ -198,7 +201,7 @@ export const decidePeerReview = mutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     const user = await requireUser(ctx);
-    const task = await requireTask(ctx, args.taskId);
+    const task = await requireTask(ctx, args.taskId, user.teamId);
     const pending = (await loadReviews(ctx, task._id)).find(
       (row) => row.stage === "peer_review" && isPending(row)
     );
@@ -220,6 +223,7 @@ export const decidePeerReview = mutation({
     const status = changes ? "changes_requested" : "in_progress";
     await setStatus(ctx, task, { status });
     await logActivity(ctx, {
+      teamId: user.teamId,
       actorId: user._id,
       entityType: "verification",
       entityId: pending._id,
@@ -262,7 +266,7 @@ export const submit = mutation({
   returns: v.id("verifications"),
   handler: async (ctx, args) => {
     const user = await requireUser(ctx);
-    const task = await requireOwnersLiveTask(ctx, args.taskId, user._id);
+    const task = await requireOwnersLiveTask(ctx, args.taskId, user);
     if (!isReady(task.status)) {
       throw appError(
         "INVALID_ARGUMENT",
@@ -280,7 +284,7 @@ export const submit = mutation({
         "Get the code reviewed before you send this to be checked."
       );
     }
-    if (!(await (await loadDeciders(ctx)).hasDecider(task))) {
+    if (!(await (await loadDeciders(ctx, user.teamId)).hasDecider(task))) {
       throw appError(
         "INVALID_ARGUMENT",
         "Nobody can check this task yet: an admin needs to choose who checks an admin's work in Team rules, or add another admin."
@@ -290,6 +294,7 @@ export const submit = mutation({
     const proofUrl = cleanProofUrl(args.proofUrl);
 
     const reviewId = await ctx.db.insert("verifications", {
+      teamId: user.teamId,
       taskId: task._id,
       stage: "verification",
       submittedBy: user._id,
@@ -298,6 +303,7 @@ export const submit = mutation({
     });
     await setStatus(ctx, task, { status: "submitted", submittedAt: Date.now(), progress: 100 });
     await logActivity(ctx, {
+      teamId: user.teamId,
       actorId: user._id,
       entityType: "verification",
       entityId: reviewId,
@@ -309,7 +315,7 @@ export const submit = mutation({
     await rollUpFeature(ctx, task.featureId, task._id);
     await queuePush(
       ctx,
-      await (await loadDeciders(ctx)).decidersOf(task),
+      await (await loadDeciders(ctx, user.teamId)).decidersOf(task),
       {
         kind: "to_check",
         title: "Ready to check",
@@ -336,14 +342,14 @@ export const verify = mutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     const user = await requireUser(ctx);
-    const task = await requireTask(ctx, args.taskId);
+    const task = await requireTask(ctx, args.taskId, user.teamId);
     const pending = (await loadReviews(ctx, task._id)).find(
       (row) => row.stage === "verification" && isPending(row)
     );
     if (pending === undefined || task.status !== "submitted") {
       throw appError("INVALID_ARGUMENT", "This task isn't waiting to be checked.");
     }
-    if (!(await (await loadDeciders(ctx)).canDecide(user, task))) {
+    if (!(await (await loadDeciders(ctx, user.teamId)).canDecide(user, task))) {
       throw appError(
         "FORBIDDEN",
         "Only an admin can check this (or whoever checks an admin's work), and never their own task."
@@ -378,6 +384,7 @@ export const verify = mutation({
       await movePointsOfTask(ctx, task._id, "done");
     }
     await logActivity(ctx, {
+      teamId: user.teamId,
       actorId: user._id,
       entityType: "verification",
       entityId: pending._id,
@@ -443,7 +450,7 @@ export const withdraw = mutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     const user = await requireUser(ctx);
-    const task = await requireTask(ctx, args.taskId);
+    const task = await requireTask(ctx, args.taskId, user.teamId);
     if (!isLiveTask(task)) throw appError("INVALID_ARGUMENT", "Only live tasks are reviewed.");
     const rows = await loadReviews(ctx, task._id);
     const pending = rows.find(isPending);
@@ -460,6 +467,7 @@ export const withdraw = mutation({
     await ctx.db.patch("verifications", pending._id, { withdrawnAt: Date.now() });
     await setStatus(ctx, task, { status: "in_progress" });
     await logActivity(ctx, {
+      teamId: user.teamId,
       actorId: user._id,
       entityType: "verification",
       entityId: pending._id,
@@ -495,11 +503,11 @@ export const forTask = query({
   }),
   handler: async (ctx, { taskId }) => {
     const user = await requireUser(ctx);
-    const task = await requireTask(ctx, taskId);
-    const feature = await requireFeature(ctx, task.featureId);
+    const task = await requireTask(ctx, taskId, user.teamId);
+    const feature = await requireFeature(ctx, task.featureId, user.teamId);
     const rows = await loadReviews(ctx, taskId);
-    const directory = await loadUserDirectory(ctx);
-    const deciders = await loadDeciders(ctx);
+    const directory = await loadUserDirectory(ctx, user.teamId);
+    const deciders = await loadDeciders(ctx, user.teamId);
     const pendingRow = rows.find(isPending) ?? null;
     const isOwner = task.ownerId === user._id;
     const open = isLiveTask(task) && feature.status !== "shipped";
@@ -551,14 +559,18 @@ export const waiting = query({
   }),
   handler: async (ctx) => {
     const user = await requireUser(ctx);
-    const deciders = await loadDeciders(ctx);
-    const directory = await loadUserDirectory(ctx);
+    const deciders = await loadDeciders(ctx, user.teamId);
+    const directory = await loadUserDirectory(ctx, user.teamId);
     const pendingOf = async (stage: "peer_review" | "verification") =>
       (
         await ctx.db
           .query("verifications")
-          .withIndex("by_stage_and_decision_and_withdrawnAt", (q) =>
-            q.eq("stage", stage).eq("decision", undefined).eq("withdrawnAt", undefined)
+          .withIndex("by_teamId_and_stage_and_decision_and_withdrawnAt", (q) =>
+            q
+              .eq("teamId", user.teamId)
+              .eq("stage", stage)
+              .eq("decision", undefined)
+              .eq("withdrawnAt", undefined)
           )
           .take(200)
       ).filter(isPending);

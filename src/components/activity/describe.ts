@@ -349,6 +349,8 @@ export function describeActivity(
       const name = SETTING_NAMES[item.entityId] ?? "a team rule";
       return plain(`set ${name} to ${settingValue(item.entityId, item.after)}`);
     }
+    case "team.created":
+      return plain(`set up the team ${text(after.name) ?? ""}`);
     default:
       return plain(item.action.replace(/[._]/g, " "));
   }

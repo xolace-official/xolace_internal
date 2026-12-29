@@ -13,6 +13,7 @@ import { cleanText } from "./lib/tasks";
 import { isPointDone, NOT_DONE_STATUSES } from "./lib/validators";
 import { loadUserDirectory, userSummaryValidator, type UserDirectory } from "./lib/views";
 import schema from "./schema";
+import { inTeam, type TeamId } from "./lib/teams";
 
 /**
  * Talks: a meeting or a chat, written down as the points talked about, each for one person or for
@@ -80,14 +81,16 @@ export const home = query({
     talks: v.array(schema.doc("talks").extend({ total: v.number(), done: v.number() })),
   }),
   handler: async (ctx) => {
-    await requireUser(ctx);
-    const directory = await loadUserDirectory(ctx);
+    const user = await requireUser(ctx);
+    const directory = await loadUserDirectory(ctx, user.teamId);
     const waiting = [];
     for (const status of NOT_DONE_STATUSES) {
       waiting.push(
         ...(await ctx.db
           .query("talkPoints")
-          .withIndex("by_status_and_firstDate", (q) => q.eq("status", status))
+          .withIndex("by_teamId_and_status_and_firstDate", (q) =>
+            q.eq("teamId", user.teamId).eq("status", status)
+          )
           .take(TALK_LIMITS.notDone))
       );
     }
@@ -97,7 +100,7 @@ export const home = query({
     const talks = [];
     for (const talk of await ctx.db
       .query("talks")
-      .withIndex("by_date")
+      .withIndex("by_teamId_and_date", (q) => q.eq("teamId", user.teamId))
       .order("desc")
       .take(TALK_LIMITS.recentTalks)) {
       const points = await pointsOf(ctx, talk._id);
@@ -126,11 +129,11 @@ export const get = query({
     v.null()
   ),
   handler: async (ctx, args) => {
-    await requireUser(ctx);
+    const user = await requireUser(ctx);
     const talkId = ctx.db.normalizeId("talks", args.talkId);
-    const talk = talkId === null ? null : await ctx.db.get("talks", talkId);
+    const talk = talkId === null ? null : inTeam(await ctx.db.get("talks", talkId), user.teamId);
     if (talk === null) return null;
-    const directory = await loadUserDirectory(ctx);
+    const directory = await loadUserDirectory(ctx, user.teamId);
     const points = await pointsOf(ctx, talk._id);
     return {
       talk,
@@ -143,12 +146,12 @@ export const get = query({
 const newPointValidator = v.object({ text: v.string(), forUserId: v.optional(v.id("users")) });
 type NewPoint = { text: string; forUserId?: Id<"users"> };
 
-async function cleanPoint(ctx: QueryCtx, point: NewPoint): Promise<NewPoint> {
+async function cleanPoint(ctx: QueryCtx, point: NewPoint, teamId: TeamId): Promise<NewPoint> {
   const text = cleanText(point.text, "What you talked about", {
     required: true,
     max: TALK_LIMITS.point,
   });
-  if (point.forUserId !== undefined) await requireAssignableUser(ctx, point.forUserId);
+  if (point.forUserId !== undefined) await requireAssignableUser(ctx, point.forUserId, teamId);
   return { text, forUserId: point.forUserId };
 }
 
@@ -156,14 +159,15 @@ async function insertPoint(
   ctx: MutationCtx,
   talk: Pick<Doc<"talks">, "_id" | "date">,
   point: NewPoint,
-  createdBy: Id<"users">
+  author: Doc<"users">
 ): Promise<Id<"talkPoints">> {
   const pointId = await ctx.db.insert("talkPoints", {
+    teamId: author.teamId,
     talkId: talk._id,
     firstDate: talk.date,
     text: point.text,
     forUserId: point.forUserId,
-    createdBy,
+    createdBy: author._id,
     status: "open",
     timesTalked: 1,
   });
@@ -227,14 +231,19 @@ export const create = mutation({
       );
     }
     const points = [];
-    for (const point of args.points) points.push(await cleanPoint(ctx, point));
+    for (const point of args.points) points.push(await cleanPoint(ctx, point, user.teamId));
 
-    const talkId = await ctx.db.insert("talks", { title, date: args.date, createdBy: user._id });
+    const talkId = await ctx.db.insert("talks", {
+      teamId: user.teamId,
+      title,
+      date: args.date,
+      createdBy: user._id,
+    });
     for (const point of points) {
-      await insertPoint(ctx, { _id: talkId, date: args.date }, point, user._id);
+      await insertPoint(ctx, { _id: talkId, date: args.date }, point, user);
     }
     for (const pointId of again) {
-      const point = await ctx.db.get("talkPoints", pointId);
+      const point = inTeam(await ctx.db.get("talkPoints", pointId), user.teamId);
       if (point === null) throw appError("NOT_FOUND", "That point doesn't exist.");
       if (isPointDone(point.status)) {
         throw appError("INVALID_ARGUMENT", `"${clip(point.text, 60)}" is already done.`);
@@ -247,6 +256,7 @@ export const create = mutation({
       });
     }
     await logActivity(ctx, {
+      teamId: user.teamId,
       actorId: user._id,
       entityType: "talk",
       entityId: talkId,
@@ -264,9 +274,9 @@ export const addPoint = mutation({
   returns: v.id("talkPoints"),
   handler: async (ctx, args) => {
     const user = await requireUser(ctx);
-    const talk = await ctx.db.get("talks", args.talkId);
+    const talk = inTeam(await ctx.db.get("talks", args.talkId), user.teamId);
     if (talk === null) throw appError("NOT_FOUND", "That talk doesn't exist.");
-    const point = await cleanPoint(ctx, args.point);
+    const point = await cleanPoint(ctx, args.point, user.teamId);
     const mentions = await ctx.db
       .query("talkMentions")
       .withIndex("by_talkId", (q) => q.eq("talkId", talk._id))
@@ -274,8 +284,9 @@ export const addPoint = mutation({
     if (mentions.length >= TALK_LIMITS.pointsPerTalk) {
       throw appError("INVALID_ARGUMENT", "This talk is full. Write it down as another talk.");
     }
-    const pointId = await insertPoint(ctx, talk, point, user._id);
+    const pointId = await insertPoint(ctx, talk, point, user);
     await logActivity(ctx, {
+      teamId: user.teamId,
       actorId: user._id,
       entityType: "talk",
       entityId: talk._id,
@@ -297,7 +308,7 @@ export const settle = mutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     const user = await requireUser(ctx);
-    const point = await requireOpenPoint(ctx, args.pointId);
+    const point = await requireOpenPoint(ctx, args.pointId, user.teamId);
     const note = cleanText(args.note, args.as === "decided" ? "What you decided" : "The reason", {
       required: true,
       max: TALK_LIMITS.note,
@@ -309,6 +320,7 @@ export const settle = mutation({
       settledAt: Date.now(),
     });
     await logActivity(ctx, {
+      teamId: user.teamId,
       actorId: user._id,
       entityType: "talk",
       entityId: point.talkId,
@@ -326,7 +338,7 @@ export const reopen = mutation({
   returns: v.null(),
   handler: async (ctx, { pointId }) => {
     const user = await requireUser(ctx);
-    const point = await ctx.db.get("talkPoints", pointId);
+    const point = inTeam(await ctx.db.get("talkPoints", pointId), user.teamId);
     if (point === null) throw appError("NOT_FOUND", "That point doesn't exist.");
     if (point.status !== "decided" && point.status !== "dropped") {
       throw appError("INVALID_ARGUMENT", "Only something decided or dropped can be brought back.");
@@ -338,6 +350,7 @@ export const reopen = mutation({
       settledAt: undefined,
     });
     await logActivity(ctx, {
+      teamId: user.teamId,
       actorId: user._id,
       entityType: "talk",
       entityId: point.talkId,

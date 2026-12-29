@@ -21,10 +21,14 @@ export const savePushToken = mutation({
   handler: async (ctx, { token }) => {
     const user = await requireUser(ctx);
     if (!isExpoPushToken(token)) throw appError("INVALID_ARGUMENT", "That isn't a push token.");
-    const holders = (await ctx.db.query("users").take(500)).filter(
-      (u) => u.pushToken === token && u._id !== user._id
-    );
-    for (const holder of holders) await ctx.db.patch("users", holder._id, { pushToken: undefined });
+    const holders = await ctx.db
+      .query("users")
+      .withIndex("by_pushToken", (q) => q.eq("pushToken", token))
+      .take(50);
+    for (const holder of holders) {
+      if (holder._id === user._id) continue;
+      await ctx.db.patch("users", holder._id, { pushToken: undefined });
+    }
     if (user.pushToken !== token) await ctx.db.patch("users", user._id, { pushToken: token });
     return null;
   },
@@ -48,11 +52,12 @@ export const forgetTokens = internalMutation({
   args: { tokens: v.array(v.string()) },
   returns: v.null(),
   handler: async (ctx, { tokens }) => {
-    const gone = new Set(tokens);
-    for (const user of await ctx.db.query("users").take(500)) {
-      if (user.pushToken !== undefined && gone.has(user.pushToken)) {
-        await ctx.db.patch("users", user._id, { pushToken: undefined });
-      }
+    for (const token of new Set(tokens)) {
+      const holders = await ctx.db
+        .query("users")
+        .withIndex("by_pushToken", (q) => q.eq("pushToken", token))
+        .take(50);
+      for (const user of holders) await ctx.db.patch("users", user._id, { pushToken: undefined });
     }
     return null;
   },

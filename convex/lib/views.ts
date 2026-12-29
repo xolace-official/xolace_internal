@@ -3,6 +3,7 @@ import { v, type Infer } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import schema from "../schema";
+import type { TeamId } from "./teams";
 
 /**
  * Shapes the app receives for features and tasks: documents plus the names it needs to
@@ -19,9 +20,12 @@ export type UserSummary = Infer<typeof userSummaryValidator>;
 
 export type UserDirectory = Map<Id<"users">, UserSummary>;
 
-/** Everyone, keyed by id. The team is small, so one read beats one per task. */
-export async function loadUserDirectory(ctx: QueryCtx): Promise<UserDirectory> {
-  const users = await ctx.db.query("users").take(500);
+/** Everyone on the team, keyed by id. The team is small, so one read beats one per task. */
+export async function loadUserDirectory(ctx: QueryCtx, teamId: TeamId): Promise<UserDirectory> {
+  const users = await ctx.db
+    .query("users")
+    .withIndex("by_teamId_and_isActive", (q) => q.eq("teamId", teamId))
+    .take(500);
   return new Map(
     users.map((u) => [u._id, { _id: u._id, name: u.name, title: u.title, isActive: u.isActive }])
   );

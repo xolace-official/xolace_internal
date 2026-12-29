@@ -41,6 +41,7 @@ import type * as lib_reviews from "../lib/reviews.js";
 import type * as lib_settings from "../lib/settings.js";
 import type * as lib_talks from "../lib/talks.js";
 import type * as lib_tasks from "../lib/tasks.js";
+import type * as lib_teams from "../lib/teams.js";
 import type * as lib_validators from "../lib/validators.js";
 import type * as lib_views from "../lib/views.js";
 import type * as overdue from "../overdue.js";
@@ -50,6 +51,7 @@ import type * as reviews from "../reviews.js";
 import type * as seed from "../seed.js";
 import type * as settings from "../settings.js";
 import type * as talks from "../talks.js";
+import type * as teams from "../teams.js";
 import type * as tasks from "../tasks.js";
 import type * as users from "../users.js";
 
@@ -93,6 +95,7 @@ declare const fullApi: ApiFromModules<{
   "lib/settings": typeof lib_settings;
   "lib/talks": typeof lib_talks;
   "lib/tasks": typeof lib_tasks;
+  "lib/teams": typeof lib_teams;
   "lib/validators": typeof lib_validators;
   "lib/views": typeof lib_views;
   overdue: typeof overdue;
@@ -102,6 +105,7 @@ declare const fullApi: ApiFromModules<{
   seed: typeof seed;
   settings: typeof settings;
   talks: typeof talks;
+  teams: typeof teams;
   tasks: typeof tasks;
   users: typeof users;
 }>;

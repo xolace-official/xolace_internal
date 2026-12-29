@@ -14,14 +14,19 @@ import { queueInviteEmail } from "./lib/email";
 import { appError } from "./lib/errors";
 import { roleValidator } from "./lib/validators";
 import schema from "./schema";
+import { inTeam } from "./lib/teams";
 
 /** Admin: every invite, newest first, with the codes of pending ones (admins only). */
 export const list = query({
   args: {},
   returns: v.array(schema.doc("invites")),
   handler: async (ctx) => {
-    await requireAdmin(ctx);
-    return await ctx.db.query("invites").order("desc").take(200);
+    const admin = await requireAdmin(ctx);
+    return await ctx.db
+      .query("invites")
+      .withIndex("by_teamId", (q) => q.eq("teamId", admin.teamId))
+      .order("desc")
+      .take(200);
   },
 });
 
@@ -38,12 +43,20 @@ export const create = mutation({
     if ((await findUserByEmail(ctx, email)) !== null) {
       throw appError("CONFLICT", "Someone with this email already has an account.");
     }
-    if ((await findUnusedInvite(ctx, email)) !== null) {
-      throw appError("CONFLICT", "This email already has a pending invite.");
+    const pending = await findUnusedInvite(ctx, email);
+    if (pending !== null) {
+      // One team per email, so another team's invite counts too (this admin can't see that one).
+      throw appError(
+        "CONFLICT",
+        inTeam(pending, admin.teamId) === null
+          ? "This email can't be invited: it's already in use on Cadence."
+          : "This email already has a pending invite."
+      );
     }
 
     const { code, expiresAt } = freshInviteCode(Date.now());
     const inviteId = await ctx.db.insert("invites", {
+      teamId: admin.teamId,
       email,
       role: args.role,
       title,
@@ -53,6 +66,7 @@ export const create = mutation({
     });
     await queueInviteEmail(ctx, inviteId);
     await logActivity(ctx, {
+      teamId: admin.teamId,
       actorId: admin._id,
       entityType: "invite",
       entityId: inviteId,
@@ -72,7 +86,7 @@ export const renew = mutation({
   returns: v.null(),
   handler: async (ctx, { inviteId }) => {
     const admin = await requireAdmin(ctx);
-    const invite = await ctx.db.get("invites", inviteId);
+    const invite = inTeam(await ctx.db.get("invites", inviteId), admin.teamId);
     if (invite === null) throw appError("NOT_FOUND", "That invite doesn't exist.");
     if (invite.usedAt !== undefined) {
       throw appError("INVALID_ARGUMENT", "This invite has already been used.");
@@ -83,6 +97,7 @@ export const renew = mutation({
     await queueInviteEmail(ctx, inviteId);
     // The code itself is never written to the activity log.
     await logActivity(ctx, {
+      teamId: admin.teamId,
       actorId: admin._id,
       entityType: "invite",
       entityId: inviteId,
@@ -116,6 +131,7 @@ export const newCode = internalMutation({
       proofHash: undefined,
     });
     await logActivity(ctx, {
+      teamId: invite.teamId,
       entityType: "invite",
       entityId: invite._id,
       action: "invite.code_renewed",
@@ -132,7 +148,7 @@ export const revoke = mutation({
   returns: v.null(),
   handler: async (ctx, { inviteId }) => {
     const admin = await requireAdmin(ctx);
-    const invite = await ctx.db.get("invites", inviteId);
+    const invite = inTeam(await ctx.db.get("invites", inviteId), admin.teamId);
     if (invite === null) throw appError("NOT_FOUND", "That invite doesn't exist.");
     if (invite.usedAt !== undefined) {
       throw appError(
@@ -143,6 +159,7 @@ export const revoke = mutation({
 
     await ctx.db.delete("invites", inviteId);
     await logActivity(ctx, {
+      teamId: admin.teamId,
       actorId: admin._id,
       entityType: "invite",
       entityId: inviteId,

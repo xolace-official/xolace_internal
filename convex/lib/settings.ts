@@ -3,6 +3,7 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { logActivity } from "./activity";
 import { appError } from "./errors";
 import type { SettingKey, SettingValue, UserRef } from "./validators";
+import { inTeam, type TeamId } from "./teams";
 
 /**
  * Team rules that must not be hard-coded (docs/REQUIREMENTS.md → "Built to grow").
@@ -106,42 +107,61 @@ export function validateSettingValue(key: SettingKey, value: SettingValue): void
 
 export async function getSettingDoc(
   ctx: QueryCtx,
+  teamId: TeamId,
   key: SettingKey
 ): Promise<Doc<"settings"> | null> {
   return await ctx.db
     .query("settings")
-    .withIndex("by_key", (q) => q.eq("key", key))
+    .withIndex("by_teamId_and_key", (q) => q.eq("teamId", teamId).eq("key", key))
     .unique();
 }
 
 /** The stored value, or the registry default when the setting hasn't been written yet. */
-export async function getSettingValue(ctx: QueryCtx, key: SettingKey): Promise<SettingValue> {
-  const doc = await getSettingDoc(ctx, key);
+export async function getSettingValue(
+  ctx: QueryCtx,
+  teamId: TeamId,
+  key: SettingKey
+): Promise<SettingValue> {
+  const doc = await getSettingDoc(ctx, teamId, key);
   return doc === null ? SETTINGS[key].defaultValue : doc.value;
 }
 
 /** Resolves a user-valued setting (e.g. "adminTaskReviewer") to that user, if they've signed up. */
-export async function getUserSetting(ctx: QueryCtx, key: SettingKey): Promise<Doc<"users"> | null> {
-  const value = await getSettingValue(ctx, key);
+export async function getUserSetting(
+  ctx: QueryCtx,
+  teamId: TeamId,
+  key: SettingKey
+): Promise<Doc<"users"> | null> {
+  const value = await getSettingValue(ctx, teamId, key);
   if (!isUserRef(value)) return null;
-  if (value.userId !== undefined) return await ctx.db.get("users", value.userId);
-  return await ctx.db
+  if (value.userId !== undefined) {
+    return inTeam(await ctx.db.get("users", value.userId), teamId);
+  }
+  const user = await ctx.db
     .query("users")
     .withIndex("email", (q) => q.eq("email", value.email))
     .unique();
+  return inTeam(user, teamId);
 }
 
 /** Inserts or updates a setting and records the change. Validate the value first. */
 export async function writeSetting(
   ctx: MutationCtx,
+  teamId: TeamId,
   key: SettingKey,
   value: SettingValue,
   actorId?: Id<"users">
 ): Promise<void> {
-  const existing = await getSettingDoc(ctx, key);
+  const existing = await getSettingDoc(ctx, teamId, key);
   const before = existing?.value;
   if (existing === null) {
-    await ctx.db.insert("settings", { key, value, updatedBy: actorId, updatedAt: Date.now() });
+    await ctx.db.insert("settings", {
+      teamId,
+      key,
+      value,
+      updatedBy: actorId,
+      updatedAt: Date.now(),
+    });
   } else {
     await ctx.db.patch("settings", existing._id, {
       value,
@@ -150,6 +170,7 @@ export async function writeSetting(
     });
   }
   await logActivity(ctx, {
+    teamId,
     actorId,
     entityType: "setting",
     entityId: key,
@@ -165,15 +186,19 @@ export async function writeSetting(
  */
 export async function linkPendingUserRefs(
   ctx: MutationCtx,
-  user: { _id: Id<"users">; email: string }
+  user: { _id: Id<"users">; email: string; teamId: TeamId }
 ): Promise<void> {
-  const allSettings = await ctx.db.query("settings").take(200);
+  const allSettings = await ctx.db
+    .query("settings")
+    .withIndex("by_teamId_and_key", (q) => q.eq("teamId", user.teamId))
+    .take(200);
   for (const setting of allSettings) {
     const { value } = setting;
     if (isUserRef(value) && value.email === user.email && value.userId === undefined) {
       const linked = { ...value, userId: user._id };
       await ctx.db.patch("settings", setting._id, { value: linked });
       await logActivity(ctx, {
+        teamId: user.teamId,
         actorId: user._id,
         entityType: "setting",
         entityId: setting.key,

@@ -6,6 +6,7 @@ import { requireAssignableUser } from "./auth";
 import { endOfDayGmt, toDateOnly } from "./dates";
 import { appError } from "./errors";
 import { taskKindValidator, taskPriorityValidator } from "./validators";
+import { inTeam, type TeamId } from "./teams";
 
 /** Length limits for user-entered text. */
 export const LIMITS = {
@@ -67,15 +68,20 @@ export function parseDeadline(dateOnly: string, now: number): number {
 
 export async function requireFeature(
   ctx: QueryCtx,
-  featureId: Id<"features">
+  featureId: Id<"features">,
+  teamId: TeamId
 ): Promise<Doc<"features">> {
-  const feature = await ctx.db.get("features", featureId);
+  const feature = inTeam(await ctx.db.get("features", featureId), teamId);
   if (feature === null) throw appError("NOT_FOUND", "That feature doesn't exist.");
   return feature;
 }
 
-export async function requireTask(ctx: QueryCtx, taskId: Id<"tasks">): Promise<Doc<"tasks">> {
-  const task = await ctx.db.get("tasks", taskId);
+export async function requireTask(
+  ctx: QueryCtx,
+  taskId: Id<"tasks">,
+  teamId: TeamId
+): Promise<Doc<"tasks">> {
+  const task = inTeam(await ctx.db.get("tasks", taskId), teamId);
   if (task === null) throw appError("NOT_FOUND", "That task doesn't exist.");
   return task;
 }
@@ -139,7 +145,7 @@ export async function validateTaskPlan(
     );
   }
 
-  await requireAssignableUser(ctx, input.ownerId);
+  await requireAssignableUser(ctx, input.ownerId, feature.teamId);
   let peerReviewerId: Id<"users"> | undefined;
   if (input.kind === "code") {
     if (input.peerReviewerId === undefined) {
@@ -148,7 +154,7 @@ export async function validateTaskPlan(
     if (input.peerReviewerId === input.ownerId) {
       throw appError("INVALID_ARGUMENT", "Someone other than the owner has to review the code.");
     }
-    await requireAssignableUser(ctx, input.peerReviewerId);
+    await requireAssignableUser(ctx, input.peerReviewerId, feature.teamId);
     peerReviewerId = input.peerReviewerId;
   }
 
