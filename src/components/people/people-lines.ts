@@ -73,6 +73,25 @@ export function teamLines(
     });
 }
 
+/** A whole team, for whoever runs Cadence: its head first, anyone switched off last. */
+export function memberLines(
+  people: readonly TeamPerson[],
+  headId: string | null,
+  onOpen: (person: TeamPerson) => void
+): Line[] {
+  const place = (person: TeamPerson) => (person._id === headId ? 0 : person.isActive ? 1 : 2);
+  return [...people]
+    .sort((a, b) => place(a) - place(b))
+    .map((person) => ({
+      key: person._id,
+      name: person.name,
+      title: person.name,
+      detail: about(person, headId),
+      aside: person.isActive ? undefined : "Deactivated",
+      onPress: () => onOpen(person),
+    }));
+}
+
 /** People who were deactivated, as rows. */
 export function goneLines(
   people: readonly TeamPerson[],

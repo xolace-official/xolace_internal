@@ -4,7 +4,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { accessOf, mayManage, reaches, type Access, type AccessArea } from "./access";
 import { appError } from "./errors";
-import { inTeam, loadActivePeople, type TeamId } from "./teams";
+import { inTeam, loadActivePeople, runsCadence, type TeamId } from "./teams";
 import type { TeamStatus } from "./validators";
 
 /**
@@ -45,10 +45,13 @@ const NOT_OPEN = {
 
 /**
  * The signed-in, active user, on a team that's in use. Throws for everyone else: signed out,
- * deactivated, or on a team that isn't set up yet, is paused or is closing.
+ * deactivated, running Cadence (on no team), or on a team that isn't set up yet, paused or closing.
  */
 export async function requireUser(ctx: QueryCtx): Promise<Doc<"users">> {
   const user = await requireAccount(ctx);
+  if (runsCadence(user)) {
+    throw appError("FORBIDDEN", "You run Cadence, so you're not on a team.");
+  }
   const team = await loadTeamOf(ctx, user);
   if (team !== null && team.status !== "active") {
     throw appError("TEAM_NOT_OPEN", NOT_OPEN[team.status]);
@@ -75,10 +78,10 @@ export async function requireHead(
   return { user, team };
 }
 
-/** Whoever runs Cadence itself. Throws for everyone else, heads and admins included. */
+/** Whoever runs Cadence itself, on no team. Throws for everyone else, heads and admins included. */
 export async function requireSuperAdmin(ctx: QueryCtx): Promise<Doc<"users">> {
-  const user = await requireUser(ctx);
-  if (user.isSuperAdmin !== true) throw appError("FORBIDDEN", "You can't do this.");
+  const user = await requireAccount(ctx);
+  if (!runsCadence(user)) throw appError("FORBIDDEN", "You can't do this.");
   return user;
 }
 
@@ -115,7 +118,7 @@ export async function loadPeopleWhoCan<A extends AccessArea>(
 }
 
 /**
- * Before changing someone else's account: never the head's (or whoever runs Cadence), nor someone
+ * Before changing someone else's account: never the head's, nor someone
  * who can do more than you. Otherwise a reset code or a role would be a way to more than you have.
  */
 export async function assertCanManage(
@@ -135,11 +138,31 @@ export async function assertCanManage(
 }
 
 /**
- * Someone the team's other admins can't demote, deactivate or reset the password of: the head (who
- * hands over instead) and whoever runs Cadence.
+ * Someone you're about to change, and you: a person on your own team, if you manage people there;
+ * or anyone on any team, for whoever runs Cadence. Throws for everyone else.
+ */
+export async function requirePersonToManage(
+  ctx: QueryCtx,
+  userId: Id<"users">
+): Promise<{ admin: Doc<"users">; user: Doc<"users"> }> {
+  const caller = await requireAccount(ctx);
+  const found = await ctx.db.get("users", userId);
+  if (runsCadence(caller)) {
+    if (found?.teamId === undefined) throw appError("NOT_FOUND", "That person doesn't exist.");
+    return { admin: caller, user: found };
+  }
+  const admin = await requireAccess(ctx, "people", "manage");
+  const user = inTeam(found, admin.teamId);
+  if (user === null) throw appError("NOT_FOUND", "That person doesn't exist.");
+  return { admin, user };
+}
+
+/**
+ * Someone the team's other admins can't demote, deactivate or reset the password of: its head, who
+ * hands over instead.
  */
 export async function isProtected(ctx: QueryCtx, user: Doc<"users">): Promise<boolean> {
-  return user.isSuperAdmin === true || (await loadTeamOf(ctx, user))?.headId === user._id;
+  return (await loadTeamOf(ctx, user))?.headId === user._id;
 }
 
 /** Someone on the team who can be given work (owner, peer reviewer, verifier): active. */

@@ -5,10 +5,12 @@ import { useReducedMotion } from "react-native-reanimated";
 
 import { NewDot, useUnseen } from "@/components/ui/bell-button";
 import { useToCheck } from "@/components/task/use-to-check";
+import { TeamsHome } from "@/components/teams/teams-home";
 import { Sym, symbols, type SymbolSpec } from "@/components/ui/sym";
 import { usePageColors } from "@/components/ui/theme";
 import { layout } from "@/constants/theme";
 import { tick } from "@/lib/haptics";
+import { useSignedInUser } from "@/lib/use-current-user";
 import { useNow } from "@/lib/use-now";
 
 /** A tab's icon: an outline, filled in while its tab is open, as on the phone's own tab bars. */
@@ -58,8 +60,16 @@ function ProfileIcon({ focused }: { focused: boolean }): JSX.Element {
   );
 }
 
-/** The tab bar. The parent (app) layout has already loaded the signed-in user. */
+/**
+ * The first page: the tabs, or, for whoever runs Cadence, the teams (they're on none, so there's no
+ * Board for them). The parent (app) layout has already loaded the signed-in user.
+ */
 export default function TabsLayout(): JSX.Element {
+  return useSignedInUser().isSuperAdmin ? <TeamsHome /> : <TeamTabs />;
+}
+
+/** The tab bar. */
+function TeamTabs(): JSX.Element {
   const unseen = useUnseen();
   const toCheck = useToCheck(useNow())?.length ?? 0;
   const reduceMotion = useReducedMotion();

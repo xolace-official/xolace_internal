@@ -11,7 +11,17 @@ const Pictures = createContext<ReadonlyMap<string, string>>(new Map());
  * every row has; if two people share a name neither's picture is used, and they keep initials.
  */
 export function PicturesProvider({ children }: { children: ReactNode }): JSX.Element {
-  const team = useQuery(api.users.list);
+  return <PicturesOf people={useQuery(api.users.list)}>{children}</PicturesOf>;
+}
+
+/** The same for a list of people you have, e.g. a team's, for whoever runs Cadence. */
+export function PicturesOf({
+  people: team,
+  children,
+}: {
+  people: readonly { name: string; picture: string | null }[] | undefined;
+  children: ReactNode;
+}): JSX.Element {
   const pictures = useMemo(() => {
     const byName = new Map<string, string>();
     const shared = new Set<string>();

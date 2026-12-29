@@ -119,13 +119,16 @@ You, your logs and the team; then Settings, Account, Your team, Team rules and L
   it, can hand over to someone else (with their password), take a copy of everything the team wrote, and
   sees what whoever runs Cadence did to the team. A company email domain, if they add one, means only
   people with that email can join.
-- **Teams:** only for whoever runs Cadence, below.
 - **Team rules:** who checks an admin's work, when the morning summary and the log reminder go out,
   and how close to a deadline counts as late. Admins change them.
 
 ## Running Cadence
 
-One or more people run Cadence itself (the super admin). They have one more page, **Teams**.
+One or more people run Cadence itself (the super admin), each with an account of its own that isn't in any
+team, so its email can't also be a head's or a member's. It's invited by email, from the command line.
+Signing in with it opens **Teams** in place of the tabs; the picture at the top opens their settings.
+
+Every team has one head. A super admin doesn't need a team.
 
 - **New team:** its name, its head's name and their email. The head gets an email and does the rest.
 - **The list:** teams not set up yet first, each with Email again, then the ones using Cadence and how
@@ -135,7 +138,11 @@ One or more people run Cadence itself (the super admin). They have one more page
   ask for your password. Its head is emailed when it's paused or closing.
 - **Closing** stops the team at once, with 30 days to change your mind. After that, everything in it is
   erased for good, accounts too, so those people can join another team. Its head can take a copy first.
-- **What they can't see:** a team's tasks, talks and logs, unless it's their own team.
+- **Its people:** everyone on the team, their details, what each can do, and all their daily logs. They can
+  change someone's levels, make them an admin or a member, make a reset code, or deactivate them. The head
+  is the exception: choose a new head instead.
+- **What the team sees:** each change, in Activity, as done by Cadence.
+- **What they can't open:** a team's Board, tasks and talks.
 
 ## Who can do what
 

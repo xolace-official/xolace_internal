@@ -11,11 +11,13 @@ import { DetailPage } from "@/components/ui/detail-page";
 import { Section } from "@/components/ui/section";
 import { symbols } from "@/components/ui/sym";
 import { useToast } from "@/components/ui/toast";
+import { useSignedInUser } from "@/lib/use-current-user";
 
 /** Settings → Privacy and security: your password, your other phones, and who sees what. */
 export default function PrivacyScreen(): JSX.Element {
   const signOutElsewhere = useAction(api.passwords.signOutElsewhere);
   const toast = useToast();
+  const runsCadence = useSignedInUser().isSuperAdmin;
   const [open, setOpen] = useState<"password" | "others" | null>(null);
   return (
     <DetailPage canRefresh={false} title="Privacy and security">
@@ -43,12 +45,25 @@ export default function PrivacyScreen(): JSX.Element {
         </View>
         <Section title="Who sees what">
           <View style={{ gap: 12 }}>
-            <SettingNote>
-              Your whole team sees your name, picture, email, tasks, talks and daily logs.
-            </SettingNote>
-            <SettingNote>
-              Only admins see invites, and when a password was changed or reset.
-            </SettingNote>
+            {runsCadence ? (
+              <SettingNote>
+                You see every team, its people and their daily logs. A team sees what you change, as
+                done by Cadence.
+              </SettingNote>
+            ) : (
+              <>
+                <SettingNote>
+                  Your whole team sees your name, picture, email, tasks, talks and daily logs.
+                </SettingNote>
+                <SettingNote>
+                  Whoever runs Cadence can see and manage your team&apos;s people, and read their
+                  daily logs.
+                </SettingNote>
+                <SettingNote>
+                  Only admins see invites, and when a password was changed or reset.
+                </SettingNote>
+              </>
+            )}
             <SettingNote>Nobody can see your password, admins included.</SettingNote>
           </View>
         </Section>

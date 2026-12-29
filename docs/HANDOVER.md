@@ -27,7 +27,7 @@ stand until the team changes them.
   still needs a walkthrough on real phones.**
 - **Teams (being built, 29 Dec):** Cadence is becoming an app many teams can use, each seeing only its
   own work. Done: everything belongs to a team, and `teams:moveIn` puts an existing deployment into its
-  first one, and `teams:makeSuperAdmin` says who runs Cadence (CLAUDE.md → How to run, step 7); Teams,
+  first one, and `teams:inviteSuperAdmin` says who runs Cadence (CLAUDE.md → How to run, step 7); Teams,
   where they're created, paused and closed; the steps a head follows to set up; and a level for each
   part of what each person can do. Still to do: a walkthrough on real phones, then merge.
 - **Not started:** the release itself (app builds, a production Convex deployment)

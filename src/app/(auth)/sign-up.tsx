@@ -17,7 +17,7 @@ import { getErrorMessage } from "@/lib/errors";
 /**
  * Joining, step 1: the email you were invited with and the code that came with it. The button in
  * the invite email opens this page with both filled in (useEmailLink).
- * A new team's head goes straight on from there: that email was all about setting up.
+ * A new team's head, or whoever is to run Cadence, goes straight on: that email said what it's for.
  */
 export default function SignUpScreen(): JSX.Element {
   const router = useRouter();
@@ -46,9 +46,10 @@ export default function SignUpScreen(): JSX.Element {
       }
       change({
         heads: found.isHead ? found.teamName : "",
+        runsCadence: found.isSuperAdmin,
         ...(name === "" ? { name: found.name } : {}),
       });
-      if (found.isHead || !onlyHead) router.push("/about-you");
+      if (found.isHead || found.isSuperAdmin || !onlyHead) router.push("/about-you");
     } catch (e) {
       setError(getErrorMessage(e));
     } finally {

@@ -15,7 +15,8 @@ export function LogBody({
 }: {
   log: LogView;
   isYou: boolean;
-  onOpenTask: (taskId: string) => void;
+  /** Left out, the tasks are only named. */
+  onOpenTask?: (taskId: string) => void;
 }): JSX.Element {
   const c = usePageColors();
   const part = (label: string | null, words: string | undefined, isLate = false) =>
@@ -55,8 +56,9 @@ export function LogBody({
               key={task._id}
               accessibilityRole="button"
               accessibilityLabel={`${task.title}, ${TASK_STATUS_LABELS[task.status]}`}
-              accessibilityHint="Opens the task"
-              onPress={() => onOpenTask(task._id)}
+              accessibilityHint={onOpenTask === undefined ? undefined : "Opens the task"}
+              disabled={onOpenTask === undefined}
+              onPress={() => onOpenTask?.(task._id)}
               style={({ pressed }) => ({
                 minHeight: 50,
                 flexDirection: "row",
@@ -73,7 +75,9 @@ export function LogBody({
               >
                 {task.title}
               </Text>
-              <Sym symbol={symbols.forward} size={14} color={c.muted} weight="semibold" />
+              {onOpenTask === undefined ? null : (
+                <Sym symbol={symbols.forward} size={14} color={c.muted} weight="semibold" />
+              )}
             </Pressable>
           ))}
         </View>

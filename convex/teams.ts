@@ -11,24 +11,33 @@ import {
   type MutationCtx,
   type QueryCtx,
 } from "./_generated/server";
-import { findUserByEmail, freshInviteCode, normalizeEmail } from "./lib/accounts";
+import {
+  findUnusedInvite,
+  findUserByEmail,
+  freshInviteCode,
+  isValidEmail,
+  normalizeEmail,
+  revokeUserSessions,
+} from "./lib/accounts";
 import { logActivity } from "./lib/activity";
-import { isAdmin, requireSuperAdmin } from "./lib/auth";
+import { requireSuperAdmin } from "./lib/auth";
 import { checkPassword } from "./lib/checkPassword";
-import { INVITE_DAYS, TEAM_CLOSE_DAYS, TEAM_LIMITS } from "./lib/constants";
+import { INVITE_DAYS, PROFILE_LIMITS, TEAM_CLOSE_DAYS, TEAM_LIMITS } from "./lib/constants";
 import { DAY_MS, longDate } from "./lib/dates";
-import { queueInviteEmail, queueTeamStoppedEmail } from "./lib/email";
+import { emailIsOn, queueInviteEmail, queueTeamStoppedEmail } from "./lib/email";
 import { appError } from "./lib/errors";
 import { cleanHead, inviteHead, makeHead, pendingHead } from "./lib/heads";
+import { formatInviteCode } from "./lib/inviteCodes";
 import { queuePush } from "./lib/push";
 import { cleanText, LIMITS, oneLine } from "./lib/tasks";
 import { loadActivePeople } from "./lib/teams";
 import { teamStatusValidator } from "./lib/validators";
 
 /**
- * Every team on Cadence, for the super admin (`users.isSuperAdmin`, set only by
- * `makeSuperAdmin` below, from the CLI): make one, see how each is doing, pause it, close it, or give
- * it a new head. Nothing here returns a team's tasks, talks or logs. Every change goes on that team's
+ * Every team on Cadence, for the super admin (`users.isSuperAdmin`; only
+ * `inviteSuperAdmin` below, from the CLI, makes one, and they're on no team): make one, see how each is doing, pause it, close it, or give
+ * it a new head. Its people and their logs are read and changed with the same functions as a team's own
+ * (users.ofTeam, users.oneOfTeam, dailyLogs.range). Every change goes on that team's
  * own activity log, where its people see it. Big changes ask for the password again (`change`).
  *
  * The rest is for the CLI and the hourly jobs. A team's own side of this is convex/myTeam.ts.
@@ -111,14 +120,13 @@ export const get = query({
       phone: v.string(),
       email: v.string(),
       domain: v.string(),
+      headId: v.union(v.id("users"), v.null()),
       headEmail: v.union(v.string(), v.null()),
       since: v.number(),
-      /** The super admin's own team: it can't be paused or closed. */
-      isYours: v.boolean(),
     })
   ),
   handler: async (ctx, args) => {
-    const user = await requireSuperAdmin(ctx);
+    await requireSuperAdmin(ctx);
     const teamId = ctx.db.normalizeId("teams", args.teamId);
     const team = teamId === null ? null : await ctx.db.get("teams", teamId);
     if (team === null) return null;
@@ -129,9 +137,9 @@ export const get = query({
       phone: team.phone ?? "",
       email: team.email ?? "",
       domain: team.domain ?? "",
+      headId: head?._id ?? null,
       headEmail: head?.email ?? null,
       since: team._creationTime,
-      isYours: user.teamId === team._id,
     };
   },
 });
@@ -291,10 +299,6 @@ export const applyChange = internalMutation({
       await chooseHead(ctx, team, cleanHead(what), user);
       return null;
     }
-    // Otherwise nobody would be left who could bring it back.
-    if ((await loadActivePeople(ctx, teamId)).some((person) => person.isSuperAdmin === true)) {
-      throw appError("INVALID_ARGUMENT", "You can't pause or close the team you're on.");
-    }
     if (what.kind === "pause") {
       if (team.status !== "active") {
         throw appError("INVALID_ARGUMENT", "Only a team in use can be paused.");
@@ -347,32 +351,90 @@ async function chooseHead(
 }
 
 /**
- * CLI: makes someone the super admin (`isOn: false` takes it away). If their team has no head yet
- * and they're one of its admins, they become its head too.
- *   convex run teams:makeSuperAdmin "{email:'you@example.com'}"
+ * CLI: invites someone to run Cadence, with an account of its own that's on no team. They get an
+ * email with a code, like everyone who joins; it's printed here when it can't be emailed. Run again
+ * for a new code.
+ *   convex run teams:inviteSuperAdmin "{email:'you@example.com',name:'Your Name'}"
  */
-export const makeSuperAdmin = internalMutation({
-  args: { email: v.string(), isOn: v.optional(v.boolean()) },
+export const inviteSuperAdmin = internalMutation({
+  args: { email: v.string(), name: v.string() },
+  returns: v.string(),
+  handler: async (ctx, args) => {
+    const email = normalizeEmail(args.email);
+    const name = oneLine(args.name, "Their name", PROFILE_LIMITS.name);
+    if (name === "") throw appError("INVALID_ARGUMENT", "Enter their name.");
+    if (!isValidEmail(email)) throw appError("INVALID_ARGUMENT", "Enter a valid email address.");
+    if ((await loadActivePeople(ctx, undefined)).length > 0) {
+      throw appError("INVALID_ARGUMENT", "Run teams:moveIn first.");
+    }
+    if ((await findUserByEmail(ctx, email)) !== null) {
+      throw appError("CONFLICT", "This email already has an account. Use another one.");
+    }
+    // One place per email: an ordinary invite to a team gives way.
+    const pending = await findUnusedInvite(ctx, email);
+    if (pending?.isHead === true) {
+      throw appError("CONFLICT", "This email is invited to lead a team. Use another one.");
+    }
+    if (pending !== null) {
+      await ctx.db.delete("invites", pending._id);
+      await logActivity(ctx, {
+        teamId: pending.teamId,
+        entityType: "invite",
+        entityId: pending._id,
+        action: "invite.revoked",
+        before: { email, role: pending.role, title: pending.title },
+      });
+    }
+    const { code, expiresAt } = freshInviteCode(Date.now());
+    const inviteId = await ctx.db.insert("invites", {
+      email,
+      name,
+      role: "admin", // means nothing without a team
+      title: "",
+      isSuperAdmin: true,
+      code,
+      expiresAt,
+    });
+    await queueInviteEmail(ctx, inviteId);
+    await logActivity(ctx, {
+      teamId: undefined,
+      entityType: "invite",
+      entityId: inviteId,
+      action: "invite.created",
+      after: { email, title: "Super admin", expiresAt },
+    });
+    return emailIsOn()
+      ? `Emailed ${email} a code to join with.`
+      : `Email is off. Their code is ${formatInviteCode(code)}.`;
+  },
+});
+
+/**
+ * CLI: someone no longer runs Cadence. Their account did nothing else, so it's switched off; anyone
+ * who is on a team (from when that was allowed) just goes on as they were there.
+ *   convex run teams:removeSuperAdmin "{email:'you@example.com'}"
+ */
+export const removeSuperAdmin = internalMutation({
+  args: { email: v.string() },
   returns: v.string(),
   handler: async (ctx, args) => {
     const user = await findUserByEmail(ctx, normalizeEmail(args.email));
-    if (user === null || !user.isActive)
-      throw appError("NOT_FOUND", "Nobody active has that email.");
-    const team = user.teamId === undefined ? null : await ctx.db.get("teams", user.teamId);
-    if (team === null) throw appError("INVALID_ARGUMENT", "Run teams:moveIn first.");
-    const isOn = args.isOn ?? true;
-    await ctx.db.patch("users", user._id, { isSuperAdmin: isOn ? true : undefined });
+    if (user?.isSuperAdmin !== true) {
+      throw appError("NOT_FOUND", "Nobody with that email runs Cadence.");
+    }
+    const hasTeam = user.teamId !== undefined;
+    await ctx.db.patch("users", user._id, {
+      isSuperAdmin: undefined,
+      ...(hasTeam ? {} : { isActive: false, pushToken: undefined }),
+    });
+    if (!hasTeam) await revokeUserSessions(ctx, user._id);
     await logActivity(ctx, {
-      teamId: team._id,
+      teamId: user.teamId,
       entityType: "user",
       entityId: user._id,
-      action: isOn ? "user.super_admin_given" : "user.super_admin_taken",
+      action: "user.super_admin_taken",
     });
-    if (isOn && team.headId === undefined && isAdmin(user)) {
-      await makeHead(ctx, team, user, user._id);
-      return `${user.name} runs Cadence, and is the head of ${team.name}.`;
-    }
-    return isOn ? `${user.name} runs Cadence.` : `${user.name} no longer runs Cadence.`;
+    return `${user.name} no longer runs Cadence.`;
   },
 });
 
@@ -409,6 +471,17 @@ export const moveIn = internalMutation({
     const teams = await ctx.db.query("teams").take(2);
     if (teams.length > 1 || (teams.length === 1 && teams[0].name !== name)) {
       throw appError("INVALID_ARGUMENT", "This deployment already has teams.");
+    }
+    // From then on, what has no team is theirs, and isn't to be put into one.
+    const outside = await ctx.db
+      .query("invites")
+      .withIndex("by_teamId", (q) => q.eq("teamId", undefined))
+      .take(MOVE_LIMIT);
+    if (outside.some((invite) => invite.isSuperAdmin === true)) {
+      throw appError(
+        "INVALID_ARGUMENT",
+        "Someone runs Cadence already, so there's nothing to move."
+      );
     }
     const teamId = teams[0]?._id ?? (await ctx.db.insert("teams", { name, status: "active" }));
     let moved = 0;

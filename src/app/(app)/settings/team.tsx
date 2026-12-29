@@ -127,7 +127,8 @@ export default function YourTeamScreen(): JSX.Element {
                   ))}
                 </View>
                 <Text style={{ fontFamily: fonts.medium, fontSize: 14, color: c.muted }}>
-                  They can&apos;t see your tasks, talks or logs.
+                  They can see and manage your people, and read their logs. They can&apos;t open
+                  your tasks or talks.
                 </Text>
               </Section>
             ) : null}

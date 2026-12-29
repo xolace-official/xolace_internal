@@ -51,7 +51,12 @@ export const open = mutation({
   args: { email: v.string(), code: v.string() },
   returns: v.union(
     v.null(),
-    v.object({ isHead: v.boolean(), name: v.string(), teamName: v.string() })
+    v.object({
+      isHead: v.boolean(),
+      isSuperAdmin: v.boolean(),
+      name: v.string(),
+      teamName: v.string(),
+    })
   ),
   handler: async (ctx, args) => {
     if (args.email.length > 320 || args.code.length > 64) return null;
@@ -60,6 +65,7 @@ export const open = mutation({
     const team = invite.teamId === undefined ? null : await ctx.db.get("teams", invite.teamId);
     return {
       isHead: invite.isHead ?? false,
+      isSuperAdmin: invite.isSuperAdmin ?? false,
       name: invite.name ?? "",
       teamName: team?.name ?? "",
     };

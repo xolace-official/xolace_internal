@@ -1,15 +1,14 @@
 import { useQuery } from "convex/react";
 import { useRouter } from "expo-router";
-import { useState, type JSX } from "react";
+import type { JSX } from "react";
 import { Text, View } from "react-native";
 
 import { api } from "@convex/_generated/api";
 
 import { useToday, weekDates } from "@/components/logs/log-days";
 import { Avatar } from "@/components/people/avatar";
-import { useSignOut } from "@/components/settings/use-sign-out";
+import { LogOutRow } from "@/components/settings/log-out-row";
 import { Card } from "@/components/ui/card";
-import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { ListRow, RowIcon } from "@/components/ui/list-row";
 import { BellButton } from "@/components/ui/bell-button";
 import { Page } from "@/components/ui/page";
@@ -33,17 +32,12 @@ export default function ProfileScreen(): JSX.Element {
   const logs = useQuery(api.dailyLogs.range, { userId: user._id, from: week[0], to: week[6] });
   const everyone = useQuery(api.users.list);
   const team = (everyone ?? []).filter((person) => person.isActive);
-  const { signOut, isSigningOut, error } = useSignOut();
 
   const logged = new Set(logs?.logs.map((log) => log.date));
   const wroteToday = logged.has(today);
   const myLogs = () => router.push({ pathname: "/logs/[userId]", params: { userId: user._id } });
-  const [isLeaving, setIsLeaving] = useState(false);
 
   const rows: { title: string; symbol: SymbolSpec; onPress: () => void }[] = [
-    ...(user.isSuperAdmin
-      ? [{ title: "Teams", symbol: symbols.teams, onPress: () => router.push("/settings/teams") }]
-      : []),
     { title: "Settings", symbol: symbols.settings, onPress: () => router.push("/settings") },
     {
       title: "Account",
@@ -179,46 +173,9 @@ export default function ProfileScreen(): JSX.Element {
             </ListRow>
           ))}
           <View style={{ height: 1, marginVertical: 12, backgroundColor: c.hairline }} />
-          <ListRow
-            leading={<RowIcon symbol={symbols.signOut} />}
-            leadingWidth={28}
-            accessibilityLabel="Log out"
-            isFirst
-            minHeight={58}
-            onPress={() => setIsLeaving(true)}
-          >
-            <Text style={rowTitle}>{isSigningOut ? "Logging out…" : "Log out"}</Text>
-          </ListRow>
-          {error !== null ? (
-            <Text
-              accessibilityRole="alert"
-              style={{ fontFamily: fonts.medium, fontSize: 14, color: c.danger }}
-            >
-              {error}
-            </Text>
-          ) : null}
+          <LogOutRow />
         </View>
       </View>
-      {isLeaving ? (
-        <ConfirmDialog
-          action={{
-            key: "log-out",
-            label: "Log out",
-            destructive: true,
-            confirm: {
-              title: "Log out?",
-              message: "You'll need your email and password to come back.",
-              label: "Log out",
-            },
-            // Signing out swaps the whole app, so it waits until this has closed.
-            run: () => Promise.resolve(),
-          }}
-          onClose={(isDone) => {
-            setIsLeaving(false);
-            if (isDone) void signOut();
-          }}
-        />
-      ) : null}
     </Page>
   );
 }

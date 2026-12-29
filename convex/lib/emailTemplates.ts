@@ -95,6 +95,31 @@ export function headEmail(invite: {
   });
 }
 
+/** Whoever is to run Cadence itself, invited from the CLI (teams:inviteSuperAdmin). */
+export function superAdminEmail(invite: {
+  siteUrl: string;
+  email: string;
+  code: string;
+  proof: string;
+  until: string;
+}): Email {
+  const { siteUrl, email, code, proof, until } = invite;
+  return build(siteUrl, {
+    art: "team",
+    subject: "Your account to run Cadence",
+    title: "Run Cadence",
+    intro:
+      "You're the super admin of Cadence. You create the teams, choose who leads each one, and can pause or close them.",
+    button: { label: "Set up your account", url: link(siteUrl, "join", { email, code, proof }) },
+    facts: [
+      ["You join as", "Super admin"],
+      ["Works until", until],
+    ],
+    code,
+    why: "You're getting this because this address was given for whoever runs Cadence. Not you? You can ignore it.",
+  });
+}
+
 /** To a team's head, when whoever runs Cadence pauses or closes it. `closesOn`: closing, for good then. */
 export function teamStoppedEmail({
   siteUrl,

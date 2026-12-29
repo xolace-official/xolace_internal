@@ -17,7 +17,7 @@ import {
 } from "./_generated/server";
 import { findUserByEmail, normalizeEmail, revokeUserSessions } from "./lib/accounts";
 import { logActivity } from "./lib/activity";
-import { assertCanManage, isProtected, requireAccess, requireAccount } from "./lib/auth";
+import { assertCanManage, isProtected, requireAccount, requirePersonToManage } from "./lib/auth";
 import { MIN_PASSWORD_LENGTH, RESET_CODE, RESET_REJECTED_MESSAGE } from "./lib/constants";
 import { emailIsOn, queuePasswordChangedEmail, queueResetEmail } from "./lib/email";
 import { accessOf, isWithin } from "./lib/access";
@@ -25,7 +25,6 @@ import { appError } from "./lib/errors";
 import { newInviteCode, normalizeInviteCode } from "./lib/inviteCodes";
 import { checkPassword } from "./lib/checkPassword";
 import { hashCode } from "./lib/oneTimeCodes";
-import { inTeam } from "./lib/teams";
 
 /**
  * Password reset with a one-time code, from either place: emailed to the person when they ask
@@ -94,9 +93,7 @@ export const issueResetCode = mutation({
   args: { userId: v.id("users") },
   returns: v.object({ code: v.string(), expiresAt: v.number() }),
   handler: async (ctx, { userId }) => {
-    const admin = await requireAccess(ctx, "people", "manage");
-    const user = inTeam(await ctx.db.get("users", userId), admin.teamId);
-    if (user === null) throw appError("NOT_FOUND", "That person doesn't exist.");
+    const { admin, user } = await requirePersonToManage(ctx, userId);
     if (user._id === admin._id) {
       throw appError(
         "INVALID_ARGUMENT",

@@ -65,62 +65,67 @@ export default function AppLayout(): JSX.Element {
     );
   }
 
+  const pages = (
+    <Stack
+      screenOptions={{
+        contentStyle: { backgroundColor: background },
+      }}
+    >
+      <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+      {/* Every page and form draws its own bar and title (ui/page.tsx). */}
+      <Stack.Screen name="board/[view]" options={{ title: "Board", ...ownHeader }} />
+      <Stack.Screen
+        name="features/[featureId]/index"
+        options={{ title: "Feature", ...ownHeader }}
+      />
+      <Stack.Screen
+        name="features/[featureId]/people/[userId]"
+        options={{ title: "Person", ...ownHeader }}
+      />
+      <Stack.Screen name="tasks/[taskId]/index" options={{ title: "Task", ...ownHeader }} />
+      <Stack.Screen name="settings/index" options={{ title: "Settings", ...ownHeader }} />
+      <Stack.Screen name="settings/account" options={{ title: "Account", ...ownHeader }} />
+      <Stack.Screen
+        name="settings/confirm-email"
+        options={{ title: "Confirm your email", ...ownHeader }}
+      />
+      <Stack.Screen name="settings/people/index" options={{ title: "People", ...ownHeader }} />
+      <Stack.Screen name="settings/people/[userId]" options={{ title: "Person", ...ownHeader }} />
+      <Stack.Screen name="settings/team" options={{ title: "Your team", ...ownHeader }} />
+      <Stack.Screen name="settings/teams/[teamId]" options={{ title: "Team", ...ownHeader }} />
+      <Stack.Screen
+        name="settings/teams/people/[userId]"
+        options={{ title: "Person", ...ownHeader }}
+      />
+      <Stack.Screen name="settings/teams/new" options={{ title: "New team", ...form }} />
+      <Stack.Screen name="settings/team-rules" options={{ title: "Team rules", ...ownHeader }} />
+      <Stack.Screen
+        name="settings/notifications"
+        options={{ title: "Notifications", ...ownHeader }}
+      />
+      <Stack.Screen
+        name="settings/privacy"
+        options={{ title: "Privacy and security", ...ownHeader }}
+      />
+      <Stack.Screen name="settings/data" options={{ title: "Data and storage", ...ownHeader }} />
+      <Stack.Screen name="settings/help" options={{ title: "Help", ...ownHeader }} />
+      <Stack.Screen name="settings/about" options={{ title: "About Cadence", ...ownHeader }} />
+      <Stack.Screen name="activity" options={{ title: "Activity", ...ownHeader }} />
+      <Stack.Screen name="logs/[userId]" options={{ title: "Logs", ...ownHeader }} />
+      <Stack.Screen name="talks/[talkId]" options={{ title: "Talk", ...ownHeader }} />
+      <Stack.Screen name="talks/new" options={{ title: "New talk", ...form }} />
+      <Stack.Screen name="features/new" options={{ title: "New feature", ...form }} />
+      <Stack.Screen name="features/[featureId]/edit" options={{ title: "Edit feature", ...form }} />
+      <Stack.Screen name="tasks/new" options={{ title: "New task", ...form }} />
+      <Stack.Screen name="tasks/[taskId]/edit" options={{ title: "Edit task", ...form }} />
+      <Stack.Screen name="logs/write" options={{ title: "Today's log", ...form }} />
+    </Stack>
+  );
+  // On no team, so there are no pictures of others, and nothing to push about.
+  if (user.isSuperAdmin) return <OwnPictureProvider user={user}>{pages}</OwnPictureProvider>;
   return (
     <PicturesProvider>
-      <Stack
-        screenOptions={{
-          contentStyle: { backgroundColor: background },
-        }}
-      >
-        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        {/* Every page and form draws its own bar and title (ui/page.tsx). */}
-        <Stack.Screen name="board/[view]" options={{ title: "Board", ...ownHeader }} />
-        <Stack.Screen
-          name="features/[featureId]/index"
-          options={{ title: "Feature", ...ownHeader }}
-        />
-        <Stack.Screen
-          name="features/[featureId]/people/[userId]"
-          options={{ title: "Person", ...ownHeader }}
-        />
-        <Stack.Screen name="tasks/[taskId]/index" options={{ title: "Task", ...ownHeader }} />
-        <Stack.Screen name="settings/index" options={{ title: "Settings", ...ownHeader }} />
-        <Stack.Screen name="settings/account" options={{ title: "Account", ...ownHeader }} />
-        <Stack.Screen
-          name="settings/confirm-email"
-          options={{ title: "Confirm your email", ...ownHeader }}
-        />
-        <Stack.Screen name="settings/people/index" options={{ title: "People", ...ownHeader }} />
-        <Stack.Screen name="settings/people/[userId]" options={{ title: "Person", ...ownHeader }} />
-        <Stack.Screen name="settings/team" options={{ title: "Your team", ...ownHeader }} />
-        <Stack.Screen name="settings/teams/index" options={{ title: "Teams", ...ownHeader }} />
-        <Stack.Screen name="settings/teams/[teamId]" options={{ title: "Team", ...ownHeader }} />
-        <Stack.Screen name="settings/teams/new" options={{ title: "New team", ...form }} />
-        <Stack.Screen name="settings/team-rules" options={{ title: "Team rules", ...ownHeader }} />
-        <Stack.Screen
-          name="settings/notifications"
-          options={{ title: "Notifications", ...ownHeader }}
-        />
-        <Stack.Screen
-          name="settings/privacy"
-          options={{ title: "Privacy and security", ...ownHeader }}
-        />
-        <Stack.Screen name="settings/data" options={{ title: "Data and storage", ...ownHeader }} />
-        <Stack.Screen name="settings/help" options={{ title: "Help", ...ownHeader }} />
-        <Stack.Screen name="settings/about" options={{ title: "About Cadence", ...ownHeader }} />
-        <Stack.Screen name="activity" options={{ title: "Activity", ...ownHeader }} />
-        <Stack.Screen name="logs/[userId]" options={{ title: "Logs", ...ownHeader }} />
-        <Stack.Screen name="talks/[talkId]" options={{ title: "Talk", ...ownHeader }} />
-        <Stack.Screen name="talks/new" options={{ title: "New talk", ...form }} />
-        <Stack.Screen name="features/new" options={{ title: "New feature", ...form }} />
-        <Stack.Screen
-          name="features/[featureId]/edit"
-          options={{ title: "Edit feature", ...form }}
-        />
-        <Stack.Screen name="tasks/new" options={{ title: "New task", ...form }} />
-        <Stack.Screen name="tasks/[taskId]/edit" options={{ title: "Edit task", ...form }} />
-        <Stack.Screen name="logs/write" options={{ title: "Today's log", ...form }} />
-      </Stack>
+      {pages}
       {/* The phone registers for pushes and opens what a tapped one is about. */}
       <PushRegistration />
     </PicturesProvider>

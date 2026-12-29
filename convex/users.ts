@@ -18,7 +18,8 @@ import {
   getCurrentUser,
   isAdmin,
   loadTeamOf,
-  requireAccess,
+  requirePersonToManage,
+  requireSuperAdmin,
   requireUser,
 } from "./lib/auth";
 import { emailIsOn } from "./lib/email";
@@ -39,7 +40,8 @@ import {
   someAccessValidator,
   teamStatusValidator,
 } from "./lib/validators";
-import { inTeam } from "./lib/teams";
+import { getUserSetting } from "./lib/settings";
+import { runsCadence } from "./lib/teams";
 
 /**
  * Whether an email already has a password account. Sign-up refuses those before Convex Auth
@@ -160,7 +162,7 @@ export const me = query({
       mutedPushes: user.mutedPushes ?? [],
       needsEmailConfirm: user.emailVerificationTime === undefined && emailIsOn(),
       needsProfile: user.needsProfile ?? false,
-      isSuperAdmin: user.isSuperAdmin ?? false,
+      isSuperAdmin: runsCadence(user),
       team:
         team === null
           ? null
@@ -193,21 +195,63 @@ export const list = query({
   },
 });
 
+/** Super admin: everyone on one team, active and deactivated, sorted by name. None for a bad id. */
+export const ofTeam = query({
+  args: { teamId: v.string() },
+  returns: v.array(publicUserValidator),
+  handler: async (ctx, args) => {
+    await requireSuperAdmin(ctx);
+    const teamId = ctx.db.normalizeId("teams", args.teamId);
+    if (teamId === null) return [];
+    const users = await ctx.db
+      .query("users")
+      .withIndex("by_teamId_and_isActive", (q) => q.eq("teamId", teamId))
+      .take(500);
+    const people = await Promise.all(users.map((person) => toPublicUser(ctx, person)));
+    return people.sort((a, b) => a.name.localeCompare(b.name));
+  },
+});
+
+/** Super admin: someone on any team, with what their page needs to know. Null for a bad id. */
+export const oneOfTeam = query({
+  args: { userId: v.string() },
+  returns: v.union(
+    v.null(),
+    v.object({
+      person: publicUserValidator,
+      headId: v.union(v.id("users"), v.null()),
+      activeAdmins: v.number(),
+      isReviewer: v.boolean(), // they check the team's admins' work (Team rules)
+    })
+  ),
+  handler: async (ctx, args) => {
+    await requireSuperAdmin(ctx);
+    const userId = ctx.db.normalizeId("users", args.userId);
+    const user = userId === null ? null : await ctx.db.get("users", userId);
+    if (user?.teamId === undefined) return null;
+    const reviewer = await getUserSetting(ctx, user.teamId, "adminTaskReviewer");
+    return {
+      person: await toPublicUser(ctx, user),
+      headId: (await loadTeamOf(ctx, user))?.headId ?? null,
+      activeAdmins: await countActiveAdmins(ctx, user.teamId),
+      isReviewer: reviewer?._id === user._id,
+    };
+  },
+});
+
 /** People, manage: activate or deactivate a user. Deactivating signs them out everywhere. */
 export const setActive = mutation({
   args: { userId: v.id("users"), isActive: v.boolean() },
   returns: v.null(),
   handler: async (ctx, { userId, isActive }) => {
-    const admin = await requireAccess(ctx, "people", "manage");
-    const user = inTeam(await ctx.db.get("users", userId), admin.teamId);
-    if (user === null) throw appError("NOT_FOUND", "That user doesn't exist.");
+    const { admin, user } = await requirePersonToManage(ctx, userId);
     if (user.isActive === isActive) return null;
     if (!isActive && user._id === admin._id) {
       throw appError("INVALID_ARGUMENT", "You can't deactivate your own account.");
     }
     await assertCanManage(ctx, admin, user);
     if (!isActive) {
-      if (isAdmin(user) && (await countActiveAdmins(ctx, admin.teamId)) <= 1) {
+      if (isAdmin(user) && (await countActiveAdmins(ctx, user.teamId)) <= 1) {
         throw appError("INVALID_ARGUMENT", "Cadence needs at least one active admin.");
       }
     }
@@ -220,7 +264,7 @@ export const setActive = mutation({
     );
     if (!isActive) await revokeUserSessions(ctx, userId);
     await logActivity(ctx, {
-      teamId: admin.teamId,
+      teamId: user.teamId,
       actorId: admin._id,
       entityType: "user",
       entityId: userId,
@@ -237,22 +281,20 @@ export const setRole = mutation({
   args: { userId: v.id("users"), role: roleValidator },
   returns: v.null(),
   handler: async (ctx, { userId, role }) => {
-    const admin = await requireAccess(ctx, "people", "manage");
-    const user = inTeam(await ctx.db.get("users", userId), admin.teamId);
-    if (user === null) throw appError("NOT_FOUND", "That user doesn't exist.");
+    const { admin, user } = await requirePersonToManage(ctx, userId);
     if (user.role === role) return null;
     await assertCanManage(ctx, admin, user);
     if (!isWithin(ACCESS_OF_ROLE[role], accessOf(admin))) {
       throw appError("FORBIDDEN", "You can't give someone more than you can do yourself.");
     }
-    if (isAdmin(user) && user.isActive && (await countActiveAdmins(ctx, admin.teamId)) <= 1) {
+    if (isAdmin(user) && user.isActive && (await countActiveAdmins(ctx, user.teamId)) <= 1) {
       throw appError("INVALID_ARGUMENT", "Cadence needs at least one active admin.");
     }
 
     // A role is a fresh start: levels set by hand go.
     await ctx.db.patch("users", userId, { role, access: undefined });
     await logActivity(ctx, {
-      teamId: admin.teamId,
+      teamId: user.teamId,
       actorId: admin._id,
       entityType: "user",
       entityId: userId,
@@ -269,9 +311,7 @@ export const setAccess = mutation({
   args: { userId: v.id("users"), access: someAccessValidator },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const admin = await requireAccess(ctx, "people", "manage");
-    const user = inTeam(await ctx.db.get("users", args.userId), admin.teamId);
-    if (user === null) throw appError("NOT_FOUND", "That user doesn't exist.");
+    const { admin, user } = await requirePersonToManage(ctx, args.userId);
     if (user._id === admin._id) {
       throw appError("INVALID_ARGUMENT", "You can't change what you can do yourself.");
     }
@@ -289,7 +329,7 @@ export const setAccess = mutation({
     const only = (access: Access) =>
       Object.fromEntries(changed.map((area) => [area, access[area]]));
     await logActivity(ctx, {
-      teamId: admin.teamId,
+      teamId: user.teamId,
       actorId: admin._id,
       entityType: "user",
       entityId: user._id,

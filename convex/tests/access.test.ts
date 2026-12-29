@@ -192,8 +192,9 @@ describe("setting levels", () => {
     expect(await access(kojo.userId)).toBeNull();
 
     await give(admin.userId, { people: "see", work: "see" });
-    await t.run((ctx) => ctx.db.patch("users", head.userId, { isSuperAdmin: true }));
-    await head.asUser.mutation(internal.teams.applyChange, {
+    const boss = await insertUser(t, { email: "boss@xolace.test", role: "admin" });
+    await t.run((ctx) => ctx.db.patch("users", boss.userId, { isSuperAdmin: true }));
+    await boss.asUser.mutation(internal.teams.applyChange, {
       teamId,
       change: { kind: "head", name: "Admin", email: "admin@acacia.test" },
     });

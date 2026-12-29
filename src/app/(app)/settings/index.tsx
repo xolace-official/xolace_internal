@@ -4,6 +4,7 @@ import { useState, type JSX } from "react";
 import { Text, View } from "react-native";
 
 import { Avatar } from "@/components/people/avatar";
+import { LogOutRow } from "@/components/settings/log-out-row";
 import { SettingRow } from "@/components/settings/setting-row";
 import { THEME_LABELS, ThemeSheet } from "@/components/settings/theme-sheet";
 import { DetailPage } from "@/components/ui/detail-page";
@@ -19,6 +20,8 @@ export default function SettingsScreen(): JSX.Element {
   const router = useRouter();
   const c = usePageColors();
   const theme = useThemeChoice();
+  // Whoever runs Cadence is on no team: nothing to be told about, and no Profile tab to log out from.
+  const hasTeam = !user.isSuperAdmin;
   const [isPickingTheme, setIsPickingTheme] = useState(false);
   return (
     <DetailPage canRefresh={false} title="Settings">
@@ -50,14 +53,17 @@ export default function SettingsScreen(): JSX.Element {
           </View>
           <Sym symbol={symbols.forward} size={14} color={c.muted} weight="semibold" />
         </ListRow>
+        {hasTeam ? (
+          <SettingRow
+            isFirst
+            symbol={symbols.bell}
+            title="Notifications"
+            detail="Tasks, talks, reminders"
+            onPress={() => router.push("/settings/notifications")}
+          />
+        ) : null}
         <SettingRow
-          isFirst
-          symbol={symbols.bell}
-          title="Notifications"
-          detail="Tasks, talks, reminders"
-          onPress={() => router.push("/settings/notifications")}
-        />
-        <SettingRow
+          isFirst={!hasTeam}
           symbol={symbols.moon}
           title="Theme"
           detail={THEME_LABELS[theme]}
@@ -69,18 +75,22 @@ export default function SettingsScreen(): JSX.Element {
           detail="Password, who sees what"
           onPress={() => router.push("/settings/privacy")}
         />
-        <SettingRow
-          symbol={symbols.data}
-          title="Data and storage"
-          detail="Get a copy of your data"
-          onPress={() => router.push("/settings/data")}
-        />
-        <SettingRow
-          symbol={symbols.help}
-          title="Help"
-          detail="How it works, report a problem"
-          onPress={() => router.push("/settings/help")}
-        />
+        {hasTeam ? (
+          <SettingRow
+            symbol={symbols.data}
+            title="Data and storage"
+            detail="Get a copy of your data"
+            onPress={() => router.push("/settings/data")}
+          />
+        ) : null}
+        {hasTeam ? (
+          <SettingRow
+            symbol={symbols.help}
+            title="Help"
+            detail="How it works, report a problem"
+            onPress={() => router.push("/settings/help")}
+          />
+        ) : null}
         <SettingRow
           symbol={symbols.info}
           title="About Cadence"
@@ -88,6 +98,13 @@ export default function SettingsScreen(): JSX.Element {
           onPress={() => router.push("/settings/about")}
         />
       </View>
+      {hasTeam ? null : (
+        <View
+          style={{ marginTop: 12, borderTopWidth: 1, borderTopColor: c.hairline, paddingTop: 12 }}
+        >
+          <LogOutRow />
+        </View>
+      )}
       {isPickingTheme ? <ThemeSheet onClose={() => setIsPickingTheme(false)} /> : null}
     </DetailPage>
   );

@@ -3,7 +3,7 @@ import { v, type Infer } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, mutation, query, type QueryCtx } from "./_generated/server";
 import { diffFields, logActivity } from "./lib/activity";
-import { can, requireUser } from "./lib/auth";
+import { can, requireAccount, requireUser } from "./lib/auth";
 import { DAILY_LOG_LIMITS } from "./lib/constants";
 import { addDays, DAY_MS, endOfDayGmt, isWeekendDate, toDateOnly } from "./lib/dates";
 import { appError } from "./lib/errors";
@@ -11,7 +11,7 @@ import { cleanText, isLiveTask } from "./lib/tasks";
 import { taskStatusValidator } from "./lib/validators";
 import { loadUserDirectory, userSummaryValidator } from "./lib/views";
 import schema from "./schema";
-import { inTeam, loadActivePeople } from "./lib/teams";
+import { inTeam, loadActivePeople, runsCadence } from "./lib/teams";
 
 /**
  * Daily logs (Phase 5). Everyone writes one short log each weekday (what I did, what's next,
@@ -279,7 +279,10 @@ export const range = query({
     })
   ),
   handler: async (ctx, args) => {
-    const user = await requireUser(ctx);
+    // Whoever runs Cadence reads anyone's; the rest, their own team's, if they may.
+    const caller = await requireAccount(ctx);
+    const isSuperAdmin = runsCadence(caller);
+    const user = isSuperAdmin ? caller : await requireUser(ctx);
     const from = requireDate(args.from);
     const to = requireDate(args.to);
     if (from > to) throw appError("INVALID_ARGUMENT", "The range starts after it ends.");
@@ -289,8 +292,12 @@ export const range = query({
     }
     const userId = ctx.db.normalizeId("users", args.userId);
     if (userId === null) return null;
-    const person = inTeam(await ctx.db.get("users", userId), user.teamId);
-    if (person === null || (person._id !== user._id && !can(user, "logs", "see"))) return null;
+    const found = await ctx.db.get("users", userId);
+    if (isSuperAdmin ? found?.teamId === undefined : inTeam(found, user.teamId) === null) {
+      return null;
+    }
+    const person = found!;
+    if (!isSuperAdmin && person._id !== user._id && !can(user, "logs", "see")) return null;
     const logs = await ctx.db
       .query("dailyLogs")
       .withIndex("by_userId_and_date", (q) =>
@@ -424,6 +431,7 @@ export const recordMissed = internalMutation({
       .take(500);
     let recorded = 0;
     for (const user of users) {
+      if (runsCadence(user)) continue; // on no team, so no logs to write
       const spans = await deactivatedSpans(ctx, user);
       if (spans === null) continue;
       for (const date of counted) {

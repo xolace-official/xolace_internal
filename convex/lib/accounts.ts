@@ -93,10 +93,10 @@ export async function createUserFromInvite(
   if (invite === null) throw appError("NOT_INVITED", INVITE_REJECTED_MESSAGE);
 
   // They came from the button in the email we sent, so the address is theirs. So it is for a head
-  // who typed the code: nobody else ever sees it once it's been emailed (teams.list).
+  // or a super admin who typed the code: nobody else sees it once it's been emailed (teams.list).
   const isConfirmed =
     (invite.proofHash !== undefined && (await hashCode(inviteProof)) === invite.proofHash) ||
-    (invite.isHead === true && invite.emailStatus === "sent");
+    ((invite.isHead === true || invite.isSuperAdmin === true) && invite.emailStatus === "sent");
   const team = invite.teamId === undefined ? null : await ctx.db.get("teams", invite.teamId);
   // The head of a new team sets it up first (convex/myTeam.ts), their own profile included.
   const setsUpTeam = invite.isHead === true && team?.status === "setup";
@@ -110,7 +110,9 @@ export async function createUserFromInvite(
     access: invite.access,
     isActive: true,
     timezone: typeof timeZone === "string" ? timeZone : String(SETTINGS.timeZone.defaultValue),
-    ...(setsUpTeam ? {} : { needsProfile: true }),
+    ...(invite.isSuperAdmin === true ? { isSuperAdmin: true } : {}),
+    // The page is for your team to know you, so not for someone without one.
+    ...(setsUpTeam || invite.isSuperAdmin === true ? {} : { needsProfile: true }),
     ...(isConfirmed ? { emailVerificationTime: Date.now() } : {}),
   });
   // The code has done its job; clear it so it can't be read or reused.

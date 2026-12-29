@@ -9,6 +9,8 @@ type Draft = {
   name: string;
   /** The team this invite makes them the head of; empty for everyone else. */
   heads: string;
+  /** The invite is to run Cadence itself. */
+  runsCadence: boolean;
 };
 type AuthDraft = Draft & { change: (part: Partial<Draft>) => void };
 
@@ -22,6 +24,7 @@ export function AuthDraftProvider({ children }: { children: ReactNode }): JSX.El
     proof: "",
     name: "",
     heads: "",
+    runsCadence: false,
   });
   const value = useMemo(
     () => ({

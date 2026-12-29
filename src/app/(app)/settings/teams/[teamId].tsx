@@ -1,5 +1,5 @@
 import { useAction, useMutation, useQuery } from "convex/react";
-import { useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { useState, type JSX } from "react";
 import { Share, Text, View } from "react-native";
 
@@ -13,14 +13,17 @@ import { Field } from "@/components/planning/field";
 import { SettingNote, SettingRow } from "@/components/settings/setting-row";
 import { HeadFields, headProblem } from "@/components/teams/head-fields";
 import { invitedWords, peopleCount } from "@/components/teams/invited-words";
+import { memberLines } from "@/components/people/people-lines";
+import { PicturesOf } from "@/components/people/pictures";
 import { SuperAdminOnly } from "@/components/teams/super-admin-only";
 import { SureSheet } from "@/components/teams/sure-sheet";
 import { TeamLogo } from "@/components/teams/team-logo";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { DetailPage, PageLoading, PageNotFound } from "@/components/ui/detail-page";
+import { LineList } from "@/components/ui/line-list";
 import { RoundButton } from "@/components/ui/round-button";
 import { SaveSheet } from "@/components/ui/save-sheet";
-import { Fact } from "@/components/ui/section";
+import { Fact, Section } from "@/components/ui/section";
 import { SheetScrollView } from "@/components/ui/sheet";
 import { symbols } from "@/components/ui/sym";
 import { fonts, usePageColors } from "@/components/ui/theme";
@@ -44,6 +47,8 @@ export default function TeamScreen(): JSX.Element {
 function Team(): JSX.Element {
   const { teamId } = useLocalSearchParams<{ teamId: string }>();
   const team = useQuery(api.teams.get, { teamId });
+  const everyone = useQuery(api.users.ofTeam, { teamId });
+  const router = useRouter();
   const change = useAction(api.teams.change);
   const start = useMutation(api.teams.start);
   const emailAgain = useMutation(api.teams.emailHeadAgain);
@@ -53,7 +58,7 @@ function Team(): JSX.Element {
   const [open, setOpen] = useState<Open>(null);
   const close = () => setOpen(null);
 
-  if (team === undefined) {
+  if (team === undefined || everyone === undefined) {
     return (
       <DetailPage>
         <PageLoading shape="detail" />
@@ -166,9 +171,23 @@ function Team(): JSX.Element {
           />
           <Fact label="On Cadence since" value={longDate(team.since)} />
         </View>
-        <SettingNote>
-          You can&apos;t see their tasks, talks or logs. They can see what you change here.
-        </SettingNote>
+        {everyone.length > 0 ? (
+          <PicturesOf people={everyone}>
+            <Section title="People" aside={String(team.people)}>
+              <LineList
+                lines={memberLines(everyone, team.headId, (person) =>
+                  router.push({
+                    pathname: "/settings/teams/people/[userId]",
+                    params: { userId: person._id },
+                  })
+                )}
+                shown={8}
+                empty=""
+              />
+            </Section>
+          </PicturesOf>
+        ) : null}
+        <SettingNote>The team sees what you change, as done by Cadence.</SettingNote>
         <View>
           {invited !== null ? (
             <SettingRow
@@ -197,7 +216,7 @@ function Team(): JSX.Element {
               onPress={() => setOpen("start")}
             />
           ) : null}
-          {status === "active" && !team.isYours ? (
+          {status === "active" ? (
             <SettingRow
               symbol={symbols.pause}
               title="Pause the team"
@@ -205,7 +224,7 @@ function Team(): JSX.Element {
               onPress={() => setOpen("pause")}
             />
           ) : null}
-          {status !== "closing" && !team.isYours ? (
+          {status !== "closing" ? (
             <SettingRow
               symbol={symbols.signOut}
               title="Close the team"

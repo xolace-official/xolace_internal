@@ -59,15 +59,12 @@ async function as(t: TestConvex, email: string) {
   return { userId: user._id, asUser: t.withIdentity({ subject: `${user._id}|test-session` }) };
 }
 
-/** Cadence's own team, whose admin runs Cadence and has a password. */
+/** Whoever runs Cadence: invited from the CLI, on no team, with a password. */
 async function start() {
   const t = createTestConvex();
-  await t.mutation(internal.seed.run, {
-    team: "Xolace",
-    invites: [{ email: "boss@xolace.test", title: "CEO", role: "admin" }],
-  });
-  await signUp(t, { email: "boss@xolace.test" });
-  await t.mutation(internal.teams.makeSuperAdmin, { email: "boss@xolace.test" });
+  await t.mutation(internal.teams.inviteSuperAdmin, { email: "Boss@xolace.test", name: "Boss" });
+  await settle(t);
+  await signUp(t, { email: "boss@xolace.test", name: "Boss" });
   await settle(t);
   emails = [];
   return { t, boss: await as(t, "boss@xolace.test") };
@@ -98,16 +95,101 @@ async function readyTeam(t: TestConvex, boss: Awaited<ReturnType<typeof as>>, na
 }
 
 describe("the super admin", () => {
-  test("is only made from the command line, and becomes the head of their team", async () => {
+  test("is invited from the command line, joins confirmed, and is on no team", async () => {
+    const t = createTestConvex();
+    await t.mutation(internal.teams.inviteSuperAdmin, { email: "boss@xolace.test", name: "Boss" });
+    await settle(t);
+    expect(emails).toHaveLength(1);
+    expect(emails[0]).toMatchObject({
+      to: "boss@xolace.test",
+      subject: "Your account to run Cadence",
+    });
+    const code = (await inviteCodeFor(t, "boss@xolace.test"))!;
+    expect(await t.mutation(api.invites.open, { email: "boss@xolace.test", code })).toEqual({
+      isHead: false,
+      isSuperAdmin: true,
+      name: "Boss",
+      teamName: "",
+    });
+    await signUp(t, { email: "boss@xolace.test", name: "Boss" });
+    const boss = await as(t, "boss@xolace.test");
+    expect(await boss.asUser.query(api.users.me, {})).toMatchObject({
+      isSuperAdmin: true,
+      team: null,
+      needsProfile: false,
+      needsEmailConfirm: false,
+    });
+    expect(await boss.asUser.query(api.teams.list, {})).toEqual([]);
+    // What a team has isn't theirs to use.
+    await expectAppError(boss.asUser.query(api.tasks.board, {}), "FORBIDDEN");
+    await expectAppError(boss.asUser.query(api.users.list, {}), "FORBIDDEN");
+    await expectAppError(
+      boss.asUser.mutation(api.dailyLogs.save, { date: "2027-03-10", done: "x", taskIds: [] }),
+      "FORBIDDEN"
+    );
+    await expectAppError(
+      boss.asUser.mutation(api.invites.create, {
+        email: "x@x.test",
+        role: "member",
+        title: "X",
+      }),
+      "FORBIDDEN"
+    );
+    // The hourly jobs for "no team" leave them alone.
+    expect(await t.mutation(internal.dailyLogs.recordMissed, {})).toBe(0);
+    vi.setSystemTime(new Date("2027-03-12T09:00:00Z"));
+    expect(await t.mutation(internal.dailyLogs.recordMissed, {})).toBe(0);
+    await expectAppError(t.mutation(internal.teams.moveIn, { name: "X" }), "INVALID_ARGUMENT");
+  });
+
+  test("is never someone on a team: neither email can be used for both", async () => {
     const { t, boss } = await start();
-    const me = await boss.asUser.query(api.users.me, {});
-    expect(me).toMatchObject({ isSuperAdmin: true, team: { name: "Xolace", headId: boss.userId } });
-    const row = (await boss.asUser.query(api.teams.list, {}))[0];
-    expect(row).toMatchObject({ name: "Xolace", status: "active", people: 1, invited: null });
-    expect(
-      await t.mutation(internal.teams.makeSuperAdmin, { email: "boss@xolace.test", isOn: false })
-    ).toContain("no longer");
-    await expectAppError(boss.asUser.query(api.teams.list, {}), "FORBIDDEN");
+    const { teamId, head } = await readyTeam(t, boss);
+    const invite = (email: string) =>
+      t.mutation(internal.teams.inviteSuperAdmin, { email, name: "New" });
+    await expectAppError(invite("ama@acacia.test"), "CONFLICT");
+    await expectAppError(
+      boss.asUser.mutation(api.teams.create, {
+        name: "Mine",
+        headName: "Boss",
+        headEmail: "boss@xolace.test",
+      }),
+      "CONFLICT"
+    );
+    // An ordinary invite gives way, and the team sees it went.
+    await head.asUser.mutation(api.invites.create, {
+      email: "k@acacia.test",
+      role: "member",
+      title: "Dev",
+    });
+    await invite("k@acacia.test");
+    expect(await head.asUser.query(api.invites.list, {})).not.toContainEqual(
+      expect.objectContaining({ email: "k@acacia.test", usedAt: undefined })
+    );
+    await expectAppError(
+      head.asUser.mutation(api.invites.create, {
+        email: "k@acacia.test",
+        role: "member",
+        title: "Dev",
+      }),
+      "CONFLICT"
+    );
+    // A flag left on someone who is on a team gives them nothing, and can be taken off.
+    await t.run((ctx) => ctx.db.patch("users", head.userId, { isSuperAdmin: true }));
+    expect((await head.asUser.query(api.users.me, {}))?.isSuperAdmin).toBe(false);
+    await expectAppError(head.asUser.query(api.teams.list, {}), "FORBIDDEN");
+    await t.mutation(internal.teams.removeSuperAdmin, { email: "ama@acacia.test" });
+    expect(await head.asUser.query(api.users.me, {})).toMatchObject({
+      isActive: true,
+      team: { headId: head.userId },
+    });
+    expect((await teamOf(t, teamId))?.status).toBe("active");
+  });
+
+  test("can be taken away, which switches the account off", async () => {
+    const { t } = await start();
+    await t.mutation(internal.teams.removeSuperAdmin, { email: "boss@xolace.test" });
+    await expectAppError(signIn(t, { email: "boss@xolace.test" }), "ACCOUNT_INACTIVE");
   });
 
   test("nobody else can use any of it: not a head, an admin, a member or someone signed out", async () => {
@@ -119,6 +201,8 @@ describe("the super admin", () => {
       const calls = [
         () => who.query(api.teams.list, {}),
         () => who.query(api.teams.get, { teamId }),
+        () => who.query(api.users.ofTeam, { teamId }),
+        () => who.query(api.users.oneOfTeam, { userId: head.userId }),
         () => who.mutation(api.teams.create, { name: "X", headName: "Y", headEmail: "y@y.test" }),
         () => who.mutation(api.teams.rename, { teamId, name: "Mine" }),
         () => who.mutation(api.teams.emailHeadAgain, { teamId }),
@@ -136,40 +220,67 @@ describe("the super admin", () => {
     expect((await teamOf(t, teamId))?.status).toBe("active");
   });
 
-  test("sees how many people a team has, and nothing they wrote", async () => {
+  test("sees each team's people and their logs; a head still sees only their own team's", async () => {
     const { t, boss } = await start();
     const { teamId, head } = await readyTeam(t, boss);
+    const other = await readyTeam(t, boss, "Volta");
     await head.asUser.mutation(api.dailyLogs.save, {
       date: "2027-03-10",
-      done: "SECRET log",
+      done: "Baked bread",
       taskIds: [],
     });
-    const seen = JSON.stringify([
-      await boss.asUser.query(api.teams.list, {}),
-      await boss.asUser.query(api.teams.get, { teamId }),
-      await boss.asUser.query(api.dailyLogs.day, { date: "2027-03-10" }),
-      await boss.asUser.query(api.users.list, {}),
+    const range = { userId: head.userId, from: "2027-03-08", to: "2027-03-10" };
+    expect((await boss.asUser.query(api.dailyLogs.range, range))?.logs[0].done).toBe("Baked bread");
+    expect(await other.head.asUser.query(api.dailyLogs.range, range)).toBeNull();
+    expect(await boss.asUser.query(api.users.ofTeam, { teamId })).toMatchObject([
+      { email: "ama@acacia.test", title: "CEO" },
     ]);
-    expect(seen).toContain('"people":1');
-    expect(seen).not.toContain("SECRET");
+    expect(await boss.asUser.query(api.users.oneOfTeam, { userId: head.userId })).toMatchObject({
+      person: { name: "Ama B" },
+      headId: head.userId,
+      activeAdmins: 1,
+      isReviewer: false,
+    });
+    expect(await boss.asUser.query(api.users.ofTeam, { teamId: "nope" })).toEqual([]);
+    expect(await boss.asUser.query(api.users.oneOfTeam, { userId: "nope" })).toBeNull();
+    // Nor is anyone who runs Cadence a person of some team.
+    expect(await boss.asUser.query(api.users.oneOfTeam, { userId: boss.userId })).toBeNull();
+    expect(
+      await boss.asUser.query(api.dailyLogs.range, { ...range, userId: boss.userId })
+    ).toBeNull();
     expect(await boss.asUser.query(api.teams.get, { teamId: "nope" })).toBeNull();
   });
 
-  test("the team's other admins can't demote, deactivate or reset them", async () => {
+  test("manages anyone but a head, and the team sees it done", async () => {
     const { t, boss } = await start();
-    const teamId = (await t.run((ctx) => ctx.db.get("users", boss.userId)))!.teamId;
-    const admin = await insertUser(t, { email: "a2@xolace.test", role: "admin", teamId });
-    const { userId } = boss;
-    const { asUser } = admin;
+    const { teamId, head } = await readyTeam(t, boss);
+    const { userId } = await insertUser(t, { email: "m@acacia.test", role: "member", teamId });
+    const { asUser } = boss;
+    await asUser.mutation(api.users.setAccess, { userId, access: { work: "edit" } });
+    await asUser.mutation(api.users.setRole, { userId, role: "admin" });
+    await asUser.mutation(api.users.setActive, { userId, isActive: false });
+    const feed = await head.asUser.query(api.activity.feed, {
+      paginationOpts: { numItems: 20, cursor: null },
+    });
+    for (const action of ["user.access_changed", "user.role_changed", "user.deactivated"]) {
+      // Done by Cadence, as everything they do is.
+      expect(feed.page.find((item) => item.action === action)?.actor).toBeNull();
+    }
+    // A head is changed by choosing another.
+    const its = { userId: head.userId };
     await expectAppError(
-      asUser.mutation(api.users.setRole, { userId, role: "member" }),
+      asUser.mutation(api.users.setActive, { ...its, isActive: false }),
       "FORBIDDEN"
     );
     await expectAppError(
-      asUser.mutation(api.users.setActive, { userId, isActive: false }),
+      asUser.mutation(api.users.setRole, { ...its, role: "member" }),
       "FORBIDDEN"
     );
-    await expectAppError(asUser.mutation(api.passwords.issueResetCode, { userId }), "FORBIDDEN");
+    await expectAppError(asUser.mutation(api.passwords.issueResetCode, its), "FORBIDDEN");
+    await expectAppError(
+      asUser.mutation(api.users.setActive, { userId: boss.userId, isActive: false }),
+      "NOT_FOUND"
+    );
   });
 });
 
@@ -192,6 +303,7 @@ describe("a new team", () => {
     });
     expect(await t.mutation(api.invites.open, { email: "AMA@acacia.test", code })).toEqual({
       isHead: true,
+      isSuperAdmin: false,
       name: "Ama Boateng",
       teamName: "Acacia",
     });
@@ -254,7 +366,7 @@ describe("a new team", () => {
     ] as const) {
       await expectAppError(boss.asUser.mutation(api.teams.create, bad), code);
     }
-    expect(await t.run(async (ctx) => (await ctx.db.query("teams").collect()).length)).toBe(2);
+    expect(await t.run(async (ctx) => (await ctx.db.query("teams").collect()).length)).toBe(1);
   });
 
   test("can't be used until every step is done, and picks up where its head stopped", async () => {
@@ -466,13 +578,10 @@ describe("pausing and closing", () => {
     password = PASSWORD
   ) => boss.asUser.action(api.teams.change, { teamId, password, change: { kind } });
 
-  test("needs the password again, and never works on the super admin's own team", async () => {
+  test("needs the password again", async () => {
     const { t, boss } = await start();
     const { teamId } = await readyTeam(t, boss);
     await expectAppError(change(boss, teamId, "pause", "wrong-password"), "INVALID_ARGUMENT");
-    const own = (await t.run((ctx) => ctx.db.get("users", boss.userId)))!.teamId!;
-    await expectAppError(change(boss, own, "pause"), "INVALID_ARGUMENT");
-    await expectAppError(change(boss, own, "close"), "INVALID_ARGUMENT");
     expect((await teamOf(t, teamId))?.status).toBe("active");
   });
 

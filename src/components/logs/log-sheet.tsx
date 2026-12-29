@@ -24,6 +24,8 @@ export function LogSheet(props: {
   canEdit: boolean;
   /** Opened from all of their logs, so there's no way there from here. */
   isOnTheirPage?: boolean;
+  /** false: the tasks on it are only named (whoever runs Cadence has no task pages). */
+  opensTasks?: boolean;
   onNext: (next: LogNext) => void;
   onClose: () => void;
 }): JSX.Element {
@@ -41,6 +43,7 @@ function Body({
   isYou,
   canEdit,
   isOnTheirPage = false,
+  opensTasks = true,
   onNext,
 }: Parameters<typeof LogSheet>[0]): JSX.Element {
   const insets = useSafeAreaInsets();
@@ -57,7 +60,11 @@ function Body({
         note={day}
       />
       <SheetScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 20 }}>
-        <LogBody log={log} isYou={isYou} onOpenTask={(taskId) => go({ to: "task", taskId })} />
+        <LogBody
+          log={log}
+          isYou={isYou}
+          onOpenTask={opensTasks ? (taskId) => go({ to: "task", taskId }) : undefined}
+        />
       </SheetScrollView>
       <View style={{ gap: 10, paddingHorizontal: 20 }}>
         {canEdit ? <PillButton label="Edit" onPress={() => go({ to: "edit" })} /> : null}

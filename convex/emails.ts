@@ -10,6 +10,7 @@ import {
   inviteEmail,
   passwordChangedEmail,
   resetEmail,
+  superAdminEmail,
   SENDER_NAME,
   teamStoppedEmail,
   type Email,
@@ -67,6 +68,7 @@ export const prepareInvite = internalMutation({
       invitedBy: v.union(v.string(), v.null()),
       // The team it makes them the head of, if it does.
       heads: v.union(v.null(), v.object({ teamName: v.string(), isNew: v.boolean() })),
+      isSuperAdmin: v.boolean(),
     })
   ),
   handler: async (ctx, { inviteId, proofHash }) => {
@@ -87,6 +89,7 @@ export const prepareInvite = internalMutation({
         invite.isHead !== true || team === null
           ? null
           : { teamName: team.name, isNew: team.status === "setup" },
+      isSuperAdmin: invite.isSuperAdmin ?? false,
     };
   },
 });
@@ -128,9 +131,11 @@ export const sendInvite = internalAction({
     const isSent = await deliver(
       invite.email,
       `invite-${inviteId}-${invite.expiresAt}`,
-      invite.heads === null
-        ? inviteEmail({ ...invite, ...common })
-        : headEmail({ ...invite, ...invite.heads, ...common })
+      invite.isSuperAdmin
+        ? superAdminEmail({ ...invite, ...common })
+        : invite.heads === null
+          ? inviteEmail({ ...invite, ...common })
+          : headEmail({ ...invite, ...invite.heads, ...common })
     );
     await ctx.runMutation(internal.emails.setInviteEmailStatus, {
       inviteId,

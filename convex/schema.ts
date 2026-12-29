@@ -300,6 +300,8 @@ export default defineSchema({
     // The team's head, invited by the super admin: their name as it was typed, to start from.
     isHead: v.optional(v.boolean()),
     name: v.optional(v.string()),
+    // To run Cadence, on no team (teams:inviteSuperAdmin, from the CLI only).
+    isSuperAdmin: v.optional(v.boolean()),
     invitedBy: v.optional(v.id("users")), // unset for invites created by the seed
     // One-time sign-up code (convex/lib/inviteCodes.ts), cleared once used. Sign-up needs the
     // email AND this code, before `expiresAt`. Invites from before codes existed have neither

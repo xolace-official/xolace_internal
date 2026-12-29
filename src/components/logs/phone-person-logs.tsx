@@ -141,6 +141,7 @@ export function PhonePersonLogs({ userId }: { userId: string }): JSX.Element {
           isYou={isMe}
           canEdit={isMe && opened.date === today}
           isOnTheirPage
+          opensTasks={!me.isSuperAdmin}
           onNext={(to) => {
             next.current = to;
           }}

@@ -8,7 +8,8 @@ import type { QueryCtx } from "../_generated/server";
  * `inTeam`, so another team's reads as not there.
  *
  * `undefined` is what a deployment held before teams existed. It matches only itself, so the app
- * works the same before and after `teams:moveIn` puts it all into a team.
+ * works the same before and after `teams:moveIn` puts it all into a team. The other person with no
+ * team is whoever runs Cadence (`runsCadence`), who is refused everything a team has.
  */
 export type TeamId = Id<"teams"> | undefined;
 
@@ -17,12 +18,22 @@ export function inTeam<T extends { teamId?: Id<"teams"> }>(doc: T | null, teamId
   return doc !== null && doc.teamId === teamId ? doc : null;
 }
 
+/**
+ * Whether someone runs Cadence itself: the super admin. They're on no team, so nobody is both that
+ * and a head or a member; a flag left on someone who is on a team gives them nothing.
+ */
+export function runsCadence(user: Doc<"users">): boolean {
+  return user.isSuperAdmin === true && user.teamId === undefined;
+}
+
 /** The team's active people. */
 export async function loadActivePeople(ctx: QueryCtx, teamId: TeamId): Promise<Doc<"users">[]> {
-  return await ctx.db
+  const people = await ctx.db
     .query("users")
     .withIndex("by_teamId_and_isActive", (q) => q.eq("teamId", teamId).eq("isActive", true))
     .take(500);
+  // Before teams, "no team" is everyone there was: whoever runs Cadence isn't one of them.
+  return people.filter((person) => !runsCadence(person));
 }
 
 /** The first team made on this deployment, for the commands run by hand (seed, demo data). */

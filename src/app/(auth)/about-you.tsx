@@ -19,7 +19,7 @@ import { getErrorMessage } from "@/lib/errors";
 export default function AboutYouScreen(): JSX.Element {
   const { signIn } = useAuthActions();
   const isOffline = useIsOffline();
-  const { email, code, proof, name, heads, change } = useAuthDraft();
+  const { email, code, proof, name, heads, runsCadence, change } = useAuthDraft();
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -65,7 +65,13 @@ export default function AboutYouScreen(): JSX.Element {
   return (
     <AuthFormScreen
       title={isHead ? "Welcome to Cadence" : "About you"}
-      subtitle={isHead ? `First, your account. Then ${heads}.` : "Your team sees your name."}
+      subtitle={
+        isHead
+          ? `First, your account. Then ${heads}.`
+          : runsCadence
+            ? "This is the account that runs Cadence."
+            : "Your team sees your name."
+      }
       step={isHead ? { at: 1, of: 4 } : undefined}
       error={error}
       button={isHead ? "Next" : "Join"}

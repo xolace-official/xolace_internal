@@ -54,7 +54,7 @@ function NewTeam(): JSX.Element {
       await create(values);
       toast("Team created");
       if (router.canGoBack()) router.back();
-      else router.replace("/settings/teams");
+      else router.replace("/");
     } catch (e) {
       setError(getErrorMessage(e));
       guard.markFailed();

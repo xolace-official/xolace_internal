@@ -59,8 +59,8 @@ convex/                  Backend (deployed by `bunx convex dev`)
                          inactive gate
   emails.ts              Internal: sends every email through Resend (queued from lib/email.ts)
   teams.ts               The super admin's: list, get, create, rename, emailHeadAgain, start, change (an
-                         action, password again: pause, close, a new head). Internal: makeSuperAdmin and
-                         moveIn (CLI), runForEach (the hourly jobs, a team in use at a time)
+                         action, password again: pause, close, a new head). Internal:
+                         inviteSuperAdmin, removeSuperAdmin and moveIn (CLI), runForEach (the hourly jobs, a team in use at a time)
   myTeam.ts              Your team: get; the head's update, setLogo, setup steps (saveProfile, saveTeam,
                          finishSetup, seenReady) and handOver (password again)
   teamCopy.ts teamErase.ts   The head's copy of everything (a page at /copy/<id>, gone after an hour);
@@ -134,14 +134,17 @@ Aliases: `@/…` → `src/…`, `@convex/…` → `convex/…` (e.g. `@convex/_g
     `requireFeature`, `requireAssignableUser`, which take the team), so another team's reads as not there.
   - Every new row, and every `logActivity` entry, says its `teamId`. An email is in one team at most.
   - `teamId` is unset only on rows from before teams; it matches only itself, so the app works before and after
-    `teams:moveIn`. A new public function gets a line in `convex/tests/teams.test.ts`.
+    `teams:moveIn` (and on a super admin). A new public function gets a line in `convex/tests/teams.test.ts`.
   - A team is `setup` (its head hasn't finished), `active`, `paused` or `closing` (`closesAt`). `requireUser`
     refuses unless it's active (`TEAM_NOT_OPEN`); `requireAccount` is for what still works then (your own
     account, the setup). In the app, `(app)/_layout.tsx` shows `TeamSetup` or `TeamClosed` instead.
   - **Head** (`teams.headId`): one per team, always an admin; other admins can't demote, deactivate or reset
     them (`isProtected`). A head's invite (`invites.isHead`) is the super admin's; the team never sees it.
-  - **Super admin** (`users.isSuperAdmin`, `requireSuperAdmin`): set from the CLI only. Never give their
-    functions a team's tasks, talks or logs. What they do to a team is on its head's Your team page.
+  - **Super admin** (`users.isSuperAdmin`, `requireSuperAdmin`): on no team, ever (`runsCadence`; only the
+    head has to be on one), so `requireUser` refuses them. Invited from the CLI (`invites.isSuperAdmin`). Their app is
+    `TeamsHome` in place of the tabs. They see each team's people (`users.ofTeam`, `oneOfTeam`) and logs
+    (`dailyLogs.range`), and manage anyone but a head (`requirePersonToManage`); not tasks or talks. What they do shows as
+    done by Cadence, without their name.
   - A `domain` limits invites to that email domain (`checkDomain`; free mail such as Gmail is refused).
   - Erasing a closed team is the one place records are deleted. A new table must be added there too, and to
     the head's copy if it holds what people wrote.
@@ -522,7 +525,8 @@ lead's "System audit" doc).
 7. Once on a deployment from before teams: `bunx convex run teams:moveIn "{name:'Xolace'}"` (makes the
    first team and puts everyone and everything into it). Safe to re-run. On a fresh one the seed makes the
    team: add `team:'…'` to its arguments to name it. Then say who runs Cadence:
-   `bunx convex run teams:makeSuperAdmin "{email:'you@example.com'}"` (`isOn:false` takes it away).
+   `bunx convex run teams:inviteSuperAdmin "{email:'you@example.com',name:'Your Name'}"` emails them a code to join
+   with (their own account, on no team; run it again for a new code). `teams:removeSuperAdmin` takes it away.
 
 **Daily**
 
