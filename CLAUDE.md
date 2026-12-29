@@ -57,6 +57,7 @@ convex/                  Backend (deployed by `bunx convex dev`)
   convex.config.ts       App config: typed deployment env vars (CADENCE_DEMO), read via `env`
   auth.ts                Convex Auth: Password provider, invite gate (email + one-time code),
                          inactive gate
+  emails.ts              Internal: sends every email through Resend (queued from lib/email.ts)
   users.ts invites.ts settings.ts   Public functions (invites: list, create, renew (new code),
                          revoke; internal newCode for the CLI)
   passwords.ts           issueResetCode (admin: a one-time reset code for someone else),
@@ -102,7 +103,7 @@ convex/                  Backend (deployed by `bunx convex dev`)
   test.setup.ts          Test helpers (never deployed: two dots in the name)
 assets/fonts/            Montserrat (5 weights) and Anton (the holo card's wordmark), SIL OFL —
                          licences alongside; loaded in the root layout with expo-font
-scripts/                 generate-auth-keys.mjs, generate-route-types.mjs,
+scripts/                 generate-auth-keys.mjs, generate-route-types.mjs, generate-email-art.mjs,
                          generate-icons.mjs (draws every app icon, the closing ring, into assets/images/)
 docs/                    HANDOVER.md (start here), REQUIREMENTS.md (the original spec),
                          FEATURES.md (what's built, in plain language)
@@ -146,9 +147,9 @@ Aliases: `@/…` → `src/…`, `@convex/…` → `convex/…` (e.g. `@convex/_g
   set `AUTH_LOG_LEVEL=DEBUG` on prod (the library would log the sign-up profile, code included).
   Deactivating someone ends every session they had (newest first; the rest by
   `users.finishSigningOut`). The team time zone can't be changed from the app (dates are GMT).
-- **Password reset** (Phase 7, the project lead's call: no email): an admin issues a one-time code
+- **Password reset:** the person asks for an email (`passwords.requestReset`), or an admin issues a one-time code
   (`passwords.issueResetCode`: not for themselves, a deactivated person, or someone who never
-  signed up); only its SHA-256 is stored (`passwordResets`), one live code per person, valid
+  signed up); only its SHA-256 is stored (`passwordResets`), one live code per person from an admin and one by email, valid
   `RESET_CODE.hours` (24) with `RESET_CODE.attempts` (5) wrong tries. `resetWithCode` is the one
   public function besides sign-in with no caller to check (the code is the proof): it counts a
   wrong try in `useResetCode` by returning null rather than throwing (a throw would roll the
@@ -198,6 +199,25 @@ Aliases: `@/…` → `src/…`, `@convex/…` → `convex/…` (e.g. `@convex/_g
   `passwords.signOutElsewhere`, ends every session but this one; only admins see those entries. Every push names
   its `kind` (`pushKindValidator`) and `queuePush` skips people who turned that kind off (`users.mutedPushes`);
   the choice is personal, so it writes no activity entry.
+- **Emails** (the team's call, 29 Dec 2026; it replaces the earlier "no email"): an invite, confirm your
+  email, reset your password, your password was changed. A mutation queues one with `convex/lib/email.ts`;
+  `convex/emails.ts` sends it through Resend (plain `fetch`, no package) from the name "Cadence";
+  `lib/emailTemplates.ts` writes them in one design. They need `RESEND_API_KEY` and `RESEND_FROM_EMAIL`
+  on the **deployment** (`convex env set`; Convex doesn't read `.env.local`); without both nothing is sent
+  and admins share codes by hand (`emailIsOn`).
+  - A button opens `/join`, `/confirm` or `/reset` (`convex/http.ts`, `lib/openAppPage.ts`), a page that opens
+    `cadence://<screen>?email=…&code=…` (`useEmailLink`). What it carries sits after the link's `#`, so no server
+    sees it. Expo Go can't open `cadence://` links: there, type the code.
+  - Codes are made as the email is sent, kept only as hashes (invite codes aside: admins see those), and never
+    put in a scheduled job. `EMAILED_CODE`: 24 hours, 5 wrong tries. `EMAIL_LIMITS`: one a minute, 5 a day.
+  - **Confirmed** is `users.emailVerificationTime`. Joining from the email's button sets it (its secret
+    `proof`; admins never see it); joining with a typed code doesn't, so `account.confirmEmail` does. Reset
+    emails go only to confirmed addresses, and `passwords.requestReset` answers the same either way.
+  - Pictures: `scripts/generate-email-art.mjs` draws them into `lib/emailArt.ts`, served at `/email/<name>.png`.
+    The logo comes from the team's Cloudinary: white on the blue row, blue on the grey footer.
+- **Finish your profile:** `createUserFromInvite` sets `users.needsProfile`; while it's set, the
+  signed-in layout shows `FinishProfile` instead of the app, until `account.finishProfile` (Done or Skip)
+  clears it. People who joined before it existed never see it.
 - **Daily logs (Phase 5):** one per person per GMT day (`dailyLogs`), written for **today only**
   (the app sends the date it shows; an ended day is refused as locked) and only your own. Edits
   until the day ends (at most `DAILY_LOG_LIMITS.edits` = 50 edits: each is an activity entry),
@@ -489,6 +509,7 @@ Convex and EAS docs as you go: none of it has been run yet.
    Seed the real invites with `bunx convex run --prod seed:run "…"` (as in step 4 above) and send
    each person their code. Never set `CADENCE_DEMO` there. The production URL is on the Convex
    dashboard; keep it out of the repo.
+   For emails, set `RESEND_API_KEY` and `RESEND_FROM_EMAIL` there too.
 2. **EAS project:** done (29 Dec 2026): `@xolace-inc-org/cadence`, its id in `app.json` (`owner`,
    `extra.eas.projectId`; not a secret) and the build profiles in `eas.json`: `preview` (an Android
    file to install directly) and `production`. You need `bunx eas-cli login` with an account in that

@@ -50,11 +50,19 @@ Cadence is invite-only.
 
 - **Welcome.** Dots swirl and spell "cadence". Two buttons: Sign in, and I have an invite.
 - **Sign in,** one question at a time: your email, then your password.
+- **The invite email.** Inviting someone emails them from Cadence, with a **Join Cadence** button.
+  It opens the app with their email and code filled in; the code is in the email too, to type by
+  hand. If the email can't be sent, the admin sees that and shares the code themselves.
 - **I have an invite:** your email and the invite code (pasting the whole message works), then your
-  name and a password. A code works once, for 14 days. If anything doesn't match, the answer is always
+  name and a password. Then **Finish your profile**, once: a picture, what you do and a line about
+  you, or Skip for now. A code works once, for 14 days. If anything doesn't match, the answer is always
   the same, so nobody can find out who was invited.
-- **Forgot password?** Ask an admin for a reset code: they make it from your page in People. It works
-  once, for 24 hours, and signs you out everywhere else.
+- **Forgot password?** Get a code by email (once you've confirmed your address), or ask an admin for
+  one: they make it from your page in People. It works once, for 24 hours. The screen never says
+  whether an email has an account. You get an email whenever your password changes.
+- **Confirm your email.** Joining from the button in the invite email confirms your address. If you
+  typed the code instead, Cadence emails you a button (and a code) to confirm it; until you do,
+  Account says so.
 
 ## The five tabs
 

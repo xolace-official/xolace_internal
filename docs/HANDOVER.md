@@ -18,7 +18,7 @@ stand until the team changes them.
   Settings, People and Team rules; progress, comments, requests for more time and Activity; daily
   logs; code review, checking and feature stages.
 - **Phase 7 (notifications and release) is built but not released:** the app's name and ID (Cadence,
-  `com.xolace.cadence`), admin-issued password reset codes, the pushes, the morning summary and the
+  `com.xolace.cadence`), emails (invite, confirm, reset, password changed), password reset codes, the pushes, the morning summary and the
   weekday log reminder. No phone can get a push until there's a real build installed; Expo Go
   can't.
 - **The redesign (Dec 2026)** is on `main`: every screen made simpler, five tabs (Board,
