@@ -1,13 +1,11 @@
-import { useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 
-import { api } from "@convex/_generated/api";
+import type { api } from "@convex/_generated/api";
 import {
   addDays,
   endOfDayGmt,
   isWeekendDate,
   longDay,
-  MONTH_NAMES,
   shortDay,
   toDateOnly,
 } from "@convex/lib/dates";
@@ -37,22 +35,6 @@ export function weekDates(date: string): string[] {
   const fromMonday = end === null ? 0 : (new Date(end).getUTCDay() + 6) % 7;
   const monday = addDays(date, -fromMonday) ?? date;
   return Array.from({ length: 7 }, (_, i) => addDays(monday, i) ?? monday);
-}
-
-/** The team's log for each day of the week holding `today` (undefined while loading). */
-export function useTeamWeek(today: string): (TeamDay | undefined)[] {
-  const week = weekDates(today);
-  // Seven queries, always the same seven hooks (one per weekday), shared with anything else
-  // asking for the same day.
-  return [
-    useQuery(api.dailyLogs.day, { date: week[0] }),
-    useQuery(api.dailyLogs.day, { date: week[1] }),
-    useQuery(api.dailyLogs.day, { date: week[2] }),
-    useQuery(api.dailyLogs.day, { date: week[3] }),
-    useQuery(api.dailyLogs.day, { date: week[4] }),
-    useQuery(api.dailyLogs.day, { date: week[5] }),
-    useQuery(api.dailyLogs.day, { date: week[6] }),
-  ];
 }
 
 /**
@@ -115,16 +97,6 @@ export function dayParts(date: string): { day: number; letter: string; short: st
     letter: "SMTWTFS"[d.getUTCDay()],
     short: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][d.getUTCDay()],
   };
-}
-
-/** "9 – 15 November" for a week (or "30 Nov – 6 Dec" across months). */
-export function weekRange(week: string[]): string {
-  const first = new Date(endOfDayGmt(week[0]) ?? 0);
-  const last = new Date(endOfDayGmt(week[week.length - 1]) ?? 0);
-  if (first.getUTCMonth() === last.getUTCMonth()) {
-    return `${first.getUTCDate()} – ${last.getUTCDate()} ${MONTH_NAMES.long[last.getUTCMonth()]}`;
-  }
-  return `${first.getUTCDate()} ${MONTH_NAMES.short[first.getUTCMonth()]} – ${last.getUTCDate()} ${MONTH_NAMES.short[last.getUTCMonth()]}`;
 }
 
 /** The first line of a log, cut to `max` characters, for rows and previews. */

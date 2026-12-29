@@ -1,6 +1,5 @@
 import { useMutation, useQuery } from "convex/react";
 import { useRouter } from "expo-router";
-import { Spinner } from "heroui-native";
 import { useState, type JSX } from "react";
 
 import { api } from "@convex/_generated/api";
@@ -12,6 +11,7 @@ import { LogForm, type LinkableTask } from "@/components/logs/log-form";
 import { Screen } from "@/components/screen";
 import { useToast } from "@/components/ui/toast";
 import { useSignedInUser } from "@/lib/use-current-user";
+import { FormSkeleton } from "@/components/ui/skeleton";
 
 /**
  * Write or edit today's log (from the Logs tab). Loads today's log, if any, and the tasks you can
@@ -33,8 +33,8 @@ export default function WriteLogScreen(): JSX.Element {
 
   if (day === undefined || linkable === undefined) {
     return (
-      <Screen withHeader dialogTitle="Today's log">
-        <Spinner />
+      <Screen isForm title="Today's log">
+        <FormSkeleton />
       </Screen>
     );
   }
