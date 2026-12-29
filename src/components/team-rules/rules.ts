@@ -6,20 +6,28 @@ import type { SettingKey, SettingValue } from "@convex/lib/validators";
 export type TeamRule = FunctionReturnType<typeof api.settings.list>[number];
 export type Person = FunctionReturnType<typeof api.users.list>[number];
 
-/** The two team times, each a whole hour (Team rules, and their rows on Settings). */
+/** The two team times, each a whole hour (Team rules). */
 export type TimeKey = "morningDigestTime" | "dailyLogReminderTime";
 
-/** What each team time is for, shown on Team rules and in its sheet. */
+/** What each team time is for, shown in its sheet. */
 export const TIME_RULES: Record<TimeKey, { title: string; note: string }> = {
   morningDigestTime: {
-    title: "Morning digest",
-    note: "One push a day: tasks due soon, overdue ones, everything waiting on you, and a missing log.",
+    title: "Morning summary",
+    note: "One notification with what's due, late and waiting for you.",
   },
   dailyLogReminderTime: {
-    title: "Daily log reminder",
-    note: "Weekdays, a push for anyone whose log isn't in yet.",
+    title: "Log reminder",
+    note: "On weekdays, for anyone whose log isn't written yet.",
   },
 };
+
+/** Each rule as the page asks it (its card has the same title). */
+export const RULE_QUESTIONS = {
+  reviewer: "Who checks an admin's work?",
+  morningDigestTime: "When does the morning summary come?",
+  dailyLogReminderTime: "When does the log reminder come?",
+  lateWindow: "When does more time count as late?",
+} as const;
 
 /** The late-extension window's choices, in hours. */
 export const LATE_WINDOW_HOURS = [6, 12, 24, 48, 72] as const;

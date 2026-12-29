@@ -40,9 +40,8 @@ export function reviewerWarning(reviewer: Reviewer): string | undefined {
 }
 
 /**
- * The team's rules and the sheet that changes one, for the phone's Team rules, the website's,
- * and the website's Reminders: the rules as they stand, the admin task reviewer in words, and
- * `edit` (admins only: everyone else gets undefined, so nothing offers to change a rule). The
+ * The team's rules and the sheet that changes one, for Team rules: the rules as they stand, the
+ * admin task reviewer in words, and `edit` (admins only: everyone else gets undefined, so nothing offers to change a rule). The
  * server checks the change too (convex/settings.ts).
  */
 export function useTeamRules() {
@@ -64,15 +63,7 @@ export function useTeamRules() {
         ? reviewer.email !== ""
           ? reviewer.email
           : "Someone invited"
-        : "Not chosen";
-  const reviewerLine =
-    reviewer.kind === "person"
-      ? `${reviewer.person.title}${reviewer.person._id === me._id ? " · you" : ""}`
-      : reviewer.kind === "invited"
-        ? "Invited"
-        : isAdmin
-          ? "Tap to choose someone"
-          : "An admin chooses who";
+        : "Nobody yet";
 
   const edit = (what: RuleEditing) => (isAdmin && loaded ? () => setEditing(what) : undefined);
 
@@ -96,15 +87,11 @@ export function useTeamRules() {
     );
 
   return {
-    me,
     isAdmin,
     loaded,
     rules,
-    reviewer,
     reviewerName,
-    reviewerLine,
     warning: reviewerWarning(reviewer),
-    zone,
     lateHours,
     edit,
     overlay,
