@@ -64,6 +64,12 @@
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
-    }
+    },
+    "extra": {
+      "eas": {
+        "projectId": "78f74b6d-9eee-41c9-97c5-6a21df9f3232"
+      }
+    },
+    "owner": "xolace-inc-org"
   }
 }

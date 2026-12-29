@@ -19,13 +19,13 @@ stand until the team changes them.
   logs; code review, checking and feature stages.
 - **Phase 7 (notifications and release) is built but not released:** the app's name and ID (Cadence,
   `com.xolace.cadence`), admin-issued password reset codes, the pushes, the morning summary and the
-  weekday log reminder. No phone can get a push until the EAS project exists and its id is in
-  `app.json`.
+  weekday log reminder. No phone can get a push until there's a real build installed; Expo Go
+  can't.
 - **The redesign (Dec 2026)** is on `main`: every screen made simpler, five tabs (Board,
   Tasks, Talks, Logs, Profile), the new Talks tab, and an account people can edit. FEATURES.md
   describes it. The main flows were tested in a browser preview on 29 Dec; **the finished redesign
   still needs a walkthrough on real phones.**
-- **Not started:** the release itself (EAS project, app builds, a production Convex deployment)
+- **Not started:** the release itself (app builds, a production Convex deployment)
   and Phase 7's end-of-phase audit. The checklist is below.
 
 ## The docs
@@ -80,7 +80,7 @@ The new owner needs these from the project lead (none of it belongs in the repo)
 
 - [ ] Write access to the team's GitHub repo (see above).
 - [ ] A seat on the Convex team that owns the Cadence project.
-- [ ] The Expo account or organisation that will own the EAS project (builds, pushes).
+- [ ] A seat in the Expo organisation that owns the EAS project, `xolace-inc-org` (builds, pushes).
 - [ ] The team's Apple Developer account, for TestFlight.
 - [ ] For Android: a Google Play Console account to share the app, and a Firebase project, which
       Android pushes need.
@@ -95,9 +95,8 @@ In this order. The commands are in CLAUDE.md → How to run → Production.
    Look at what a preview can't show: pull to refresh, swiping cards closed, the keyboard, haptics.
 3. **The app icon** is done (29 Dec): the closing ring, on blue. Expo Go shows its own icon, so check it on
    the first real build: iPhone light, dark and tinted, Android, the loading screen, a notification.
-4. **The EAS project**, under the team's Expo organisation (`--account`), and its `eas.json`.
-   This writes the project id into `app.json` (`extra.eas.projectId`), which a phone needs
-   before it can register for pushes. The id isn't a secret; commit it.
+4. **The EAS project** exists (29 Dec): `@xolace-inc-org/cadence`, linked in `app.json`, with the build
+   profiles in `eas.json`. Still to do: its Convex URLs (CLAUDE.md → Production, step 2) and a first build.
 5. **A fresh production Convex deployment** (the project lead's call: the team signs up again
    there with new invites; dev stays the playground). Never switch demo data on there.
 6. **The app on phones:** iPhone through TestFlight, and an Android build (CLAUDE.md has the iPhone

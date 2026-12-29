@@ -489,15 +489,14 @@ Convex and EAS docs as you go: none of it has been run yet.
    Seed the real invites with `bunx convex run --prod seed:run "…"` (as in step 4 above) and send
    each person their code. Never set `CADENCE_DEMO` there. The production URL is on the Convex
    dashboard; keep it out of the repo.
-2. **EAS project:** `bunx eas-cli login`, then `bunx eas-cli init --account <the team's Expo
-organisation>` (creates the project under that account, not whoever is logged in, and
-   writes `extra.eas.projectId` into `app.json`; the phone needs it to register for pushes; it's
-   not a secret, so commit it) and `bunx eas-cli build:configure` (writes `eas.json`). Give the
-   production build its Convex URL as an EAS environment variable, not in `eas.json` (the repo
-   is public):
+2. **EAS project:** done (29 Dec 2026): `@xolace-inc-org/cadence`, its id in `app.json` (`owner`,
+   `extra.eas.projectId`; not a secret) and the build profiles in `eas.json`: `preview` (an Android
+   file to install directly) and `production`. You need `bunx eas-cli login` with an account in that
+   organisation. Still to do: give each environment its Convex URL as an EAS variable, not in
+   `eas.json` (the repo is public):
    `bunx eas-cli env:set --environment production --name EXPO_PUBLIC_CONVEX_URL --value <production URL> --visibility sensitive`
-   (`EXPO_PUBLIC_` values end up in the app, so not `secret`), and add
-   `"environment": "production"` to the production profile in `eas.json` so the build reads it.
+   (`EXPO_PUBLIC_` values end up in the app, so not `secret`), and the same for `preview` with the
+   dev deployment's.
 3. **iPhone:** `bunx eas-cli build --platform ios --profile production` (run it in a terminal you
    can answer: it sets up the certificates and the push key with the team's Apple Developer
    account), then `bunx eas-cli submit --platform ios` sends it to TestFlight. The App Store
