@@ -1,12 +1,24 @@
-import { modifyAccountCredentials } from "@convex-dev/auth/server";
+import {
+  getAuthSessionId,
+  invalidateSessions,
+  modifyAccountCredentials,
+  retrieveAccount,
+} from "@convex-dev/auth/server";
 import { v } from "convex/values";
 
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
-import { action, internalMutation, mutation, type MutationCtx } from "./_generated/server";
+import {
+  action,
+  internalMutation,
+  internalQuery,
+  mutation,
+  type ActionCtx,
+  type MutationCtx,
+} from "./_generated/server";
 import { findUserByEmail, normalizeEmail, revokeUserSessions } from "./lib/accounts";
 import { logActivity } from "./lib/activity";
-import { requireAdmin } from "./lib/auth";
+import { requireAdmin, requireUser } from "./lib/auth";
 import { MIN_PASSWORD_LENGTH, RESET_CODE, RESET_REJECTED_MESSAGE } from "./lib/constants";
 import { appError } from "./lib/errors";
 import { newInviteCode, normalizeInviteCode } from "./lib/inviteCodes";
@@ -195,6 +207,99 @@ export const resetWithCode = action({
       account: { id: used.email, secret: args.newPassword },
     });
     await ctx.runMutation(internal.passwords.finishReset, { userId: used.userId });
+    return null;
+  },
+});
+
+/** Who is calling, for the actions below (an action can't read the database itself). */
+export const caller = internalQuery({
+  args: {},
+  returns: v.object({ userId: v.id("users"), email: v.string() }),
+  handler: async (ctx) => {
+    const user = await requireUser(ctx);
+    return { userId: user._id, email: user.email };
+  },
+});
+
+/** Records a change to the caller's own password or sign-ins (admins see it; never the password). */
+export const recordOwnChange = internalMutation({
+  args: {
+    userId: v.id("users"),
+    action: v.union(v.literal("user.password_changed"), v.literal("user.signed_out_elsewhere")),
+  },
+  returns: v.null(),
+  handler: async (ctx, { userId, action: what }) => {
+    await logActivity(ctx, {
+      actorId: userId,
+      entityType: "user",
+      entityId: userId,
+      action: what,
+    });
+    return null;
+  },
+});
+
+/** Ends every session of the caller's except the one they're using. */
+async function endOtherSessions(ctx: ActionCtx, userId: Id<"users">): Promise<void> {
+  const sessionId = await getAuthSessionId(ctx);
+  await invalidateSessions(ctx, { userId, except: sessionId === null ? [] : [sessionId] });
+}
+
+/**
+ * Signed in, from Settings: change your own password. The current one is checked first, with the
+ * sign-in screen's limit on wrong tries, so a phone left unlocked isn't enough. Every other phone
+ * is signed out; this one stays.
+ */
+export const change = action({
+  args: { current: v.string(), next: v.string() },
+  returns: v.null(),
+  handler: async (ctx, { current, next }) => {
+    const { userId, email } = await ctx.runQuery(internal.passwords.caller, {});
+    if (next.length < MIN_PASSWORD_LENGTH) {
+      throw appError(
+        "INVALID_ARGUMENT",
+        `Use at least ${MIN_PASSWORD_LENGTH} characters for your new password.`
+      );
+    }
+    // Hashing a huge input is slow; nobody's password is this long.
+    if (next.length > 256 || current.length > 256) {
+      throw appError("INVALID_ARGUMENT", "Use at most 256 characters for your password.");
+    }
+    try {
+      await retrieveAccount(ctx, {
+        provider: "password",
+        account: { id: email, secret: current },
+      });
+    } catch (error) {
+      if (error instanceof Error && error.message.includes("TooManyFailedAttempts")) {
+        throw appError("INVALID_ARGUMENT", "Too many wrong tries. Wait a while, then try again.");
+      }
+      throw appError("INVALID_ARGUMENT", "That isn't your current password.");
+    }
+    await modifyAccountCredentials(ctx, {
+      provider: "password",
+      account: { id: email, secret: next },
+    });
+    await endOtherSessions(ctx, userId);
+    await ctx.runMutation(internal.passwords.recordOwnChange, {
+      userId,
+      action: "user.password_changed",
+    });
+    return null;
+  },
+});
+
+/** Signs the caller out on every other phone. */
+export const signOutElsewhere = action({
+  args: {},
+  returns: v.null(),
+  handler: async (ctx) => {
+    const { userId } = await ctx.runQuery(internal.passwords.caller, {});
+    await endOtherSessions(ctx, userId);
+    await ctx.runMutation(internal.passwords.recordOwnChange, {
+      userId,
+      action: "user.signed_out_elsewhere",
+    });
     return null;
   },
 });

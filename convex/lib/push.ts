@@ -2,16 +2,19 @@ import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { formatDeadline } from "./dates";
+import type { PushKind } from "./validators";
 
 /**
  * Pushes (Phase 7): a banner on a person's phone for the moments the team chose (CLAUDE.md →
  * Phase 7 decisions). A mutation queues them with `queuePush` once its change is made; an action
  * (convex/push.ts → send) delivers them through Expo's push service after the mutation commits,
- * so a change that fails sends nothing. Only active people with a phone registered get one, and
- * never the person who caused it.
+ * so a change that fails sends nothing. Only active people with a phone registered get one, never
+ * the person who caused it, and never a kind they turned off (`users.mutedPushes`).
  */
 
 export type PushMessage = {
+  /** Which switch in Settings → Notifications turns it off. */
+  kind: PushKind;
   title: string;
   body: string;
   /** Where tapping it goes in the app, e.g. "/tasks/<id>". */
@@ -27,7 +30,7 @@ export function isExpoPushToken(token: string): boolean {
 export async function queuePush(
   ctx: MutationCtx,
   recipients: Iterable<Id<"users"> | Doc<"users"> | undefined | null>,
-  message: PushMessage,
+  { kind, ...message }: PushMessage,
   { except }: { except?: Id<"users"> } = {}
 ): Promise<void> {
   const ids = new Set<Id<"users">>();
@@ -40,6 +43,7 @@ export async function queuePush(
   for (const id of ids) {
     const user = await ctx.db.get("users", id);
     if (user === null || !user.isActive || user.pushToken === undefined) continue;
+    if (user.mutedPushes?.includes(kind) === true) continue;
     messages.push({ to: user.pushToken, ...message });
   }
   if (messages.length === 0) return;
@@ -79,6 +83,7 @@ export async function pushNewPeople(
       ctx,
       [task.ownerId],
       {
+        kind: "tasks",
         title: "New task for you",
         body: `${clip(task.title)}${task.deadline !== undefined ? ` · due ${formatDeadline(task.deadline)}` : ""}`,
         url,
@@ -92,6 +97,7 @@ export async function pushNewPeople(
       ctx,
       [task.peerReviewerId],
       {
+        kind: "tasks",
         title: "You're reviewing a task",
         body: `${clip(task.title)}: you'll review ${firstName(owner, "the owner")}'s code before it's submitted.`,
         url,

@@ -25,27 +25,30 @@ import { loadUserDirectory, userSummaryValidator, type UserDirectory } from "./l
 
 /**
  * Reading the activity log (every change: who, what, when, before and after). Everyone sees it,
- * as everyone sees everything, except invite and password reset entries, which only admins see
+ * as everyone sees everything, except invite and password entries, which only admins see
  * (only admins see invites at all). The app turns each entry into a sentence
  * (src/components/activity/).
  */
 
 type ActivityFilter = FilterBuilder<NamedTableInfo<DataModel, "activity">>;
 
-/** Admins' business only: invites and password resets (convex/passwords.ts). */
+/** What happened to someone's password or sign-ins (convex/passwords.ts). */
+const ADMIN_ONLY_ACTIONS = [
+  "user.password_reset_issued",
+  "user.password_reset",
+  "user.password_changed",
+  "user.signed_out_elsewhere",
+] as const;
+
+/** Admins' business only: invites, passwords and sign-ins. */
 function hiddenFromMembers(entry: Doc<"activity">): boolean {
-  return (
-    entry.entityType === "invite" ||
-    entry.action === "user.password_reset_issued" ||
-    entry.action === "user.password_reset"
-  );
+  return entry.entityType === "invite" || ADMIN_ONLY_ACTIONS.some((a) => a === entry.action);
 }
 /** `hiddenFromMembers`, as a query filter: what a member may see. */
 function visibleToMembers(q: ActivityFilter): Expression<boolean> {
   return q.and(
     q.neq(q.field("entityType"), "invite"),
-    q.neq(q.field("action"), "user.password_reset_issued"),
-    q.neq(q.field("action"), "user.password_reset")
+    ...ADMIN_ONLY_ACTIONS.map((action) => q.neq(q.field("action"), action))
   );
 }
 

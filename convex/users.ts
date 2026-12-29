@@ -3,12 +3,18 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 
 import type { Doc } from "./_generated/dataModel";
-import { internalMutation, internalQuery, mutation, query } from "./_generated/server";
+import {
+  internalMutation,
+  internalQuery,
+  mutation,
+  query,
+  type QueryCtx,
+} from "./_generated/server";
 import { deleteSessionTokens, revokeUserSessions } from "./lib/accounts";
 import { logActivity } from "./lib/activity";
 import { countActiveAdmins, getCurrentUser, isAdmin, requireAdmin, requireUser } from "./lib/auth";
 import { appError } from "./lib/errors";
-import { roleValidator } from "./lib/validators";
+import { pushKindValidator, roleValidator } from "./lib/validators";
 
 /**
  * Whether an email already has a password account. Sign-up refuses those before Convex Auth
@@ -68,9 +74,11 @@ const publicUserValidator = v.object({
   role: roleValidator,
   isActive: v.boolean(),
   timezone: v.string(),
+  about: v.string(), // empty until they write one
+  picture: v.union(v.string(), v.null()), // its address; null: show their initials
 });
 
-function toPublicUser(user: Doc<"users">) {
+async function toPublicUser(ctx: QueryCtx, user: Doc<"users">) {
   return {
     _id: user._id,
     _creationTime: user._creationTime,
@@ -80,19 +88,26 @@ function toPublicUser(user: Doc<"users">) {
     role: user.role,
     isActive: user.isActive,
     timezone: user.timezone,
+    about: user.about ?? "",
+    picture: user.pictureId === undefined ? null : await ctx.storage.getUrl(user.pictureId),
   };
 }
 
 /**
  * The signed-in user, or null when signed out. Deliberately returns deactivated users
- * too (with `isActive: false`) so the app can explain why it is signing them out.
+ * too (with `isActive: false`) so the app can explain why it is signing them out. Only you see
+ * which notifications you turned off.
  */
 export const me = query({
   args: {},
-  returns: v.union(v.null(), publicUserValidator),
+  returns: v.union(
+    v.null(),
+    publicUserValidator.extend({ mutedPushes: v.array(pushKindValidator) })
+  ),
   handler: async (ctx) => {
     const user = await getCurrentUser(ctx);
-    return user === null ? null : toPublicUser(user);
+    if (user === null) return null;
+    return { ...(await toPublicUser(ctx, user)), mutedPushes: user.mutedPushes ?? [] };
   },
 });
 
@@ -103,7 +118,8 @@ export const list = query({
   handler: async (ctx) => {
     await requireUser(ctx);
     const users = await ctx.db.query("users").take(500);
-    return users.map(toPublicUser).sort((a, b) => a.name.localeCompare(b.name));
+    const people = await Promise.all(users.map((user) => toPublicUser(ctx, user)));
+    return people.sort((a, b) => a.name.localeCompare(b.name));
   },
 });
 
