@@ -518,6 +518,10 @@ Convex and EAS docs as you go: none of it has been run yet.
    `bunx eas-cli env:set --environment production --name EXPO_PUBLIC_CONVEX_URL --value <production URL> --visibility sensitive`
    (`EXPO_PUBLIC_` values end up in the app, so not `secret`), and the same for `preview` with the
    dev deployment's.
+   **Android pushes** go through Firebase (project linked 29 Dec 2026). Its private key is on Expo (project
+   → Credentials → Android → FCM V1), and `google-services.json` reaches each build as the EAS file
+   variable `GOOGLE_SERVICES_JSON`, which `app.config.ts` adds to `app.json`. Git ignores both files:
+   never commit them. The keystore is on Expo too: never make a second one, or updates won't install.
 3. **iPhone:** `bunx eas-cli build --platform ios --profile production` (run it in a terminal you
    can answer: it sets up the certificates and the push key with the team's Apple Developer
    account), then `bunx eas-cli submit --platform ios` sends it to TestFlight. The App Store

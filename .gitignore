@@ -45,3 +45,7 @@ yarn-error.*
 
 # Convex Auth signing keys (scripts/generate-auth-keys.mjs) — never commit
 .auth-keys/
+
+# Firebase (Android pushes): the settings file, and the private key, never in the repo
+google-services.json
+*firebase-adminsdk*.json

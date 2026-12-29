@@ -82,8 +82,8 @@ The new owner needs these from the project lead (none of it belongs in the repo)
 - [ ] A seat on the Convex team that owns the Cadence project.
 - [ ] A seat in the Expo organisation that owns the EAS project, `xolace-inc-org` (builds, pushes).
 - [ ] The team's Apple Developer account, for TestFlight.
-- [ ] For Android: a Google Play Console account to share the app, and a Firebase project, which
-      Android pushes need.
+- [ ] For Android: a Google Play Console account to share the app. (The Firebase project that carries
+      its notifications is set up: CLAUDE.md → Production, step 2.)
 - [ ] The "System audit" doc, where the end-of-phase audits for Phases 3 to 6 are written up.
 
 ## Finishing Phase 7
