@@ -30,7 +30,7 @@ stand until the team changes them.
   first one, and `teams:inviteSuperAdmin` says who runs Cadence (CLAUDE.md → How to run, step 7); Teams,
   where they're created, paused and closed; the steps a head follows to set up; and a level for each
   part of what each person can do. Still to do: a walkthrough on real phones, then merge.
-- **Not started:** the release itself (app builds, filling the production Convex deployment)
+- **Not started:** the release itself (the TestFlight build; the production Convex deployment is ready)
   and Phase 7's end-of-phase audit. The checklist is below.
 
 ## The docs
@@ -76,7 +76,7 @@ reads the same for a person.
   testing (1 Dec); switch it back to member if it shouldn't stay one.
 - **Before the project lead leaves the Convex team,** check with Convex what happens to their dev
   deployment, or wait until production is live: the team's data so far is on it.
-- **Production is made but empty.** It will be a fresh deployment the team signs up to again
+- **Production is live, with its own accounts** (TestFlight builds use it). It is a fresh deployment the team signs up to again
   (Finishing Phase 7, step 5).
 
 ## Access to hand over
@@ -102,7 +102,7 @@ In this order. The commands are in CLAUDE.md → How to run → Production.
    the first real build: iPhone light, dark and tinted, Android, the loading screen, a notification.
 4. **The EAS project** exists (29 Dec): `@xolace-inc-org/cadence`, linked in `app.json`, with the build
    profiles in `eas.json`. Its Convex URLs are set too. Still to do: a first build.
-5. **A fresh production Convex deployment** (the project lead's call: the team signs up again
+5. **A fresh production Convex deployment** is live (29 Dec; the project lead's call: the team signs up again
    there with new invites; dev stays the playground). Never switch demo data on there.
 6. **The app on phones:** iPhone through TestFlight, and an Android build (CLAUDE.md has the iPhone
    commands; the Android ones still have to be worked out). Both use the production Convex URL.

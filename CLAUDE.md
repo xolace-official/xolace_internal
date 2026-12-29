@@ -473,8 +473,8 @@ lead's "System audit" doc).
   remote, so check `git remote -v` before pushing. The old repo keeps the earlier phase branches
   as history. The repos are public (see Definition of done, step 3).
 - **Convex:** each person gets their own dev deployment; the team's shared data so far is on the
-  project lead's (docs/HANDOVER.md → Convex deployments). Production exists but is
-  empty: nothing has been deployed to it yet.
+  project lead's (docs/HANDOVER.md → Convex deployments). Production is live
+  (29 Dec 2026) and is for TestFlight builds only; it has its own accounts.
 - **Branches:** one per phase, `cadence-phase-N`, cut from `main`. A screen or a batch of fixes
   gets its own branch on top (`cadence-phase-N-<screen>screen`, `-fixes`, `-audit`), folded back
   into the phase branch when done. A ticked phase goes into `main`.
@@ -542,9 +542,9 @@ lead's "System audit" doc).
   restart Expo Go, or reinstall it: it's the app, not the code.
 - `bun run test` (Vitest + convex-test), `bun run lint`, `bun run typecheck`, `bun run format`.
 
-**Production** (not set up yet; the project lead's plan, 14 Nov: a **fresh** deployment the team
+**Production** (the server was set up 29 Dec 2026, step 1; the iPhone build is still to do; the project lead's plan, 14 Nov: a **fresh** deployment the team
 signs up to again, with new invites; dev stays the playground). Check each step against the
-Convex and EAS docs as you go: none of it has been run yet.
+Convex and EAS docs as you go: only step 1 has been run (its first person was invited with `teams:inviteSuperAdmin --prod`, not the seed).
 
 1. **Convex:** `bunx convex deploy` pushes `convex/` to the project's production deployment
    (with `.env.local` pointing at dev, that's its default target; it asks first). New signing
