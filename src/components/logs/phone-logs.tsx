@@ -9,11 +9,12 @@ import { addDays, isWeekendDate } from "@convex/lib/dates";
 
 import { timeShort } from "@/components/activity/describe";
 import { usePageSize } from "@/components/ui/detail-page";
+import { EmptyState } from "@/components/ui/empty-state";
 import { LineList, type Line } from "@/components/ui/line-list";
 import { Page } from "@/components/ui/page";
-import { PillButton } from "@/components/ui/pill-button";
 import { Section } from "@/components/ui/section";
 import { ListSkeleton } from "@/components/ui/skeleton";
+import { symbols } from "@/components/ui/sym";
 import { fonts, usePageColors } from "@/components/ui/theme";
 import { useSignedInUser } from "@/lib/use-current-user";
 
@@ -24,8 +25,8 @@ import { entriesOf, useHistoryWindow, WINDOW_DAYS } from "./use-history";
 
 /**
  * The Logs tab: pick a day (four weeks of them, today first in view), see everyone's log for it.
- * Someone's row opens their whole log in a card. Today's own log is the page's one main button
- * until it's written; after that, your row opens it, with Edit.
+ * Someone's row opens their whole log in a card. Until you've written today's, asking for it takes
+ * your row's place, in the middle of the page; after that, your row opens it, with Edit.
  */
 export function PhoneLogs(): JSX.Element {
   const user = useSignedInUser();
@@ -50,7 +51,6 @@ export function PhoneLogs(): JSX.Element {
     { length: WINDOW_DAYS },
     (_, i) => addDays(today, i - WINDOW_DAYS + 1) ?? today
   );
-  const wroteToday = myDays.get(today)?.log != null;
 
   const write = () => router.push("/logs/write");
   const openLogs = (userId: string) =>
@@ -74,7 +74,6 @@ export function PhoneLogs(): JSX.Element {
       isLate: missed || Boolean(log?.blockers),
       onPress: () => {
         if (log) setOpenId(who._id);
-        else if (isYou && isToday) write();
         else openLogs(who._id);
       },
     };
@@ -83,17 +82,13 @@ export function PhoneLogs(): JSX.Element {
   const people = [...(day?.people ?? [])].sort(
     (a, b) => Number(b.user._id === user._id) - Number(a.user._id === user._id)
   );
+  // Today's still to write: asked for instead of a row saying so.
+  const needsMine = isToday && people.some((p) => p.user._id === user._id && !p.log);
+  const listed = needsMine ? people.filter((p) => p.user._id !== user._id) : people;
   const opened = people.find((person) => person.user._id === openId);
 
   return (
-    <Page
-      title="Logs"
-      footer={
-        isToday && mine && !wroteToday ? (
-          <PillButton label={isWeekend ? "Add a line" : "Write today's log"} onPress={write} />
-        ) : undefined
-      }
-    >
+    <Page title="Logs">
       <View style={{ gap: 26 }}>
         <DayStrip
           days={days}
@@ -106,28 +101,45 @@ export function PhoneLogs(): JSX.Element {
         {day === undefined ? (
           <ListSkeleton />
         ) : (
-          <Section
-            title={dayName(date, today, now)}
-            aside={
-              people.length === 0
-                ? undefined
-                : `${people.filter((person) => person.log).length} of ${people.length} wrote`
-            }
-          >
-            <LineList
-              key={date}
-              lines={people.map(toLine)}
-              shown={6}
-              empty="Nobody was on Cadence yet that day."
-            />
-            {isWeekend && people.length > 0 ? (
-              <Text
-                style={{ marginTop: 8, fontFamily: fonts.medium, fontSize: 14, color: c.muted }}
-              >
-                Weekends are optional.
-              </Text>
+          <>
+            {needsMine ? (
+              <EmptyState
+                symbol={symbols.write}
+                title={isWeekend ? "It's the weekend" : "You haven't written today"}
+                text={
+                  isWeekend
+                    ? "Logs are optional today. Add a line if you did something."
+                    : "A few words on what you did. You can change it until the day ends."
+                }
+                action={{ label: isWeekend ? "Add a line" : "Write today's log", onPress: write }}
+                fillsPage={listed.length === 0}
+              />
             ) : null}
-          </Section>
+            {needsMine && listed.length === 0 ? null : (
+              <Section
+                title={dayName(date, today, now)}
+                aside={
+                  people.length === 0
+                    ? undefined
+                    : `${people.filter((person) => person.log).length} of ${people.length} wrote`
+                }
+              >
+                <LineList
+                  key={date}
+                  lines={listed.map(toLine)}
+                  shown={6}
+                  empty="Nobody was on Cadence yet that day."
+                />
+                {isWeekend && !needsMine && people.length > 0 ? (
+                  <Text
+                    style={{ marginTop: 8, fontFamily: fonts.medium, fontSize: 14, color: c.muted }}
+                  >
+                    Weekends are optional.
+                  </Text>
+                ) : null}
+              </Section>
+            )}
+          </>
         )}
       </View>
       {opened?.log ? (

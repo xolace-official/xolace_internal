@@ -93,8 +93,8 @@ export default function ProfileScreen(): JSX.Element {
         </View>
 
         <View style={{ flexDirection: "row", gap: 16 }}>
-          <Card label={`My logs. ${logged.size} written this week.`} onPress={myLogs}>
-            <View style={{ alignItems: "center", paddingVertical: 24, gap: 18 }}>
+          <Card hasArrow label={`My logs. ${logged.size} written this week.`} onPress={myLogs}>
+            <View style={{ alignItems: "center", paddingTop: 36, paddingBottom: 22, gap: 16 }}>
               {/* This week's weekdays: a full bar for each day with a log. */}
               <View style={{ flexDirection: "row", alignItems: "center", gap: 6, height: 44 }}>
                 {week.slice(0, 5).map((date) => (
@@ -113,10 +113,11 @@ export default function ProfileScreen(): JSX.Element {
             </View>
           </Card>
           <Card
+            hasArrow
             label={`Team. ${team.length} people.`}
             onPress={() => router.push("/settings/people")}
           >
-            <View style={{ alignItems: "center", paddingVertical: 24, gap: 18 }}>
+            <View style={{ alignItems: "center", paddingTop: 36, paddingBottom: 22, gap: 16 }}>
               {everyone === undefined ? (
                 <Skeleton>
                   <Bone width={92} height={44} />
@@ -139,7 +140,14 @@ export default function ProfileScreen(): JSX.Element {
               label={wroteToday ? "Today's log is written. Opens your logs." : "Write today's log"}
               onPress={wroteToday ? myLogs : () => router.push("/logs/write")}
             >
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 18, padding: 22 }}>
+              <View
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 18,
+                  padding: 22,
+                }}
+              >
                 <Sym symbol={wroteToday ? symbols.check : symbols.write} size={28} color={c.text} />
                 <View style={{ flex: 1, gap: 2 }}>
                   <Text style={cardTitle}>

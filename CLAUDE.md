@@ -42,7 +42,7 @@ src/app/                 Expo Router routes
   (app)/features/ tasks/ talks/ logs/ board/ activity.tsx settings/   Pages and modal forms
 src/components/
   ui/                    The kit. Pages: page, detail-page, section, line-list, see-all, tabs.
-                         Rows: list-row, tick, people-stack, progress-ring, progress-bar. Cards:
+                         Rows: list-row, tick, people-stack, progress-ring, progress-bar, empty-state. Cards:
                          sheet + sheet-header, save-sheet, action-sheet, confirm-dialog (yes or no),
                          popup-menu, select-list. Loading: skeleton, pull-to-refresh, spinner.
                          Buttons: pill-button (PillButton, PillRow, LinkButton), round-button.
@@ -360,7 +360,7 @@ Aliases: `@/…` → `src/…`, `@convex/…` → `convex/…` (e.g. `@convex/_g
   not done come first ("Bring up next time"), then the talks. A point opens the `PointSheet`: make it a
   task, write down what was decided, or drop it with a reason; one that is a task opens the task.
 - **Tabs:** Board, Tasks, Talks, Logs, Profile (last). Settings is a row on Profile
-  (`settings/index.tsx`). A choice from a list is a `PopupMenu` (`ui/popup-menu.tsx`); rows are `ListRow`.
+  (`settings/index.tsx`). A choice from a list is a `PopupMenu` (`ui/popup-menu.tsx`); rows are `ListRow`. What opens says so: a row ends in ›, and Profile's My logs and Team cards have ↗ (`Card`'s `hasArrow`).
 - **Settings** is a list of topics (`settings/index.tsx`), after WhatsApp: you, Notifications, Theme, Privacy and
   security, Data and storage, Help, About. Rows are `SettingRow` / `SwitchRow`
   (`components/settings/setting-row.tsx`). Account: tap a line to change it (`account-sheets.tsx`).
@@ -473,7 +473,8 @@ lead's "System audit" doc).
   remote, so check `git remote -v` before pushing. The old repo keeps the earlier phase branches
   as history. The repos are public (see Definition of done, step 3).
 - **Convex:** each person gets their own dev deployment; the team's shared data so far is on the
-  project lead's (docs/HANDOVER.md → Convex deployments). Production doesn't exist yet.
+  project lead's (docs/HANDOVER.md → Convex deployments). Production exists but is
+  empty: nothing has been deployed to it yet.
 - **Branches:** one per phase, `cadence-phase-N`, cut from `main`. A screen or a batch of fixes
   gets its own branch on top (`cadence-phase-N-<screen>screen`, `-fixes`, `-audit`), folded back
   into the phase branch when done. A ticked phase goes into `main`.
@@ -557,8 +558,9 @@ Convex and EAS docs as you go: none of it has been run yet.
 2. **EAS project:** done (29 Dec 2026): `@xolace-inc-org/cadence`, its id in `app.json` (`owner`,
    `extra.eas.projectId`; not a secret) and the build profiles in `eas.json`: `preview` (an Android
    file to install directly) and `production`. You need `bunx eas-cli login` with an account in that
-   organisation. Still to do: give each environment its Convex URL as an EAS variable, not in
-   `eas.json` (the repo is public):
+   organisation. Each environment has its Convex URL as an EAS variable (`production`: production's; `preview` and
+   `development`: dev's), not in
+   `eas.json` (the repo is public). To change one:
    `bunx eas-cli env:set --environment production --name EXPO_PUBLIC_CONVEX_URL --value <production URL> --visibility sensitive`
    (`EXPO_PUBLIC_` values end up in the app, so not `secret`), and the same for `preview` with the
    dev deployment's.

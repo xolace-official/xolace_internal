@@ -1,15 +1,18 @@
 import type { JSX, ReactNode } from "react";
-import { Pressable } from "react-native";
+import { Pressable, View } from "react-native";
 
+import { Sym, symbols } from "./sym";
 import { usePageColors } from "./theme";
 
-/** A raised card on the page, which opens something. It fills its row. */
+/** A raised card on the page, which opens something. It fills its row. `hasArrow`: an arrow in its corner says so. */
 export function Card({
   label,
+  hasArrow = false,
   onPress,
   children,
 }: {
   label: string;
+  hasArrow?: boolean;
   onPress: () => void;
   children: ReactNode;
 }): JSX.Element {
@@ -30,6 +33,11 @@ export function Card({
       })}
     >
       {children}
+      {hasArrow ? (
+        <View style={{ position: "absolute", top: 14, right: 14, pointerEvents: "none" }}>
+          <Sym symbol={symbols.arrowUpRight} size={15} color={c.muted} weight="semibold" />
+        </View>
+      ) : null}
     </Pressable>
   );
 }
