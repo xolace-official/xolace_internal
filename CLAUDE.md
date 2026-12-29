@@ -557,7 +557,8 @@ Convex and EAS docs as you go: only step 1 has been run (its first person was in
    For emails, set `RESEND_API_KEY` and `RESEND_FROM_EMAIL` there too.
 2. **EAS project:** done (29 Dec 2026): `@xolace-inc-org/cadence`, its id in `app.json` (`owner`,
    `extra.eas.projectId`; not a secret) and the build profiles in `eas.json`: `preview` (an Android
-   file to install directly) and `production`. You need `bunx eas-cli login` with an account in that
+   file to install directly), `production` (for the stores) and `production-apk` (production's server, as an Android
+   file to install directly). You need `bunx eas-cli login` with an account in that
    organisation. Each environment has its Convex URL as an EAS variable (`production`: production's; `preview` and
    `development`: dev's), not in
    `eas.json` (the repo is public). To change one:
