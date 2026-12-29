@@ -143,7 +143,7 @@ The server enforces all of this, not only the screens.
 ## Coming next
 
 - **To release:** the app builds (TestFlight, and the same for Android), a fresh live copy of the
-  server with new invites, an app icon, and a last walkthrough. The steps are in
+  server with new invites, and a last walkthrough. The steps are in
   [HANDOVER.md](HANDOVER.md).
 - **Later:** meetings in the app, with an AI summary and translation that turn what was said into
   points; a team health page; GitHub links on code tasks.

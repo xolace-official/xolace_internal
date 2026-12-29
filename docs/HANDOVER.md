@@ -25,8 +25,8 @@ stand until the team changes them.
   Tasks, Talks, Logs, Profile), the new Talks tab, and an account people can edit. FEATURES.md
   describes it. The main flows were tested in a browser preview on 29 Dec; **the finished redesign
   still needs a walkthrough on real phones.**
-- **Not started:** the release itself (EAS project, app builds, a production Convex deployment), a real
-  app icon (it's a blank placeholder), and Phase 7's end-of-phase audit. The checklist is below.
+- **Not started:** the release itself (EAS project, app builds, a production Convex deployment)
+  and Phase 7's end-of-phase audit. The checklist is below.
 
 ## The docs
 
@@ -93,7 +93,8 @@ In this order. The commands are in CLAUDE.md → How to run → Production.
 1. **Get running** (CLAUDE.md → How to run, and Convex deployments above).
 2. **Try the redesign on phones** in Expo Go, an iPhone and an Android, as an admin and as a member.
    Look at what a preview can't show: pull to refresh, swiping cards closed, the keyboard, haptics.
-3. **A real app icon** (`assets/images/icon.png` and `adaptive-icon.png`).
+3. **The app icon** is done (29 Dec): the closing ring, on blue. Expo Go shows its own icon, so check it on
+   the first real build: iPhone light, dark and tinted, Android, the loading screen, a notification.
 4. **The EAS project**, under the team's Expo organisation (`--account`), and its `eas.json`.
    This writes the project id into `app.json` (`extra.eas.projectId`), which a phone needs
    before it can register for pushes. The id isn't a secret; commit it.

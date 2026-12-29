@@ -102,7 +102,8 @@ convex/                  Backend (deployed by `bunx convex dev`)
   test.setup.ts          Test helpers (never deployed: two dots in the name)
 assets/fonts/            Montserrat (5 weights) and Anton (the holo card's wordmark), SIL OFL —
                          licences alongside; loaded in the root layout with expo-font
-scripts/                 generate-auth-keys.mjs, generate-route-types.mjs
+scripts/                 generate-auth-keys.mjs, generate-route-types.mjs,
+                         generate-icons.mjs (draws every app icon, the closing ring, into assets/images/)
 docs/                    HANDOVER.md (start here), REQUIREMENTS.md (the original spec),
                          FEATURES.md (what's built, in plain language)
 ```
