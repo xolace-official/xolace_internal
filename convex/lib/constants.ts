@@ -91,3 +91,6 @@ export const PICTURE_LIMITS = {
   types: ["image/jpeg", "image/png", "image/webp"],
   bytes: 8 * 1024 * 1024,
 } as const;
+
+/** Finishing your profile without a picture (shared with the app). */
+export const PICTURE_NEEDED_MESSAGE = "Add a picture of you first.";

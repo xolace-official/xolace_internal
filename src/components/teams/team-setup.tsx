@@ -3,7 +3,7 @@ import { useState, type JSX, type ReactNode } from "react";
 import { View } from "react-native";
 
 import { api } from "@convex/_generated/api";
-import { PROFILE_LIMITS, TEAM_LIMITS } from "@convex/lib/constants";
+import { PICTURE_NEEDED_MESSAGE, PROFILE_LIMITS, TEAM_LIMITS } from "@convex/lib/constants";
 
 import { useIsOffline } from "@/components/offline-banner";
 import { InviteSheet } from "@/components/people/invite-sheet";
@@ -50,9 +50,15 @@ export function TeamSetup({ team }: { team: NonNullable<CurrentUser["team"]> }):
         key="you"
         at={2}
         title="Your profile"
-        subtitle="This is you. Your team comes next."
+        subtitle="This is you: add a picture and what you do. Your team comes next."
         button="Next"
-        problem={title.trim() === "" ? "Say what you do, e.g. CEO." : null}
+        problem={
+          user.picture === null
+            ? PICTURE_NEEDED_MESSAGE
+            : title.trim() === ""
+              ? "Say what you do, e.g. CEO."
+              : null
+        }
         onSave={() => saveProfile({ title, about })}
         onSaved={() => setStep(3)}
       >

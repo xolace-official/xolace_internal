@@ -55,11 +55,11 @@ Cadence is invite-only.
   It opens the app with their email and code filled in; the code is in the email too, to type by
   hand. If the email can't be sent, the admin sees that and shares the code themselves.
 - **I have an invite:** your email and the invite code (pasting the whole message works), then your
-  name and a password. Then **Finish your profile**, once: a picture, what you do and a line about
-  you, or Skip for now. A code works once, for 14 days. If anything doesn't match, the answer is always
+  name and a password. Then **Finish your profile**, once: a picture (needed, so the team
+  knows who's who), what you do and a line about you. A code works once, for 14 days. If anything doesn't match, the answer is always
   the same, so nobody can find out who was invited.
 - **A new team's head** gets a different email. Its button starts four short steps: their account (the
-  email is settled, their name is filled in and can be changed), their own profile, the team's profile
+  email is settled, their name is filled in and can be changed), their own profile (with a picture), the team's profile
   (logo, name, what it does), and how to reach the team. Each step is saved, so they can stop and carry
   on later. Until it's finished they can't open the app or invite anyone. Then: invite your people, or
   go to the Board.

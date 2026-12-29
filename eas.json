@@ -5,6 +5,7 @@
   },
   "build": {
     "preview": {
+      "channel": "preview",
       "distribution": "internal",
       "environment": "preview",
       "android": {
@@ -12,8 +13,14 @@
       }
     },
     "production": {
+      "channel": "production",
       "environment": "production",
-      "autoIncrement": true
+      "autoIncrement": true,
+      "android": {
+        "env": {
+          "GRADLE_OPTS": "-Dorg.gradle.jvmargs=\"-XX:MaxMetaspaceSize=1g -Xmx4g -Dfile.encoding=UTF-8\" -Dorg.gradle.parallel=true -Dorg.gradle.workers.max=2 -Dorg.gradle.daemon=false"
+        }
+      }
     },
     "production-apk": {
       "extends": "production",

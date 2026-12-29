@@ -18,7 +18,7 @@ import { TEAM_LIMITS } from "./lib/constants";
 import { appError } from "./lib/errors";
 import { checkPicture } from "./lib/files";
 import { makeHead } from "./lib/heads";
-import { changeDetails } from "./lib/profile";
+import { changeDetails, requirePicture } from "./lib/profile";
 import { oneLine } from "./lib/tasks";
 import { inTeam } from "./lib/teams";
 
@@ -244,6 +244,7 @@ export const saveProfile = mutation({
   handler: async (ctx, args) => {
     const { user, team } = await requireHead(ctx, ["setup"]);
     if (args.title.trim() === "") throw appError("INVALID_ARGUMENT", "Say what you do.");
+    requirePicture(user);
     await changeDetails(ctx, user, args);
     await reachStep(ctx, team, 3);
     return null;

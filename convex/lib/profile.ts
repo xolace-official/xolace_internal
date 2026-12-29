@@ -1,7 +1,7 @@
 import type { Doc } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { diffFields, logActivity } from "./activity";
-import { PROFILE_LIMITS } from "./constants";
+import { PICTURE_NEEDED_MESSAGE, PROFILE_LIMITS } from "./constants";
 import { appError } from "./errors";
 import { oneLine } from "./tasks";
 
@@ -33,4 +33,9 @@ export async function changeDetails(
     action: "user.profile_changed",
     ...changed,
   });
+}
+
+/** Joining needs a picture, so the team can tell who's who. */
+export function requirePicture(user: Doc<"users">): void {
+  if (user.pictureId === undefined) throw appError("INVALID_ARGUMENT", PICTURE_NEEDED_MESSAGE);
 }

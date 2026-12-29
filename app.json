@@ -3,6 +3,12 @@
     "name": "Cadence",
     "slug": "cadence",
     "version": "1.0.0",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/78f74b6d-9eee-41c9-97c5-6a21df9f3232"
+    },
     "platforms": ["ios", "android"],
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",

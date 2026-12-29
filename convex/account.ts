@@ -10,7 +10,7 @@ import { checkPicture } from "./lib/files";
 import { normalizeInviteCode } from "./lib/inviteCodes";
 import { hashCode } from "./lib/oneTimeCodes";
 import { clip, firstName, queuePush } from "./lib/push";
-import { changeDetails } from "./lib/profile";
+import { changeDetails, requirePicture } from "./lib/profile";
 import { cleanText } from "./lib/tasks";
 import { pushKindValidator, taskStatusValidator } from "./lib/validators";
 
@@ -36,8 +36,8 @@ export const update = mutation({
 });
 
 /**
- * "Finish your profile", shown once after joining: saves what they wrote (nothing, when they skip
- * it) and doesn't show again. That it was shown is only for their own app, so it writes no activity
+ * "Finish your profile", shown once after joining: needs a picture, saves what they
+ * wrote and doesn't show again. That it was shown is only for their own app, so it writes no activity
  * entry; what they changed does.
  */
 export const finishProfile = mutation({
@@ -45,6 +45,7 @@ export const finishProfile = mutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     const user = await requireAccount(ctx);
+    if (user.needsProfile === true) requirePicture(user);
     await changeDetails(ctx, user, args);
     if (user.needsProfile !== undefined) {
       await ctx.db.patch("users", user._id, { needsProfile: undefined });

@@ -3,13 +3,13 @@ import { useState, type JSX } from "react";
 import { View } from "react-native";
 
 import { api } from "@convex/_generated/api";
-import { PROFILE_LIMITS } from "@convex/lib/constants";
+import { PICTURE_NEEDED_MESSAGE, PROFILE_LIMITS } from "@convex/lib/constants";
 
 import { useIsOffline } from "@/components/offline-banner";
 import { Field } from "@/components/planning/field";
 import { FormError } from "@/components/planning/form-error";
 import { Page } from "@/components/ui/page";
-import { LinkButton, PillButton } from "@/components/ui/pill-button";
+import { PillButton } from "@/components/ui/pill-button";
 import { OFFLINE_SAVE_MESSAGE } from "@/components/ui/use-sheet-actions";
 import { getErrorMessage } from "@/lib/errors";
 import { useSignedInUser } from "@/lib/use-current-user";
@@ -18,8 +18,8 @@ import { DETAILS } from "./account-sheets";
 import { YourPicture } from "./your-picture";
 
 /**
- * The last step of joining, shown once instead of the app: a picture, what you do and a line about
- * you, all optional. Done or Skip, the server remembers, and the Board takes its place.
+ * The last step of joining, shown once instead of the app: a picture (needed), what you do and a
+ * line about you. Once it's done the server remembers, and the Board takes its place.
  */
 export function FinishProfile(): JSX.Element {
   const user = useSignedInUser();
@@ -30,8 +30,12 @@ export function FinishProfile(): JSX.Element {
   const [error, setError] = useState<string | null>(null);
   const [isBusy, setIsBusy] = useState(false);
 
-  async function leave(details: { title?: string; about?: string }) {
+  async function done() {
     if (isBusy) return;
+    if (user.picture === null) {
+      setError(PICTURE_NEEDED_MESSAGE);
+      return;
+    }
     if (isOffline) {
       setError(OFFLINE_SAVE_MESSAGE);
       return;
@@ -40,7 +44,7 @@ export function FinishProfile(): JSX.Element {
     setIsBusy(true);
     try {
       // The page goes away by itself once the server has it.
-      await finish(details);
+      await finish({ title, about });
     } catch (e) {
       setError(getErrorMessage(e));
       setIsBusy(false);
@@ -51,7 +55,7 @@ export function FinishProfile(): JSX.Element {
     <Page
       isForm
       title="Finish your profile"
-      subtitle="So your team knows who you are. You can change it later in Account."
+      subtitle="Add a picture so your team knows who you are. You can change it later in Account."
       footer={
         <View style={{ gap: 6 }}>
           {error !== null ? (
@@ -59,12 +63,7 @@ export function FinishProfile(): JSX.Element {
               <FormError message={error} />
             </View>
           ) : null}
-          <PillButton
-            label="Done"
-            isLoading={isBusy}
-            onPress={() => void leave({ title, about })}
-          />
-          <LinkButton label="Skip for now" onPress={() => void leave({})} />
+          <PillButton label="Done" isLoading={isBusy} onPress={() => void done()} />
         </View>
       }
     >

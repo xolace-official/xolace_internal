@@ -136,3 +136,11 @@ export async function expectAppError(promise: Promise<unknown>, code: AppErrorCo
   expect(data?.code).toBe(code);
   return data;
 }
+
+/** Gives someone a picture, which finishing their profile needs. */
+export async function givePicture(t: TestConvex, userId: Id<"users">): Promise<void> {
+  await t.run(async (ctx) => {
+    const pictureId = await ctx.storage.store(new Blob(["me"], { type: "image/png" }));
+    await ctx.db.patch("users", userId, { pictureId });
+  });
+}

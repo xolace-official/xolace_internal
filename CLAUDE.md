@@ -255,8 +255,8 @@ Aliases: `@/…` → `src/…`, `@convex/…` → `convex/…` (e.g. `@convex/_g
   - Pictures: `scripts/generate-email-art.mjs` draws them into `lib/emailArt.ts`, served at `/email/<name>.png`.
     The logo comes from the team's Cloudinary: white on the blue row, blue on the grey footer.
 - **Finish your profile:** `createUserFromInvite` sets `users.needsProfile`; while it's set, the
-  signed-in layout shows `FinishProfile` instead of the app, until `account.finishProfile` (Done or Skip)
-  clears it. People who joined before it existed never see it.
+  signed-in layout shows `FinishProfile` instead of the app, until `account.finishProfile` clears it. It needs a picture
+  (`requirePicture`, `convex/lib/profile.ts`; the head's `myTeam.saveProfile` too), so there is no Skip. People who joined before it existed never see it.
 - **Daily logs (Phase 5):** one per person per GMT day (`dailyLogs`), written for **today only**
   (the app sends the date it shows; an ended day is refused as locked) and only your own. Edits
   until the day ends (at most `DAILY_LOG_LIMITS.edits` = 50 edits: each is an activity entry),
@@ -577,6 +577,19 @@ Convex and EAS docs as you go: only step 1 has been run (its first person was in
    tester group of its own ("Team (Expo)"). The App Store
    Connect record needs a name no other app uses; if "Cadence" is taken, use another there (the
    name on the phone stays Cadence).
+
+**Over-the-air updates** (`expo-updates`; the team's call, 29 Dec 2026): only when the team asks for one, for
+the changes they name; never as part of a commit or a merge.
+
+- `bunx eas-cli update --channel production --environment production --message "…"` sends the app's code and
+  pictures to phones that have a `production` or `production-apk` build; `--channel preview --environment preview`
+  to preview builds. Phones fetch it when Cadence opens and show it the next time it opens.
+- It sends everything in the working folder, so commit first and check nothing else is waiting to go.
+- It reaches only builds with the same `version` (`runtimeVersion` is `appVersion`). Anything native (a package with
+  native code, an Expo SDK upgrade, icons, permissions, `app.json` settings) needs a new build, with a higher
+  `version` in `app.json`, or an update could crash the old one. Builds made before 29 Dec's `expo-updates` can't
+  receive any.
+- Server changes go out with `convex deploy`, before the update that needs them.
 
 ## Phases
 

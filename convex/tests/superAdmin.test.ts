@@ -5,6 +5,7 @@ import type { Id } from "../_generated/dataModel";
 import {
   createTestConvex,
   expectAppError,
+  givePicture,
   insertUser,
   inviteCodeFor,
   setupAuthEnv,
@@ -86,6 +87,7 @@ async function readyTeam(t: TestConvex, boss: Awaited<ReturnType<typeof as>>, na
   const email = `ama@${name.toLowerCase()}.test`;
   await signUp(t, { email, name: "Ama B" });
   const head = await as(t, email);
+  await givePicture(t, head.userId);
   await head.asUser.mutation(api.myTeam.saveProfile, { title: "CEO", about: "" });
   await head.asUser.mutation(api.myTeam.saveTeam, { name, about: "Snacks" });
   await head.asUser.mutation(api.myTeam.finishSetup, { phone: "", email: "", domain: "" });
@@ -391,6 +393,12 @@ describe("a new team", () => {
       head.mutation(api.myTeam.saveProfile, { title: " ", about: "" }),
       "INVALID_ARGUMENT"
     );
+    // Nor is a picture optional.
+    await expectAppError(
+      head.mutation(api.myTeam.saveProfile, { title: "CEO", about: "I plan" }),
+      "INVALID_ARGUMENT"
+    );
+    await givePicture(t, userId);
     await head.mutation(api.myTeam.saveProfile, { title: "CEO", about: "I plan" });
     await expectAppError(head.mutation(api.myTeam.finishSetup, reach), "INVALID_ARGUMENT");
     await closed();
