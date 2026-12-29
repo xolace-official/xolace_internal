@@ -2,37 +2,39 @@ import { useAuthActions } from "@convex-dev/auth/react";
 import { useAction } from "convex/react";
 import { useRouter } from "expo-router";
 import { useState, type JSX } from "react";
-import { Pressable, Text } from "react-native";
 
 import { api } from "@convex/_generated/api";
 import { MIN_PASSWORD_LENGTH, RESET_CODE } from "@convex/lib/constants";
 
+import { useAuthDraft } from "@/components/auth/auth-draft";
 import { AuthFormScreen } from "@/components/auth/auth-form-screen";
-import { AuthTextField } from "@/components/auth/auth-text-field";
-import { PillButton } from "@/components/ui/pill-button";
-import { WebAuthScreen } from "@/components/web/auth/web-auth";
+import { CodeField } from "@/components/auth/code-field";
+import { EmailField } from "@/components/auth/email-field";
+import { useIsOffline } from "@/components/offline-banner";
+import { PasswordField } from "@/components/planning/password-field";
+import { OFFLINE_SAVE_MESSAGE } from "@/components/ui/use-sheet-actions";
 import { getErrorMessage } from "@/lib/errors";
-import { useIsDesktop } from "@/lib/use-desktop";
 
 /**
  * Forgot password? (from Sign in): the email, the one-time reset code an admin gave you (People →
- * your card → Reset password) and a new password. The code sets the password and signs you out
+ * your page → Reset password) and a new password. The code sets the password and signs you out
  * everywhere (convex/passwords.ts); this screen then signs you in with the new one.
  */
 export default function ResetPasswordScreen(): JSX.Element {
   const resetWithCode = useAction(api.passwords.resetWithCode);
   const { signIn } = useAuthActions();
   const router = useRouter();
-  const [email, setEmail] = useState("");
+  const isOffline = useIsOffline();
+  const { email } = useAuthDraft();
   const [code, setCode] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   // The reset worked but signing straight in didn't: the code is used up, so send them to Sign in.
   const [changed, setChanged] = useState(false);
-  const desktop = useIsDesktop();
 
   async function handleReset() {
+    if (isSubmitting) return;
     if (changed) {
       router.replace("/sign-in");
       return;
@@ -43,6 +45,10 @@ export default function ResetPasswordScreen(): JSX.Element {
     }
     if (password.length < MIN_PASSWORD_LENGTH) {
       setError(`Use at least ${MIN_PASSWORD_LENGTH} characters for your new password.`);
+      return;
+    }
+    if (isOffline) {
+      setError(OFFLINE_SAVE_MESSAGE);
       return;
     }
     setError(null);
@@ -68,107 +74,30 @@ export default function ResetPasswordScreen(): JSX.Element {
     }
   }
 
-  if (desktop) {
-    return (
-      <WebAuthScreen
-        title="Reset password"
-        hint={`Ask an admin for a one-time reset code. It works once, within ${RESET_CODE.hours} hours, and signs you out everywhere else.`}
-        // Once the password is changed, its message is good news, not an error.
-        error={changed ? null : error}
-        notice={changed ? error : null}
-        busy={isSubmitting}
-        fields={[
-          {
-            label: "Email",
-            value: email,
-            onChangeText: setEmail,
-            placeholder: "you@company.com",
-            autoComplete: "email",
-            keyboardType: "email-address",
-            textContentType: "emailAddress",
-          },
-          {
-            label: "Reset code",
-            value: code,
-            onChangeText: setCode,
-            placeholder: "Reset code",
-            autoCapitalize: "characters",
-            autoComplete: "one-time-code",
-            textContentType: "oneTimeCode",
-          },
-          {
-            label: "New password",
-            value: password,
-            onChangeText: setPassword,
-            placeholder: `New password, at least ${MIN_PASSWORD_LENGTH} characters`,
-            secureTextEntry: true,
-            autoComplete: "new-password",
-            textContentType: "newPassword",
-          },
-        ]}
-        primary={{ label: changed ? "Go to sign in" : "Set new password", onPress: handleReset }}
-        links={[{ label: "Back to sign in", onPress: () => router.replace("/sign-in") }]}
-      />
-    );
-  }
-
   return (
     <AuthFormScreen
-      title="Reset password"
-      subtitle="Ask an admin for a one-time reset code. They make it from your card on the People page."
+      title="Forgot password?"
+      subtitle="Ask an admin for a reset code. They make it from your page in People."
       error={error}
-      footer={
-        <Pressable
-          accessibilityRole="link"
-          onPress={() => router.replace("/sign-in")}
-          className="items-center py-3 active:opacity-70"
-        >
-          <Text className="text-sm text-muted">
-            Remembered it? <Text className="font-semibold text-foreground">Sign in</Text>
-          </Text>
-        </Pressable>
-      }
+      button={changed ? "Go to sign in" : "Save and sign in"}
+      isBusy={isSubmitting}
+      onSubmit={() => void handleReset()}
     >
-      <AuthTextField
-        label="Email"
-        value={email}
-        onChangeText={setEmail}
-        placeholder="you@company.com"
-        autoCapitalize="none"
-        autoComplete="email"
-        autoCorrect={false}
-        keyboardType="email-address"
-        textContentType="emailAddress"
-        returnKeyType="next"
-      />
-      <AuthTextField
+      <EmailField autoFocus={email === ""} returnKeyType="next" />
+      <CodeField
         label="Reset code"
+        hint={`It works once, within ${RESET_CODE.hours} hours.`}
         value={code}
-        onChangeText={setCode}
-        placeholder="ABCD-EFGH"
-        hint={`From an admin. It works once, within ${RESET_CODE.hours} hours.`}
-        autoCapitalize="characters"
-        autoComplete="one-time-code"
-        autoCorrect={false}
-        textContentType="oneTimeCode"
-        returnKeyType="next"
+        onChange={setCode}
       />
-      <AuthTextField
+      <PasswordField
         label="New password"
+        hint={`At least ${MIN_PASSWORD_LENGTH} characters. You're signed out everywhere else.`}
+        isNew
         value={password}
         onChangeText={setPassword}
-        placeholder="Choose a new password"
-        hint={`At least ${MIN_PASSWORD_LENGTH} characters. You'll be signed out everywhere else.`}
-        secureTextEntry
-        autoComplete="new-password"
-        textContentType="newPassword"
         returnKeyType="go"
-        onSubmitEditing={handleReset}
-      />
-      <PillButton
-        label={changed ? "Go to sign in" : "Set new password"}
-        onPress={handleReset}
-        isLoading={isSubmitting}
+        onSubmitEditing={() => void handleReset()}
       />
     </AuthFormScreen>
   );

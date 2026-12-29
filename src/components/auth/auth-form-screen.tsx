@@ -1,98 +1,56 @@
-import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import { StatusBar } from "expo-status-bar";
-import { useThemeColor } from "heroui-native";
 import type { JSX, ReactNode } from "react";
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { View } from "react-native";
 
-import { spacing } from "@/constants/theme";
-import { useAnnounce } from "@/lib/use-announce";
+import { FormError } from "@/components/planning/form-error";
+import { Page } from "@/components/ui/page";
+import { LinkButton, PillButton } from "@/components/ui/pill-button";
 
-import { DotWordmark } from "./dot-wordmark";
-
-type AuthFormScreenProps = {
-  title: string;
-  subtitle: string;
-  /** Message from the last failed attempt, shown above the form. */
-  error: string | null;
-  children: ReactNode;
-  footer?: ReactNode;
-};
-
-/** Frame for the sign-in and sign-up forms: back arrow, dot wordmark, big title, in the theme. */
+/**
+ * Every signed-out form: the same page as everywhere else, with a back button, one thing to do at
+ * the bottom (above the keyboard) and the other way in under it.
+ */
 export function AuthFormScreen({
   title,
   subtitle,
   error,
+  button,
+  isBusy = false,
+  onSubmit,
+  link,
   children,
-  footer,
-}: AuthFormScreenProps): JSX.Element {
-  const insets = useSafeAreaInsets();
-  // VoiceOver reads a new error out (accessibilityLiveRegion only works on Android).
-  useAnnounce(error);
+}: {
+  title: string;
+  subtitle?: string;
+  /** Why the last try didn't work, above the button. */
+  error: string | null;
+  button: string;
+  isBusy?: boolean;
+  onSubmit: () => void;
+  link?: { label: string; onPress: () => void };
+  children: ReactNode;
+}): JSX.Element {
   const router = useRouter();
-  const foreground = useThemeColor("foreground");
-
-  function goBack() {
-    if (router.canGoBack()) router.back();
-    else router.replace("/welcome");
-  }
-
+  const goBack = () => (router.canGoBack() ? router.back() : router.replace("/welcome"));
   return (
-    <View className="flex-1 bg-background">
-      <StatusBar style="auto" />
-      <KeyboardAvoidingView
-        className="flex-1"
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-      >
-        <ScrollView
-          contentContainerClassName="grow px-5"
-          contentContainerStyle={{
-            paddingTop: insets.top + spacing.sm,
-            paddingBottom: insets.bottom + spacing.xl,
-          }}
-          keyboardShouldPersistTaps="handled"
-        >
-          <View className="w-full max-w-md flex-1 self-center">
-            <View className="h-12 flex-row items-center justify-between">
-              <Pressable
-                onPress={goBack}
-                accessibilityRole="button"
-                accessibilityLabel="Back"
-                hitSlop={12}
-                className="h-10 w-10 items-center justify-center rounded-full bg-surface active:opacity-70"
-              >
-                <Ionicons name="chevron-back" size={22} color={foreground} />
-              </Pressable>
-              <DotWordmark width={96} color={foreground} />
-              <View className="h-10 w-10" />
+    <Page
+      isForm
+      title={title}
+      subtitle={subtitle}
+      leading={{ kind: "back", onPress: goBack }}
+      footer={
+        <View style={{ gap: 6 }}>
+          {error !== null ? (
+            <View style={{ paddingBottom: 6 }}>
+              <FormError message={error} />
             </View>
-
-            <View className="gap-2 pb-8 pt-10">
-              <Text accessibilityRole="header" className="text-4xl font-bold text-foreground">
-                {title}
-              </Text>
-              <Text className="text-base leading-6 text-muted">{subtitle}</Text>
-            </View>
-
-            {error !== null ? (
-              <View
-                accessibilityRole="alert"
-                accessibilityLiveRegion="polite"
-                className="mb-5 rounded-2xl border border-danger bg-surface px-4 py-3"
-              >
-                <Text className="text-sm leading-5 text-foreground">{error}</Text>
-              </View>
-            ) : null}
-
-            <View className="gap-5">{children}</View>
-
-            <View className="min-h-6 flex-1" />
-            {footer}
-          </View>
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </View>
+          ) : null}
+          <PillButton label={button} isLoading={isBusy} onPress={onSubmit} />
+          {link !== undefined ? <LinkButton label={link.label} onPress={link.onPress} /> : null}
+        </View>
+      }
+    >
+      <View style={{ gap: 26, paddingTop: 8 }}>{children}</View>
+    </Page>
   );
 }
