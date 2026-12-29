@@ -2,7 +2,8 @@
 
 Start here if you're picking Cadence up. This page says where the project stands, what's left
 to finish version 1, what you need from the project lead, and how the work has been done so far.
-It was written on **12 Dec 2026**, when the project changed hands. Keep it in step until version
+It was written on **12 Dec 2026**, when the project changed hands, and last brought up to date on
+**29 Dec 2026**. Keep it in step until version
 1 is out (CLAUDE.md → Definition of done, step 6); after that it has done its job.
 
 "The project lead" in these docs means whoever led Cadence's first build (Oct–Dec 2026). Their
@@ -11,26 +12,21 @@ stand until the team changes them.
 
 ## Where things stand
 
-- **Phases 1 to 6 are done and ticked**, and they're on `main`: sign-in and roles; features,
-  tasks, proposals and the Board; Settings, People and Team rules; progress, comments, requests
-  for more time and Activity; daily logs; peer review, verification and feature stages. Phases 2
-  to 4 were walked through by an admin and a member on iPhone and the web; the project lead
-  checked 5 and 6 (CLAUDE.md → Phases has the detail).
-- **Phase 7 (notifications and release) is built but not released.** On `cadence-phase-7`:
-  - the app's name and bundle ID (Cadence, `com.xolace.cadence`), admin-issued password reset
-    codes, whole-hour team times;
-  - the immediate pushes, the morning digest and the weekday log reminder (in the code; no phone
-    can get them until the EAS project exists and its id is in `app.json`, so the team first gets
-    them with the TestFlight build);
-  - the empty, loading, error and offline states;
-  - website designs for the remaining screens and a new design for Logs (1–3 Dec), each from
-    references the project lead chose (the Board, the feature and task pages and the sidebar had
-    theirs earlier);
-  - every link in the website layout opens on Enter.
-- **Not started:** the release itself (EAS project, TestFlight, a production Convex deployment,
-  the website online), and Phase 7's end-of-phase audit. The checklist is below.
-- **28 Dec 2026**, on `cadence-phase-7-release-prep`: Reduce Motion is back on for the website,
-  and Convex Auth, Convex and the Expo packages are updated (Package health, below).
+- **Cadence is a phone app, for iPhone and Android.** The website was dropped and its code removed in
+  Dec 2026. Older notes (REQUIREMENTS.md, the phase history in CLAUDE.md) still mention it.
+- **Phases 1 to 6 are done and ticked:** sign-in and roles; features, tasks, ideas and the Board;
+  Settings, People and Team rules; progress, comments, requests for more time and Activity; daily
+  logs; code review, checking and feature stages.
+- **Phase 7 (notifications and release) is built but not released:** the app's name and ID (Cadence,
+  `com.xolace.cadence`), admin-issued password reset codes, the pushes, the morning summary and the
+  weekday log reminder. No phone can get a push until the EAS project exists and its id is in
+  `app.json`.
+- **The redesign (Dec 2026)** is on `cadence-mobile-only`: every screen made simpler, five tabs (Board,
+  Tasks, Talks, Logs, Profile), the new Talks tab, and an account people can edit. FEATURES.md
+  describes it. The main flows were tested in a browser preview on 29 Dec; **the finished redesign
+  still needs a walkthrough on real phones.**
+- **Not started:** the release itself (EAS project, app builds, a production Convex deployment), a real
+  app icon (it's a blank placeholder), and Phase 7's end-of-phase audit. The checklist is below.
 
 ## The docs
 
@@ -65,7 +61,7 @@ reads the same for a person.
 ## Convex deployments
 
 - **Each person on the Convex team gets their own dev deployment.** Your first `bunx convex dev`
-  makes yours (pick a cloud one: the iPhone can't reach a local one). It starts empty, so run
+  makes yours (pick a cloud one: a phone can't reach a local one). It starts empty, so run
   CLAUDE.md → How to run → First-time setup, steps 3 to 5, on it: signing keys, an invite for
   yourself as an admin, and demo data if you want it.
 - **The team's accounts and data so far live on the project lead's dev deployment**: everyone
@@ -77,7 +73,7 @@ reads the same for a person.
 - **Before the project lead leaves the Convex team,** check with Convex what happens to their dev
   deployment, or wait until production is live: the team's data so far is on it.
 - **Production doesn't exist yet.** It will be a fresh deployment the team signs up to again
-  (Finishing Phase 7, step 4).
+  (Finishing Phase 7, step 5).
 
 ## Access to hand over
 
@@ -85,39 +81,38 @@ The new owner needs these from the project lead (none of it belongs in the repo)
 
 - [ ] Write access to the team's GitHub repo (see above).
 - [ ] A seat on the Convex team that owns the Cadence project.
-- [ ] The Expo account or organisation that will own the EAS project (builds, pushes, hosting).
+- [ ] The Expo account or organisation that will own the EAS project (builds, pushes).
 - [ ] The team's Apple Developer account, for TestFlight.
+- [ ] For Android: a Google Play Console account to share the app, and a Firebase project, which
+      Android pushes need.
 - [ ] The "System audit" doc, where the end-of-phase audits for Phases 3 to 6 are written up.
-- [ ] If they're wanted for future screens: the approved website mockups and the references
-      (Pinterest pins, clips) they were built from. They aren't in the repo.
 
 ## Finishing Phase 7
 
 In this order. The commands are in CLAUDE.md → How to run → Production.
 
 1. **Get running** (CLAUDE.md → How to run, and Convex deployments above).
-2. **Reduce Motion on the website.** Switched back on (28 Dec). Still to check: the signed-in
-   website with the computer's Reduce Motion setting on; things should appear in place without
-   moving.
-3. **The EAS project**, under the team's Expo organisation (`--account`), and its `eas.json`.
-   This writes the project id into `app.json` (`extra.eas.projectId`), which the phone needs
+2. **Try the redesign on phones** in Expo Go, an iPhone and an Android, as an admin and as a member.
+   Look at what a preview can't show: pull to refresh, swiping cards closed, the keyboard, haptics.
+3. **A real app icon** (`assets/images/icon.png` and `adaptive-icon.png`).
+4. **The EAS project**, under the team's Expo organisation (`--account`), and its `eas.json`.
+   This writes the project id into `app.json` (`extra.eas.projectId`), which a phone needs
    before it can register for pushes. The id isn't a secret; commit it.
-4. **A fresh production Convex deployment** (the project lead's call: the team signs up again
+5. **A fresh production Convex deployment** (the project lead's call: the team signs up again
    there with new invites; dev stays the playground). Never switch demo data on there.
-5. **The iPhone app on TestFlight**, built with the production Convex URL (Production, step 2),
-   submitted and installed. Then check what Expo Go couldn't, with at least two people signed in
-   on iPhones (nobody gets a push about what they did themselves):
+6. **The app on phones:** iPhone through TestFlight, and an Android build (CLAUDE.md has the iPhone
+   commands; the Android ones still have to be worked out). Both use the production Convex URL.
+   Then check what Expo Go couldn't, with at least two people signed in on phones (nobody gets a
+   push about what they did themselves):
    - each push (FEATURES.md → Behind the scenes lists them), and that tapping one opens the right
      page;
-   - the digest and the reminder: set their hours in Team rules to the coming hour. The digest
+   - the morning summary and the reminder: set their hours in Team rules to the coming hour. The summary
      only goes to someone with something due, overdue or waiting on them, and the reminder never
      on the day a person joined, so try them a day after signing up, with some work planned.
-6. **The website online** with EAS Hosting, built with the production Convex URL. Check signing
-   in, refreshing on a deep link (`/tasks/<id>`), and an address that doesn't exist.
 7. **The end-of-phase audit:** CLAUDE.md → Definition of done, plus a full pass over the backend,
    the app, navigation and UX, and security. Write it up like the earlier phases'.
-8. **Walk through it** with the team on iPhone and web. Then tick Phase 7 in CLAUDE.md, and
-   update FEATURES.md (its status line and "Coming next"), the README's status line and this page.
+8. **Walk through it** with the team, on iPhone and Android. Then tick Phase 7 in CLAUDE.md, and
+   update FEATURES.md ("Coming next"), the README's status line and this page.
 9. **Merge `cadence-mobile-only` into `main`** with a pull request on the team's repo.
 
 ## Known gaps and parked items
@@ -125,20 +120,15 @@ In this order. The commands are in CLAUDE.md → How to run → Production.
 All in CLAUDE.md → Open decisions, with the detail:
 
 - The page behind a card doesn't blur on iPhone (it dims); parked until an expo-blur release has
-  the fix, so expect the same on the TestFlight build. Fine on the web.
+  the fix, so expect the same on the TestFlight build.
 - Proof of work is links only; no screenshots or files yet (the project lead's call).
-- On the web, HeroUI's buttons flash black when pressed (a HeroUI limitation).
-- Links in the phone layout (also shown in a browser window narrower than 1,000 px) don't open on
-  Enter yet; the website layout's do.
-- On the web, screen readers never hear an `accessibilityHint` (React Native Web drops it), in the
-  website's own screens and in shared parts the website shows too.
 
-**Package health** (checked 28 Dec 2026): Convex Auth went from 0.0.96 to 0.0.101, which fixes three
-critical advisories; **redeploy `convex/` to every deployment in use to get the fix there**.
-Convex went to 1.52.0, and the Expo packages to the versions SDK 58 expects. `bun audit` still
-reports 42 advisories, 2 critical and 14 high, all in packages other packages bring in: both
-critical ones are in lint and test tooling (cross-spawn, vite). New advisories keep being
-published, so check again before release. Package changes need the team's agreement first.
+**Package health** (checked 29 Dec 2026): `bun audit` reports 46 advisories, 2 critical and 15 high, all
+in packages other packages bring in. Both critical ones are in development tools (cross-spawn, vite),
+not in the app itself. `expo-doctor` finds `@expo/log-box` installed twice: reinstall the packages from
+scratch before the first build. Convex Auth 0.0.101 fixes three critical advisories, so **redeploy
+`convex/` to every deployment in use**. New advisories keep being published, so check again before
+release. Package changes need the team's agreement first.
 
 ## How the work has been done
 
@@ -147,15 +137,15 @@ The detail is in CLAUDE.md → Workflow and Definition of done. In short:
 - **One branch per phase** (`cadence-phase-N`, from `main`); a screen or a batch of fixes on its
   own branch on top, folded back in when done. A ticked phase goes into `main`.
 - **A full audit before every commit:** typecheck, lint, Prettier, tests, `expo-doctor`, both
-  production exports (iOS and web), `bun audit`, a secrets scan, and a clean merge with `main`.
+  production exports (iOS and Android), `bun audit`, a secrets scan, and a clean merge with `main`.
+- **Expo Go first:** no package with native code that Expo Go doesn't already have.
 - **bun**, with `bunx expo install` for Expo and React Native packages. No new package without
   the team agreeing to it.
 - **Push to the team's repo only**, never force. Claude Code was told to push only when asked.
 - **Ask, don't guess:** anything that changes what people see or how the rules work goes to the
   team first.
-- **Website screens** were designed from references (Pinterest pins, clips) the project lead
-  picked, turned into a clickable mockup, approved, then built. Website motion uses GSAP, only in
-  `*.web.ts(x)` files, so it never reaches the iPhone app.
+- **New screens** start as a few clickable options the team picks from, then get built from the shared kit
+  (`src/components/ui/`).
 - **Demo data and role switching are for dev only**; the commands refuse to run without
   `CADENCE_DEMO=on`, which production must never have.
 - **The docs are kept in step** with every change: FEATURES.md, CLAUDE.md, and this page and the
