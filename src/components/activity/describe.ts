@@ -1,7 +1,7 @@
 import type { FunctionReturnType } from "convex/server";
 
 import type { api } from "@convex/_generated/api";
-import { calendarDaysBetween, endOfDayGmt, shortDay } from "@convex/lib/dates";
+import { calendarDaysBetween, endOfDayGmt, formatDeadline, shortDay } from "@convex/lib/dates";
 import type { ExtensionType, FeatureStatus, Role, TaskStatus } from "@convex/lib/validators";
 
 import { clock, hoursLabel } from "@/components/team-rules/rules";
@@ -14,12 +14,13 @@ import {
 export type ActivityItem = FunctionReturnType<typeof api.activity.forTask>[number];
 
 /**
- * What tapping an entry opens: the feature for an entry about a feature (even one a task's change
+ * What tapping an entry opens: the talk for an entry about a talk; the feature for an entry about a feature (even one a task's change
  * moved, which also names that task), else the task, else the feature, else nothing.
  */
 export function entryTarget(
   item: ActivityItem
-): { kind: "task"; id: string } | { kind: "feature"; id: string } | null {
+): { kind: "task" | "feature" | "talk"; id: string } | null {
+  if (item.entityType === "talk") return { kind: "talk", id: item.entityId };
   if (item.entityType === "feature" && item.feature !== null) {
     return { kind: "feature", id: item.feature._id };
   }
@@ -41,20 +42,20 @@ export type Described = {
 };
 
 const SETTING_NAMES: Record<string, string> = {
-  adminTaskReviewer: "the admin task reviewer",
-  morningDigestTime: "the morning digest time",
-  dailyLogReminderTime: "the daily log reminder time",
+  adminTaskReviewer: "who checks an admin's work",
+  morningDigestTime: "the morning summary time",
+  dailyLogReminderTime: "the log reminder time",
   timeZone: "the team time zone",
-  extensionLateWindowHours: "the late window",
+  extensionLateWindowHours: "when more time counts as late",
 };
 
 const PLAN_FIELDS: Record<string, string> = {
   title: "title",
   description: "description",
   kind: "type",
-  acceptanceCriteria: "acceptance criteria",
+  acceptanceCriteria: "what done means",
   ownerId: "owner",
-  peerReviewerId: "peer reviewer",
+  peerReviewerId: "code reviewer",
   deadline: "deadline",
   priority: "priority",
   expectedResult: "expected result",
@@ -85,18 +86,16 @@ function settingValue(key: string, value: unknown): string {
   }
   return typeof value === "string" ? value.replace(/_/g, " ") : "a new value";
 }
-/** "just now", "5 min ago", "3 h ago", "yesterday", else "Tue 11 Nov". */
-export function timeAgo(ms: number, now: number): string {
+/** When, for the right of a row: "now", "5m", "3h", "Yesterday", "Sun", then "8 Nov". */
+export function timeShort(ms: number, now: number): string {
   const minutes = Math.floor((now - ms) / 60000);
-  if (minutes < 1) return "just now";
-  if (minutes < 60) return `${minutes} min ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24 && new Date(ms).getUTCDate() === new Date(now).getUTCDate()) {
-    return `${hours} h ago`;
-  }
+  if (minutes < 1) return "now";
+  if (minutes < 60) return `${minutes}m`;
   const days = calendarDaysBetween(ms, now);
-  if (days === 1) return "yesterday";
-  return shortDay(ms, now);
+  if (days <= 0 || minutes < 6 * 60) return `${Math.floor(minutes / 60)}h`;
+  if (days === 1) return "Yesterday";
+  // "Sun" within the week, then "8 Nov".
+  return days < 7 ? (shortDay(ms, now).split(" ")[0] ?? "") : formatDeadline(ms, now);
 }
 
 /** A log's day ("2026-11-12") as "Wed 12 Nov"; "a day" if it isn't one. */
@@ -129,11 +128,11 @@ export function describeActivity(
     case "task.created":
       return plain(inTask ? "created this task" : `created ${it}`);
     case "task.proposed":
-      return plain(inTask ? "proposed this task" : `proposed ${it}`);
+      return plain(inTask ? "had this idea" : `had an idea: ${it}`);
     case "task.proposal_approved":
-      return { who, what: `approved ${inTask ? "the proposal" : it}`, tone: "good" };
+      return { who, what: `approved ${inTask ? "the idea" : it}`, tone: "good" };
     case "task.proposal_declined":
-      return plain(`declined ${inTask ? "the proposal" : it}`, text(after.declineReason));
+      return plain(`declined ${inTask ? "the idea" : it}`, text(after.declineReason));
     case "task.updated": {
       // A deadline move is named with its dates; the other changes are listed after it.
       const others = Object.keys(after)
@@ -178,11 +177,11 @@ export function describeActivity(
     case "task.became_overdue":
       return {
         who: "Cadence",
-        what: `flagged ${it} overdue: its deadline passed`,
+        what: `marked ${it} late: its deadline passed`,
         tone: "warning",
       };
     case "task.peer_review_requested":
-      return plain(`asked for a peer review on ${it}`, text(after.note));
+      return plain(`asked for a code review on ${it}`, text(after.note));
     case "task.peer_review_approved":
       return {
         who,
@@ -193,19 +192,19 @@ export function describeActivity(
     case "task.peer_review_changes_requested":
       return {
         who,
-        what: `sent ${it} back after peer review`,
+        what: `sent ${it} back after the code review`,
         quote: text(after.note),
         tone: "warning",
       };
     case "task.submitted":
-      return plain(`submitted ${it} for verification`, text(after.note));
+      return plain(`finished ${it} and asked for a check`, text(after.note));
     case "task.verified":
-      return { who, what: `verified ${it}`, quote: text(after.note), tone: "good" };
+      return { who, what: `checked ${it}: it's done`, quote: text(after.note), tone: "good" };
     case "task.changes_requested":
       return { who, what: `asked for changes on ${it}`, quote: text(after.note), tone: "warning" };
     case "task.review_withdrawn":
       return plain(
-        `took ${it} back from ${after.stage === "peer_review" ? "peer review" : "verification"}`
+        `took ${it} back from ${after.stage === "peer_review" ? "code review" : "being checked"}`
       );
     case "feature.status_changed": {
       const stage =
@@ -259,6 +258,28 @@ export function describeActivity(
       );
     case "user.signed_up":
       return { who, what: "joined Cadence", tone: "good" };
+    case "user.profile_changed": {
+      const parts = [
+        ...("name" in after ? ["name"] : []),
+        ...("title" in after ? ["title"] : []),
+        ...("about" in after ? ["line about themselves"] : []),
+      ];
+      return plain(
+        `changed their ${parts.join(" and ") || "details"}`,
+        text(after.name) ?? text(after.title) ?? text(after.about)
+      );
+    }
+    case "user.picture_changed":
+      return plain("changed their picture");
+    case "user.picture_removed":
+      return plain("removed their picture");
+    case "user.problem_reported":
+      return {
+        who,
+        what: `reported a problem (${[after.phone, after.version && `version ${String(after.version)}`].filter(Boolean).join(", ")})`,
+        quote: text(after.text),
+        tone: "warning",
+      };
     case "user.role_changed": {
       const role = after.role as Role | undefined;
       const person = item.person?.name ?? "someone";
@@ -271,6 +292,10 @@ export function describeActivity(
     // Admins only (the feed hides these from members); never the code itself.
     case "user.password_reset_issued":
       return plain(`gave ${item.person?.name ?? "someone"} a password reset code`);
+    case "user.password_changed":
+      return plain("changed their password");
+    case "user.signed_out_elsewhere":
+      return plain("signed out their other phones");
     case "user.password_reset":
       return plain("reset their password with a code");
     case "invite.created":
@@ -291,6 +316,27 @@ export function describeActivity(
       return plain(
         `recorded no log from ${item.person?.name ?? "someone"} on ${logDay(after.date, now)}`
       );
+    case "talk.created": {
+      const count = Array.isArray(after.points) ? after.points.length : 0;
+      return plain(
+        `wrote down ${text(after.title) ?? "a talk"}${count > 0 ? `: ${count} new ${count === 1 ? "thing" : "things"}` : ""}`
+      );
+    }
+    case "talk.point_added":
+      return plain(`added to ${text(after.title) ?? "a talk"}`, text(after.text));
+    case "talk.point_task":
+      return plain(inTask ? "took this from a talk" : `made a task from a talk: ${it}`);
+    case "talk.point_decided":
+      return {
+        who,
+        what: `wrote down a decision on ${text(after.text) ?? "something you talked about"}`,
+        quote: text(after.note),
+        tone: "good",
+      };
+    case "talk.point_dropped":
+      return plain(`dropped ${text(after.text) ?? "something you talked about"}`, text(after.note));
+    case "talk.point_reopened":
+      return plain(`put ${text(after.text) ?? "something you talked about"} back on the list`);
     case "setting.created":
     case "setting.updated": {
       const name = SETTING_NAMES[item.entityId] ?? "a team rule";
