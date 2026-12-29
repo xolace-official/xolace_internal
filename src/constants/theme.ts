@@ -17,6 +17,9 @@ export const spacing = {
   xxl: 32,
 } as const;
 
+/** Every button is one of two heights: a full-width one, or a round or small one. */
+export const button = { large: 52, small: 44 } as const;
+
 export const layout = {
   /** Screens stop growing past this width so forms stay readable on desktop web. */
   maxContentWidth: 720,

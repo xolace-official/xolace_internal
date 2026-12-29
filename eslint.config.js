@@ -23,6 +23,26 @@ module.exports = [
     rules: { "@convex-dev/no-process-env": "off" },
   },
   {
+    // One colour scheme: a screen asks for a role (primary, danger…) from src/global.css, by class
+    // or usePageColors. Only the theme and the drawn scenes (settings, the holo card) hold colours.
+    files: ["src/**/*.{ts,tsx}"],
+    ignores: [
+      "src/components/ui/theme.ts",
+      "src/components/settings/{crs-*.ts,ClayRelightSettings.tsx}",
+      "src/components/task/holo-card.tsx",
+    ],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "Literal[value=/^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i]",
+          message:
+            "Use a colour from the theme (usePageColors, or a class), not a hex of your own.",
+        },
+      ],
+    },
+  },
+  {
     ignores: [
       "dist/*",
       ".expo/*",

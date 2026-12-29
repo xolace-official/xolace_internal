@@ -1,6 +1,6 @@
 import { useThemeColor } from "heroui-native";
 import { Platform } from "react-native";
-import { useUniwind } from "uniwind";
+import { useCSSVariable, useUniwind } from "uniwind";
 
 import type { TaskStatus } from "@convex/lib/validators";
 
@@ -35,16 +35,42 @@ export type PageColors = {
   field: string;
   fieldText: string;
   placeholder: string;
-  /** Primary pill buttons (off-white on black, black on off-white) and their text. */
-  accent: string;
-  accentText: string;
-  /** Secondary pill buttons and their text. */
+  /** The brand blue: the main action, what's chosen. `onPrimary` goes on top of it. */
+  primary: string;
+  onPrimary: string;
+  /** On the primary: quieter words, and a panel a step lighter. */
+  onPrimaryMuted: string;
+  onPrimaryPanel: string;
+  /** A pale primary behind an icon, and the primary as words, icons and rings on the page. */
+  primarySoft: string;
+  primaryText: string;
+  /** Quiet buttons and chips, and their text. */
   secondary: string;
   secondaryText: string;
+  /** A small touch of colour (a badge, a mark), never a button. */
+  accent: string;
+  onAccent: string;
+  success: string;
+  warning: string;
+  /** Overdue, blocked, errors, deleting; and a pale danger behind an icon. */
   danger: string;
+  dangerSoft: string;
   /** The status bar's content style on this page. */
   statusBar: "light" | "dark";
 };
+
+/** Cadence's own roles in global.css, which HeroUI's `useThemeColor` doesn't know. */
+const ROLE_VARIABLES = [
+  "--color-primary",
+  "--color-primary-foreground",
+  "--color-primary-soft",
+  "--color-primary-text",
+  "--color-secondary",
+  "--color-secondary-foreground",
+  "--color-highlight",
+  "--color-highlight-foreground",
+  "--color-danger-tint",
+];
 
 /** The current theme's page colours (re-renders when the phone switches dark/light). */
 export function usePageColors(): PageColors {
@@ -62,10 +88,8 @@ export function usePageColors(): PageColors {
     field,
     fieldText,
     placeholder,
-    accent,
-    accentText,
-    secondary,
-    secondaryText,
+    success,
+    warning,
     danger,
   ] = useThemeColor([
     "background",
@@ -79,12 +103,21 @@ export function usePageColors(): PageColors {
     "field",
     "field-foreground",
     "field-placeholder",
-    "accent",
-    "accent-foreground",
-    "default",
-    "default-foreground",
+    "success",
+    "warning",
     "danger",
   ]);
+  const [
+    primary,
+    onPrimary,
+    primarySoft,
+    primaryText,
+    secondary,
+    secondaryText,
+    accent,
+    onAccent,
+    dangerSoft,
+  ] = useCSSVariable(ROLE_VARIABLES).map(String);
   return {
     scheme,
     page,
@@ -98,11 +131,20 @@ export function usePageColors(): PageColors {
     field,
     fieldText,
     placeholder,
-    accent,
-    accentText,
+    primary,
+    onPrimary,
+    onPrimaryMuted: "#D8D4FF",
+    onPrimaryPanel: "rgba(255,255,255,0.13)",
+    primarySoft,
+    primaryText,
     secondary,
     secondaryText,
+    accent,
+    onAccent,
+    success,
+    warning,
     danger,
+    dangerSoft,
     statusBar: scheme === "dark" ? "light" : "dark",
   };
 }
@@ -116,7 +158,8 @@ export function usePageColors(): PageColors {
  */
 export const colors = {
   background: "#000000",
-  violet: "rgb(50,33,252)",
+  /** The same blue as `--primary` in global.css, for the few places outside React. */
+  primary: "#3221FC",
   orange: "rgb(254,63,3)",
   yellow: "rgb(255,218,38)",
   cream: "rgb(242,238,223)",
@@ -163,7 +206,7 @@ export const STATUS_COLORS: Record<TaskStatus, { fill: string; ink: string }> = 
   todo: { fill: colors.cream, ink: colors.black },
   in_progress: { fill: colors.blue, ink: colors.black },
   blocked: { fill: colors.red, ink: colors.black },
-  in_peer_review: { fill: colors.violet, ink: colors.white },
+  in_peer_review: { fill: colors.primary, ink: colors.white },
   submitted: { fill: colors.orange, ink: colors.black },
   verified: { fill: colors.green, ink: colors.black },
   changes_requested: { fill: colors.yellow, ink: colors.black },

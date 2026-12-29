@@ -14,9 +14,32 @@
  * `usePageColors`, src/components/ui/theme.ts) always match. Plain hex only: HeroUI's colour
  * parser on web can't read oklch()/color-mix() (see CLAUDE.md, open decisions).
  *
+ * THE COLOUR SCHEME LIVES HERE: primary, secondary, accent (highlight), success, warning, danger.
+ * Change one here and it changes everywhere. Screens never write a colour of their own (ESLint
+ * refuses a hex outside the theme files); they ask for a role, by class or `usePageColors`.
+ *
  * The coloured stickers (Board tiles, status pills, pastel cards) are NOT here: they keep the
  * same colours in both themes (src/components/ui/theme.ts → PALETTE).
  */
+@theme inline static {
+  /* The app's font for every weight class, HeroUI's own words included (fonts, ui/theme.ts). */
+  --font-normal: "Montserrat-Medium";
+  --font-medium: "Montserrat-Medium";
+  --font-semibold: "Montserrat-SemiBold";
+  --font-bold: "Montserrat-Bold";
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-soft: var(--primary-soft);
+  --color-primary-text: var(--primary-text);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-highlight: var(--highlight);
+  --color-highlight-foreground: var(--highlight-foreground);
+  --color-danger-tint: var(--danger-tint);
+  /* The words on HeroUI's quiet buttons: plain, like the rest of the page. */
+  --color-accent-soft-foreground: var(--foreground);
+}
+
 @layer theme {
   :root {
     @variant light {
@@ -35,12 +58,27 @@
 
       --muted: #6b665d;
 
-      --default: #ece5d6;
-      --default-foreground: #000000;
+      /* Primary: the brand blue. The Board's week, the open tab and a page's one
+         main button. Everything else is black, grey and the page's colour. */
+      --primary: #3221fc;
+      --primary-foreground: #ffffff;
+      --primary-soft: #e4e0ff;
+      /* The primary as words, icons and rings on the page. */
+      --primary-text: #3221fc;
 
-      /* Primary buttons: black pills with off-white text. */
-      --accent: #000000;
-      --accent-foreground: #fefaf3;
+      /* Secondary: quiet buttons and chips. */
+      --secondary: #ece5d6;
+      --secondary-foreground: #000000;
+
+      /* Accent (highlight): a small touch of colour, never a button. */
+      --highlight: #ac99f5;
+      --highlight-foreground: #111111;
+
+      /* HeroUI's names for the same two: its "accent" is our primary, its "default" our secondary. */
+      --accent: var(--primary);
+      --accent-foreground: var(--primary-foreground);
+      --default: var(--secondary);
+      --default-foreground: var(--secondary-foreground);
 
       --field-background: #f4eee2;
       --field-foreground: #000000;
@@ -53,14 +91,15 @@
       --warning-foreground: #000000;
       --danger: #b4141c;
       --danger-foreground: #fefaf3;
+      --danger-tint: #fbdedc;
 
       --segment: #fefaf3;
       --segment-foreground: #000000;
 
       --border: #e2d9c7;
       --separator: #cfc6b3;
-      --focus: #000000;
-      --link: #000000;
+      --focus: var(--primary-text);
+      --link: var(--primary-text);
     }
 
     @variant dark {
@@ -80,12 +119,24 @@
 
       --muted: #a29e97;
 
-      --default: #232025;
-      --default-foreground: #fefaf3;
+      /* Primary: the brand blue. The Board's week, the open tab and a page's one
+         main button. Everything else is black, grey and the page's colour. */
+      --primary: #3221fc;
+      --primary-foreground: #ffffff;
+      --primary-soft: #221d3d;
+      /* The primary as words, icons and rings on the page. */
+      --primary-text: #b3a1ff;
 
-      /* Primary buttons: off-white pills with black text. */
-      --accent: #fefaf3;
-      --accent-foreground: #000000;
+      --secondary: #232025;
+      --secondary-foreground: #fefaf3;
+
+      --highlight: #ac99f5;
+      --highlight-foreground: #111111;
+
+      --accent: var(--primary);
+      --accent-foreground: var(--primary-foreground);
+      --default: var(--secondary);
+      --default-foreground: var(--secondary-foreground);
 
       --field-background: #141215;
       --field-foreground: #fefaf3;
@@ -98,14 +149,15 @@
       --warning-foreground: #000000;
       --danger: #ff5257;
       --danger-foreground: #000000;
+      --danger-tint: #3a1416;
 
       --segment: #29262b;
       --segment-foreground: #fefaf3;
 
       --border: #262523;
       --separator: #3a3836;
-      --focus: #fefaf3;
-      --link: #fefaf3;
+      --focus: var(--primary-text);
+      --link: var(--primary-text);
     }
   }
 }
