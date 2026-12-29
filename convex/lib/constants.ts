@@ -31,6 +31,19 @@ export const REVIEW_LIMITS = {
   readWindow: 200,
 } as const;
 
+/**
+ * Talks (convex/talks.ts): how long each part may be, how many points one talk holds, and how much
+ * the Talks tab reads (points not done, for each of the two such statuses; the newest talks).
+ */
+export const TALK_LIMITS = {
+  title: 120,
+  point: 300,
+  note: 1000,
+  pointsPerTalk: 30,
+  notDone: 200,
+  recentTalks: 30,
+} as const;
+
 /** How long an invite (and its code) stays usable. */
 export const INVITE_DAYS = 14;
 
@@ -59,3 +72,12 @@ export const RESET_REJECTED_MESSAGE =
  * `unseenCap` (shown as "99+" past that), and "About me" follows at most `aboutTasks` tasks.
  */
 export const ACTIVITY_LIMITS = { unseenCap: 100, aboutTasks: 400 } as const;
+
+/** Your own details (convex/account.ts): how long each may be, and a problem you report. */
+export const PROFILE_LIMITS = { name: 80, title: 80, about: 140, problem: 1000 } as const;
+
+/** Profile pictures: the kinds of file, and the biggest one kept (8 MB). */
+export const PICTURE_LIMITS = {
+  types: ["image/jpeg", "image/png", "image/webp"],
+  bytes: 8 * 1024 * 1024,
+} as const;

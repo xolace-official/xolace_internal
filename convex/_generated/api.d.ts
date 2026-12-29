@@ -8,6 +8,7 @@
  * @module
  */
 
+import type * as account from "../account.js";
 import type * as activity from "../activity.js";
 import type * as auth from "../auth.js";
 import type * as comments from "../comments.js";
@@ -32,6 +33,7 @@ import type * as lib_lateRule from "../lib/lateRule.js";
 import type * as lib_push from "../lib/push.js";
 import type * as lib_reviews from "../lib/reviews.js";
 import type * as lib_settings from "../lib/settings.js";
+import type * as lib_talks from "../lib/talks.js";
 import type * as lib_tasks from "../lib/tasks.js";
 import type * as lib_validators from "../lib/validators.js";
 import type * as lib_views from "../lib/views.js";
@@ -41,6 +43,7 @@ import type * as push from "../push.js";
 import type * as reviews from "../reviews.js";
 import type * as seed from "../seed.js";
 import type * as settings from "../settings.js";
+import type * as talks from "../talks.js";
 import type * as tasks from "../tasks.js";
 import type * as users from "../users.js";
 
@@ -51,6 +54,7 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  account: typeof account;
   activity: typeof activity;
   auth: typeof auth;
   comments: typeof comments;
@@ -75,6 +79,7 @@ declare const fullApi: ApiFromModules<{
   "lib/push": typeof lib_push;
   "lib/reviews": typeof lib_reviews;
   "lib/settings": typeof lib_settings;
+  "lib/talks": typeof lib_talks;
   "lib/tasks": typeof lib_tasks;
   "lib/validators": typeof lib_validators;
   "lib/views": typeof lib_views;
@@ -84,6 +89,7 @@ declare const fullApi: ApiFromModules<{
   reviews: typeof reviews;
   seed: typeof seed;
   settings: typeof settings;
+  talks: typeof talks;
   tasks: typeof tasks;
   users: typeof users;
 }>;

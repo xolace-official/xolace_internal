@@ -7,11 +7,13 @@ import {
   extensionStatusValidator,
   extensionTypeValidator,
   featureStatusValidator,
+  pushKindValidator,
   roleValidator,
   settingKeyValidator,
   settingValueValidator,
   taskKindValidator,
   taskPriorityValidator,
+  talkPointStatusValidator,
   taskStatusValidator,
   verificationDecisionValidator,
   verificationStageValidator,
@@ -48,6 +50,9 @@ export default defineSchema({
     isActive: v.boolean(),
     pushToken: v.optional(v.string()),
     timezone: v.string(), // IANA name, e.g. "Africa/Accra"
+    about: v.optional(v.string()), // a line about themselves
+    pictureId: v.optional(v.id("_storage")), // none: their initials show instead
+    mutedPushes: v.optional(v.array(pushKindValidator)), // notifications they turned off
   })
     // "email" and "phone" are the index names Convex Auth expects.
     .index("email", ["email"])
@@ -176,6 +181,37 @@ export default defineSchema({
     authorId: v.id("users"),
     body: v.string(),
   }).index("by_taskId", ["taskId"]),
+
+  // A meeting or a chat the team wrote down (convex/talks.ts), as the points talked about.
+  talks: defineTable({
+    title: v.string(),
+    date: v.string(), // the day it happened, "YYYY-MM-DD" in GMT
+    createdBy: v.id("users"),
+  }).index("by_date", ["date"]),
+
+  // One thing talked about, for one person or for everyone, and what became of it. Never deleted.
+  talkPoints: defineTable({
+    talkId: v.id("talks"), // the talk it was first written down in
+    firstDate: v.string(), // the earliest day it was talked about
+    text: v.string(),
+    forUserId: v.optional(v.id("users")), // unset: for everyone
+    createdBy: v.id("users"),
+    status: talkPointStatusValidator,
+    timesTalked: v.number(),
+    taskId: v.optional(v.id("tasks")), // set once it's a task
+    note: v.optional(v.string()), // what was decided, or why it was dropped
+    settledBy: v.optional(v.id("users")), // who decided or dropped it
+    settledAt: v.optional(v.number()),
+  })
+    .index("by_status_and_firstDate", ["status", "firstDate"])
+    .index("by_forUserId_and_status", ["forUserId", "status"])
+    .index("by_taskId", ["taskId"]),
+
+  // Every talk a point was in: its first, and each one it was brought up in again.
+  talkMentions: defineTable({
+    talkId: v.id("talks"),
+    pointId: v.id("talkPoints"),
+  }).index("by_talkId", ["talkId"]),
 
   activity: defineTable({
     actorId: v.optional(v.id("users")), // unset for scheduled jobs

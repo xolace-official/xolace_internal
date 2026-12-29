@@ -19,6 +19,7 @@ import {
 } from "./lib/tasks";
 import { clip, firstName, pushNewPeople, queuePush, taskUrl } from "./lib/push";
 import { loadReviews, rollUpFeature } from "./lib/reviews";
+import { linkPointToTask, movePointsOfTask } from "./lib/talks";
 import {
   extensionTypeValidator,
   isOwnerWorking,
@@ -218,9 +219,14 @@ export const proposals = query({
 
 /** Admin: create a live task (status "to do"). */
 export const create = mutation({
-  args: { featureId: v.id("features"), ...taskPlanArgs },
+  // `talkPointId`: the point from a talk it was made from.
+  args: {
+    featureId: v.id("features"),
+    ...taskPlanArgs,
+    talkPointId: v.optional(v.id("talkPoints")),
+  },
   returns: v.id("tasks"),
-  handler: async (ctx, { featureId, ...input }) => {
+  handler: async (ctx, { featureId, talkPointId, ...input }) => {
     const admin = await requireAdmin(ctx);
     const feature = await requireFeature(ctx, featureId);
     const plan = await validateTaskPlan(ctx, feature, input, Date.now());
@@ -241,6 +247,7 @@ export const create = mutation({
       action: "task.created",
       after: { featureId, ...plan },
     });
+    if (talkPointId !== undefined) await linkPointToTask(ctx, talkPointId, taskId, admin._id);
     // A new task on a feature in Internal testing sends it back to In progress.
     await rollUpFeature(ctx, featureId, taskId);
     await pushNewPeople(ctx, { _id: taskId, ...plan }, { actorId: admin._id });
@@ -262,12 +269,12 @@ export const update = mutation({
     const admin = await requireAdmin(ctx);
     const task = await requireTask(ctx, taskId);
     if (!isLive(task)) {
-      throw appError("INVALID_ARGUMENT", "Proposals are approved or declined, not edited.");
+      throw appError("INVALID_ARGUMENT", "Ideas are approved or declined, not edited.");
     }
     if (isPlanLocked(task.status)) {
       throw appError(
         "INVALID_ARGUMENT",
-        "This task is in review, submitted or verified, so its plan is locked. It can change again once it's sent back to its owner."
+        "This task is being checked or already done, so its plan is locked. It can change again if it's sent back to its owner."
       );
     }
     const feature = await requireFeature(ctx, task.featureId);
@@ -292,7 +299,7 @@ export const update = mutation({
       if (plan.kind !== task.kind || criteriaChanged || (reviewerChanged && !allowedSwap)) {
         throw appError(
           "FORBIDDEN",
-          "This task is yours and has been sent for review, so another admin changes its type, peer reviewer or acceptance criteria."
+          "This task is yours and has been sent for review, so another admin changes its type, reviewer or when it's done."
         );
       }
     }
@@ -308,8 +315,8 @@ export const update = mutation({
           throw appError(
             "FORBIDDEN",
             owner._id === admin._id
-              ? "You own this task, so its deadline moves through a request for more time, decided by the admin task reviewer."
-              : "An admin owns this task, so its deadline moves through their request for more time, decided by the admin task reviewer."
+              ? "This task is yours, so ask for more time to move its deadline. Whoever checks an admin's work decides."
+              : "This is an admin's task, so they ask for more time to move its deadline. Whoever checks an admin's work decides."
           );
         }
       }
@@ -318,7 +325,7 @@ export const update = mutation({
         if (deadlineChangeType === undefined) {
           throw appError(
             "INVALID_ARGUMENT",
-            "Say why the deadline moves (a scope change, or something else): it counts toward the late rule like a request for more time."
+            "Say why the deadline moves: the work grew, or something else. It counts like a request for more time."
           );
         }
         const windowValue = await getSettingValue(ctx, "extensionLateWindowHours");
@@ -422,7 +429,7 @@ export const postUpdate = mutation({
     if (!isOwnerWorking(task.status)) {
       throw appError(
         "INVALID_ARGUMENT",
-        "This task is with its reviewer or already verified. You can update it again if it's sent back to you."
+        "This task is being checked or already done. You can update it again if it's sent back to you."
       );
     }
     if (!Number.isInteger(progress) || progress < 0 || progress > 100) {
@@ -460,9 +467,10 @@ export const propose = mutation({
     kind: taskKindValidator,
     acceptanceCriteria: v.array(v.string()), // suggestions; the admin finalises them
     priority: taskPriorityValidator,
+    talkPointId: v.optional(v.id("talkPoints")),
   },
   returns: v.id("tasks"),
-  handler: async (ctx, { featureId, ...input }) => {
+  handler: async (ctx, { featureId, talkPointId, ...input }) => {
     const user = await requireUser(ctx);
     const feature = await requireFeature(ctx, featureId);
     if (feature.status === "shipped") {
@@ -495,6 +503,7 @@ export const propose = mutation({
       action: "task.proposed",
       after: { featureId, ...fields },
     });
+    if (talkPointId !== undefined) await linkPointToTask(ctx, talkPointId, taskId, user._id);
     // The admins decide proposals: tell them one is waiting.
     const admins = (
       await ctx.db
@@ -506,8 +515,9 @@ export const propose = mutation({
       ctx,
       admins,
       {
-        title: "New proposal",
-        body: `${firstName(user)} proposed ${clip(fields.title)} for ${clip(feature.title, 40)}.`,
+        kind: "to_check",
+        title: "New idea",
+        body: `${firstName(user)} suggested ${clip(fields.title)} for ${clip(feature.title, 40)}.`,
         url: taskUrl(taskId),
       },
       { except: user._id }
@@ -550,7 +560,8 @@ export const approveProposal = mutation({
       ctx,
       [task.proposedBy],
       {
-        title: "Proposal approved",
+        kind: "tasks",
+        title: "Idea approved",
         body: ownsIt
           ? `${clip(plan.title)} is on the board, and it's yours.`
           : `${clip(plan.title)} is on the board.`,
@@ -584,6 +595,7 @@ export const declineProposal = mutation({
     const declineReason = cleanText(reason, "Reason", { required: true, max: LIMITS.reason });
 
     await ctx.db.patch("tasks", taskId, { status: "declined", declineReason });
+    await movePointsOfTask(ctx, taskId, "open");
     await logActivity(ctx, {
       actorId: admin._id,
       entityType: "task",
@@ -597,7 +609,8 @@ export const declineProposal = mutation({
       ctx,
       [task.proposedBy],
       {
-        title: "Proposal declined",
+        kind: "tasks",
+        title: "Idea declined",
         body: `${clip(task.title)}: ${clip(declineReason, 100)}`,
         url: taskUrl(taskId),
       },

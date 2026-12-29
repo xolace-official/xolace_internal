@@ -43,15 +43,15 @@ export function cleanText(
 export function cleanCriteria(criteria: string[], { required }: { required: boolean }): string[] {
   const cleaned = criteria.map((c) => c.trim()).filter((c) => c.length > 0);
   if (required && cleaned.length === 0) {
-    throw appError("INVALID_ARGUMENT", "Add at least one acceptance criterion.");
+    throw appError("INVALID_ARGUMENT", "Say when it's done: add at least one line.");
   }
   if (cleaned.length > LIMITS.criteria) {
-    throw appError("INVALID_ARGUMENT", `Use at most ${LIMITS.criteria} acceptance criteria.`);
+    throw appError("INVALID_ARGUMENT", `Use at most ${LIMITS.criteria} lines for when it's done.`);
   }
   if (cleaned.some((c) => c.length > LIMITS.criterion)) {
     throw appError(
       "INVALID_ARGUMENT",
-      `Each acceptance criterion must be ${LIMITS.criterion} characters or fewer.`
+      `Each line for when it's done must be ${LIMITS.criterion} characters or fewer.`
     );
   }
   return cleaned;
@@ -143,10 +143,10 @@ export async function validateTaskPlan(
   let peerReviewerId: Id<"users"> | undefined;
   if (input.kind === "code") {
     if (input.peerReviewerId === undefined) {
-      throw appError("INVALID_ARGUMENT", "Code tasks need a peer reviewer.");
+      throw appError("INVALID_ARGUMENT", "Code tasks need someone to review the code.");
     }
     if (input.peerReviewerId === input.ownerId) {
-      throw appError("INVALID_ARGUMENT", "The peer reviewer can't be the task's owner.");
+      throw appError("INVALID_ARGUMENT", "Someone other than the owner has to review the code.");
     }
     await requireAssignableUser(ctx, input.peerReviewerId);
     peerReviewerId = input.peerReviewerId;

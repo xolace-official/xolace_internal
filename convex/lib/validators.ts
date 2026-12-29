@@ -139,6 +139,40 @@ export const verificationDecisionValidator = v.union(
 );
 export type VerificationDecision = Infer<typeof verificationDecisionValidator>;
 
+/**
+ * What became of a point from a talk: nothing yet; a task (made or proposed, not verified); done
+ * (its task was verified); decided or dropped, with a note (convex/talks.ts).
+ */
+export const talkPointStatusValidator = v.union(
+  v.literal("open"),
+  v.literal("task"),
+  v.literal("done"),
+  v.literal("decided"),
+  v.literal("dropped")
+);
+export type TalkPointStatus = Infer<typeof talkPointStatusValidator>;
+
+/** Statuses of a point nobody may forget yet. */
+export const NOT_DONE_STATUSES = ["open", "task"] as const satisfies readonly TalkPointStatus[];
+
+export function isPointDone(status: TalkPointStatus): boolean {
+  return status !== "open" && status !== "task";
+}
+
+/**
+ * The kinds of notification a person can turn off (Settings → Notifications): what happens to
+ * their own tasks and ideas; work, requests and ideas waiting for their answer; something from a
+ * talk for them; the morning summary; and the evening nudge about today's log.
+ */
+export const pushKindValidator = v.union(
+  v.literal("tasks"),
+  v.literal("to_check"),
+  v.literal("talks"),
+  v.literal("summary"),
+  v.literal("log_reminder")
+);
+export type PushKind = Infer<typeof pushKindValidator>;
+
 export const activityEntityTypeValidator = v.union(
   v.literal("user"),
   v.literal("invite"),
@@ -148,7 +182,8 @@ export const activityEntityTypeValidator = v.union(
   v.literal("extensionRequest"),
   v.literal("verification"),
   v.literal("dailyLog"),
-  v.literal("comment")
+  v.literal("comment"),
+  v.literal("talk")
 );
 export type ActivityEntityType = Infer<typeof activityEntityTypeValidator>;
 
