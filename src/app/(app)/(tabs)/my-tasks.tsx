@@ -1,131 +1,137 @@
 import { useQuery } from "convex/react";
 import { useRouter } from "expo-router";
-import { Button, Spinner } from "heroui-native";
-import type { JSX } from "react";
+import { useRef, useState, type JSX } from "react";
 import { Text, View } from "react-native";
 
 import { api } from "@convex/_generated/api";
 
 import { Screen } from "@/components/screen";
-import { ExtensionRow } from "@/components/task/extension-row";
-import { SectionTitle } from "@/components/ui/panel";
-import { TaskRow } from "@/components/ui/task-row";
+import { ShipSheet } from "@/components/feature/ship-sheet";
+import { AnswerSheet, type AnswerNext } from "@/components/task/answer-sheet";
+import { groupByTime, ideaLines } from "@/components/task/my-task-lines";
+import { useToCheck, type ToAnswer } from "@/components/task/use-to-check";
+import { LineList } from "@/components/ui/line-list";
+import { RoundButton } from "@/components/ui/round-button";
+import { Section } from "@/components/ui/section";
+import { ListSkeleton } from "@/components/ui/skeleton";
+import { symbols } from "@/components/ui/sym";
+import { Tabs } from "@/components/ui/tabs";
 import { fonts, usePageColors } from "@/components/ui/theme";
-import { WebMyTasks } from "@/components/web/my-tasks/web-my-tasks";
 import { useSignedInUser } from "@/lib/use-current-user";
-import { useIsDesktop } from "@/lib/use-desktop";
 import { useNow } from "@/lib/use-now";
 
-/**
- * Your work. On a wide browser window it's the website layout's page
- * (src/components/web/my-tasks/); on phones, this screen.
- */
-export default function MyTasksScreen(): JSX.Element {
-  return useIsDesktop() ? <WebMyTasks /> : <PhoneMyTasks />;
-}
+type Part = "mine" | "check" | "ideas";
 
 /**
- * Your work on the phone: reviews waiting on you (code to peer-review, submissions to verify),
- * requests for more time waiting on your decision (an admin's, or the admin task reviewer's for
- * an admin's own task), what you own, soonest deadline first, and what you've proposed.
+ * Your work, in three parts: Mine (your tasks by when they're due), To check (everything
+ * waiting for your answer, answered in a card over the list; an admin's holds new ideas and
+ * features ready to go live too) and Ideas (tasks you've proposed).
  */
-function PhoneMyTasks(): JSX.Element {
+export default function MyTasksScreen(): JSX.Element {
   const data = useQuery(api.tasks.mine);
-  const extensions = useQuery(api.extensions.pending);
-  const reviews = useQuery(api.reviews.waiting);
-  const waitingOnMe = (extensions ?? []).filter((e) => e.canDecide);
-  // Peer reviews of tasks you review, and submissions you can verify.
-  const toReview = [...(reviews?.peerReviews ?? []), ...(reviews?.verifications ?? [])];
   const user = useSignedInUser();
   const router = useRouter();
   const now = useNow();
+  const toCheck = useToCheck(now);
+  const [answering, setAnswering] = useState<ToAnswer | null>(null);
+  // Where to go once the open card has closed.
+  const next = useRef<AnswerNext | null>(null);
   const c = usePageColors();
-  // The form creates a task for admins and a proposal for members, so say which.
-  const newLabel = user.role === "admin" ? "New task" : "Propose task";
+  const [part, setPart] = useState<Part>("mine");
 
-  // Everything on the page loaded first, so sections don't pop in above what you're reading.
-  if (data === undefined || extensions === undefined || reviews === undefined) {
+  // All of it loaded first, so the counts don't change under your thumb.
+  if (data === undefined || toCheck === undefined) {
     return (
-      <Screen title="My Tasks">
-        <Spinner />
+      <Screen title="Tasks">
+        <ListSkeleton rows={6} />
       </Screen>
     );
   }
-  const featureTitle = new Map(data.features.map((f) => [f._id, f.title]));
   const openTask = (taskId: string) =>
     router.push({ pathname: "/tasks/[taskId]", params: { taskId } });
+  const groups = groupByTime(data, now, openTask);
+  const checkLines = toCheck.map(({ answer, ...line }) => ({
+    ...line,
+    onPress: () => setAnswering(answer),
+  }));
+  const ideas = ideaLines(data, openTask);
+  const open = data.owned.filter((task) => task.status !== "verified").length;
 
   return (
     <Screen
-      title="My Tasks"
-      subtitle="What's waiting on you, what you own (soonest deadline first) and what you've proposed."
+      title="Tasks"
       action={
-        <Button size="sm" variant="secondary" onPress={() => router.push("/tasks/new")}>
-          {newLabel}
-        </Button>
+        <RoundButton
+          symbol={symbols.add}
+          // The form creates a task for admins and an idea for members, so say which.
+          label={user.role === "admin" ? "New task" : "Suggest a task"}
+          onPress={() => router.push("/tasks/new")}
+        />
       }
     >
-      {toReview.length > 0 ? (
-        <View style={{ gap: 12 }}>
-          <SectionTitle s={1} title="Reviews waiting on you" count={toReview.length} />
-          {toReview.map((item) => (
-            <TaskRow
-              key={item.review._id}
-              task={item.task}
-              now={now}
-              featureTitle={item.feature?.title}
-              onPress={() => openTask(item.task._id)}
-            />
-          ))}
-        </View>
-      ) : null}
-      {waitingOnMe.length > 0 ? (
-        <View style={{ gap: 12 }}>
-          <SectionTitle s={1} title="Waiting on you" count={waitingOnMe.length} />
-          {waitingOnMe.map((item) => (
-            <ExtensionRow
-              key={item.request._id}
-              s={1}
-              item={item}
-              now={now}
-              onPress={() => openTask(item.task._id)}
-            />
-          ))}
-        </View>
-      ) : null}
-      <View style={{ gap: 12 }}>
-        <SectionTitle s={1} title="Assigned to me" count={data.owned.length} />
-        {data.owned.length === 0 ? (
-          <Text
-            style={{ fontFamily: fonts.medium, fontSize: 15, color: c.muted, paddingHorizontal: 4 }}
-          >
-            Nothing assigned to you yet. Tasks an admin gives you show up here.
+      <Tabs
+        options={[
+          { value: "mine", label: "Mine", count: open },
+          { value: "check", label: "To check", count: toCheck.length },
+          { value: "ideas", label: "Ideas", count: ideas.length },
+        ]}
+        value={part}
+        onChange={setPart}
+      />
+      {part === "mine" ? (
+        groups.length === 0 ? (
+          <Text style={{ fontFamily: fonts.medium, fontSize: 15, color: c.muted }}>
+            Nothing assigned to you yet.
           </Text>
         ) : (
-          data.owned.map((task) => (
-            <TaskRow
-              key={task._id}
-              task={task}
-              now={now}
-              featureTitle={featureTitle.get(task.featureId)}
-              onPress={() => openTask(task._id)}
-            />
+          groups.map((group) => (
+            <Section key={group.title} title={group.title}>
+              <LineList lines={group.lines} shown={3} empty="" />
+            </Section>
           ))
-        )}
-      </View>
-      {data.proposals.length > 0 ? (
-        <View style={{ gap: 12 }}>
-          <SectionTitle s={1} title="My proposals" count={data.proposals.length} />
-          {data.proposals.map((task) => (
-            <TaskRow
-              key={task._id}
-              task={task}
-              now={now}
-              featureTitle={featureTitle.get(task.featureId)}
-              onPress={() => openTask(task._id)}
-            />
-          ))}
+        )
+      ) : (
+        // Pulled up a little: rows bring their own space.
+        <View style={{ marginTop: -12 }}>
+          <LineList
+            key={part}
+            lines={part === "check" ? checkLines : ideas}
+            shown={6}
+            empty={
+              part === "check"
+                ? "Nothing is waiting for you."
+                : "Tasks you propose show here until an admin answers."
+            }
+          />
         </View>
+      )}
+      {answering?.kind === "live" ? (
+        <ShipSheet
+          featureId={answering.featureId}
+          title={answering.title}
+          onClose={() => setAnswering(null)}
+        />
+      ) : answering !== null ? (
+        <AnswerSheet
+          answer={answering}
+          onNext={(to) => {
+            next.current = to;
+          }}
+          onClose={() => {
+            const to = next.current;
+            const { taskId } = answering;
+            next.current = null;
+            setAnswering(null);
+            if (to === "task") openTask(taskId);
+            // A form is a card of its own: let this one leave the screen first.
+            else if (to === "plan") {
+              setTimeout(
+                () => router.push({ pathname: "/tasks/[taskId]/edit", params: { taskId } }),
+                60
+              );
+            }
+          }}
+        />
       ) : null}
     </Screen>
   );
