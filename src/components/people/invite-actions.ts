@@ -7,6 +7,7 @@ import { formatDeadline } from "@convex/lib/dates";
 import { formatInviteCode } from "@convex/lib/inviteCodes";
 
 import type { SheetAction } from "@/components/ui/action-sheet";
+import { symbols } from "@/components/ui/sym";
 import { copyText } from "@/lib/copy-text";
 
 /** Whether a pending invite has a code that still works at `now`. */
@@ -51,6 +52,7 @@ export function inviteActions({
     actions.push({
       key: "share",
       label: "Share code",
+      symbol: symbols.share,
       description: "Send it by message, mail or WhatsApp.",
       run: async () => {
         await Share.share({ message: inviteMessage(invite, now) });
@@ -63,6 +65,7 @@ export function inviteActions({
     actions.push({
       key: "copy",
       label: "Copy invite",
+      symbol: symbols.copy,
       description: "The code and how to use it, ready to paste into an email or chat.",
       run: async () => {
         if (!(await copyText(inviteMessage(invite, now)))) {
@@ -80,6 +83,7 @@ export function inviteActions({
   actions.push({
     key: "new-code",
     label: live ? "New code" : "Make a code",
+    symbol: symbols.renew,
     description: live
       ? "Replaces the code: the old one stops working."
       : `It works for ${INVITE_DAYS} days.`,
@@ -95,13 +99,14 @@ export function inviteActions({
   });
   actions.push({
     key: "revoke",
-    label: "Revoke invite",
+    label: "Cancel invite",
+    symbol: symbols.trash,
     description: "They can't sign up. You can invite them again later.",
     destructive: true,
     confirm: {
-      title: "Revoke this invite?",
+      title: "Cancel this invite?",
       message: `${invite.email} won't be able to sign up. You can invite them again later.`,
-      label: "Revoke",
+      label: "Cancel invite",
     },
     run: revoke,
   });

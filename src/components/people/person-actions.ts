@@ -58,7 +58,7 @@ export function personActions({
       description: "A one-time code for them to set a new password.",
       confirm: {
         title: `Reset ${first}'s password?`,
-        message: `You'll get a one-time code to give ${first}. They tap Forgot password? on the sign-in screen and enter it with a new password, and they're signed out everywhere. The code works once, for ${RESET_CODE.hours} hours.`,
+        message: `You'll get a code to give ${first}. It works once, for ${RESET_CODE.hours} hours. Using it signs them out everywhere else.`,
         label: "Get a code",
       },
       run: resetPassword,
@@ -71,8 +71,7 @@ export function personActions({
       description: "Plans features, assigns and approves work, and manages the team.",
       confirm: {
         title: `Make ${first} an admin?`,
-        message:
-          "Admins plan features, assign and approve work, and manage the team and its rules.",
+        message: "Admins plan and approve work, and manage the team.",
         label: "Make admin",
       },
       run: () => setRole("admin"),
@@ -81,19 +80,18 @@ export function personActions({
     actions.push({
       key: "make-member",
       label: isMe ? "Make me a member" : "Make member",
-      description: "Works on their tasks and proposes new ones.",
+      description: "Works on their tasks and suggests new ones.",
       destructive: isMe,
       confirm: isMe
         ? {
             title: "Give up admin?",
             message:
-              "You'll become a member straight away and lose the admin tools, this page's included. Another admin can make you an admin again.",
+              "You lose the admin tools straight away. Only another admin can give them back.",
             label: "Make me a member",
           }
         : {
             title: `Make ${first} a member?`,
-            message:
-              "They keep their tasks, but can no longer plan, assign or approve work, or manage the team.",
+            message: "They keep their tasks, but can't plan or approve work any more.",
             label: "Make member",
           },
       run: () => setRole("member"),
@@ -108,10 +106,8 @@ export function personActions({
       destructive: true,
       confirm: {
         title: `Deactivate ${first}?`,
-        message: `They're signed out on every device and can't sign back in until an admin reactivates them. Their tasks stay as they are.${
-          isReviewer
-            ? " They're also the admin task reviewer, so choose someone else in Team rules."
-            : ""
+        message: `They're signed out and can't come back until an admin reactivates them. Their tasks stay.${
+          isReviewer ? " They also check admins' work, so choose someone else in Team rules." : ""
         }`,
         label: "Deactivate",
       },

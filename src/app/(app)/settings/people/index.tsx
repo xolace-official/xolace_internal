@@ -1,143 +1,94 @@
-import type { JSX } from "react";
+import { useQuery } from "convex/react";
+import { useState, type JSX } from "react";
 import { Text, View } from "react-native";
 
-import { Avatar, pastelFor } from "@/components/people/avatar";
-import { ListRow } from "@/components/people/list-row";
-import { TeamGrid } from "@/components/people/team-grid";
-import { inviteLines, usePeoplePage } from "@/components/people/use-people-page";
-import { DetailPage, PageLoading, useGoBack, usePageSize } from "@/components/ui/detail-page";
-import { PageHeader, RoundButton } from "@/components/ui/page-header";
-import { SectionTitle } from "@/components/ui/panel";
-import { symbols } from "@/components/ui/sym";
-import { colors, fonts, usePageColors } from "@/components/ui/theme";
-import { WebPeople } from "@/components/web/settings/web-people";
-import { useIsDesktop } from "@/lib/use-desktop";
+import { api } from "@convex/_generated/api";
+
+import { goneLines, inviteLine, teamLines } from "@/components/people/people-lines";
+import { usePeoplePage } from "@/components/people/use-people-page";
+import { DetailPage, PageLoading } from "@/components/ui/detail-page";
+import { LineList } from "@/components/ui/line-list";
+import { ListRow } from "@/components/ui/list-row";
+import { RoundButton } from "@/components/ui/round-button";
+import { Section } from "@/components/ui/section";
+import { Sym, symbols } from "@/components/ui/sym";
+import { fonts, usePageColors } from "@/components/ui/theme";
 
 /**
- * Settings → People. On a wide browser window it's the website's page (WebPeople, in the
- * Settings frame); otherwise the phone's, below. Both run on usePeoplePage.
+ * People: the team as a plain list with what each one has now, so you can see who is busy or late
+ * without opening anyone. Then, for admins, invites nobody has used yet; and people who left,
+ * folded away in one row. Tap someone to open their page; + invites (admins).
  */
 export default function PeopleScreen(): JSX.Element {
-  return useIsDesktop() ? <WebPeople /> : <PhonePeople />;
-}
-
-/**
- * The phone's People, after the "Select experts" reference: the team as a grid of round avatars,
- * then the invites waiting to be used and anyone deactivated, as rows. Everyone sees the team.
- * Admins also invite people (the round + button; each invite comes with a one-time code to send),
- * and tap a person or an invite for its actions.
- */
-function PhonePeople(): JSX.Element {
   const page = usePeoplePage();
-  const { me, isAdmin, now, active, deactivated, activeAdmins, pending } = page;
-  const goBack = useGoBack();
-  const { s, content } = usePageSize();
+  const { now, pending, deactivated } = page;
+  const board = useQuery(api.tasks.board, {});
   const c = usePageColors();
+  const [showsGone, setShowsGone] = useState(false);
 
-  const invite = isAdmin ? (
-    <RoundButton symbol={symbols.add} label="Invite someone" onPress={page.invite} s={s} />
+  const invite = page.isAdmin ? (
+    <RoundButton symbol={symbols.add} label="Invite someone" onPress={page.invite} />
   ) : undefined;
 
-  if (!page.loaded) {
+  if (!page.loaded || board === undefined) {
     return (
-      <DetailPage title="People" content={content}>
-        <View style={{ gap: 22 * s }}>
-          <PageHeader s={s} title="People" onBack={goBack} action={invite} />
-          <PageLoading />
-        </View>
+      <DetailPage title="People" action={invite}>
+        <PageLoading />
       </DetailPage>
     );
   }
 
-  const muted = { fontFamily: fonts.medium, fontSize: 14 * s, lineHeight: 20 * s, color: c.muted };
-
   return (
-    <DetailPage title="People" content={content}>
-      <View style={{ gap: 22 * s }}>
-        <PageHeader
-          s={s}
-          title="People"
-          subtitle={`${active.length} on the team · ${activeAdmins} ${activeAdmins === 1 ? "admin" : "admins"}`}
-          onBack={goBack}
-          action={invite}
-        />
-        <TeamGrid
-          s={s}
-          width={content}
-          title="The team"
-          people={active.map((person) => {
-            const isYou = person._id === me._id;
-            return {
-              id: person._id,
-              name: person.name,
-              title: person.title,
-              isAdmin: person.role === "admin",
-              isYou,
-              label: `${person.name}${isYou ? " (you)" : ""}, ${page.factsOf(person)}`,
-              onPress: () => page.showPerson(person._id),
-            };
+    <DetailPage title="People" action={invite}>
+      <View style={{ gap: 26 }}>
+        <LineList
+          lines={teamLines(page.active, board, {
+            myId: page.me._id,
+            now,
+            onOpen: (person) => page.showPerson(person._id),
           })}
+          shown={10}
+          empty=""
         />
-
-        {isAdmin ? (
-          <View style={{ gap: 12 * s }}>
-            <SectionTitle s={s} title="Waiting to join" count={pending.length} />
-            {!page.invitesLoaded ? (
-              <PageLoading />
-            ) : pending.length === 0 ? (
-              <Text style={{ ...muted, paddingHorizontal: 4 }}>
-                Nobody yet. Tap + to invite someone; they join with the code you send them.
-              </Text>
-            ) : (
-              pending.map((inv) => {
-                const { live, line, aside, label } = inviteLines(inv, now);
-                return (
-                  <ListRow
-                    key={inv._id}
-                    s={s}
-                    avatar={
-                      <Avatar size={46 * s} fill={pastelFor(inv._id)} symbol={symbols.invite} />
-                    }
-                    title={inv.email}
-                    line={line}
-                    aside={aside}
-                    dot={live ? undefined : colors.yellow}
-                    label={label}
-                    hint="Share the code, make a new one, or revoke the invite"
-                    onPress={() => page.showInvite(inv)}
-                  />
-                );
-              })
-            )}
-          </View>
+        {pending.length > 0 ? (
+          <Section title="Waiting to join" aside={String(pending.length)}>
+            <LineList
+              lines={pending.map((inv) => inviteLine(inv, now, () => page.showInvite(inv)))}
+              shown={3}
+              empty=""
+            />
+          </Section>
         ) : null}
-
         {deactivated.length > 0 ? (
-          <View style={{ gap: 12 * s }}>
-            <SectionTitle s={s} title="Deactivated" count={deactivated.length} />
-            {deactivated.map((person) => (
-              <ListRow
-                key={person._id}
-                s={s}
-                avatar={
-                  <Avatar size={46 * s} fill={pastelFor(person._id)} name={person.name} dim />
-                }
-                title={person.name}
-                line={person.title}
-                aside="Signed out"
-                label={`${person.name}, ${page.factsOf(person)}`}
-                hint="Opens their card"
-                onPress={() => page.showPerson(person._id)}
+          <View>
+            <View style={{ height: 1, backgroundColor: c.hairline }} />
+            <ListRow
+              leading={null}
+              leadingWidth={0}
+              accessibilityLabel={`No longer on the team, ${deactivated.length}`}
+              accessibilityHint={showsGone ? "Hides them" : "Shows them"}
+              isFirst
+              minHeight={56}
+              onPress={() => setShowsGone((shown) => !shown)}
+            >
+              <Text style={{ flex: 1, fontFamily: fonts.medium, fontSize: 15, color: c.muted }}>
+                No longer on the team
+              </Text>
+              <Text style={{ fontFamily: fonts.medium, fontSize: 15, color: c.muted }}>
+                {deactivated.length}
+              </Text>
+              <View style={{ transform: [{ rotate: showsGone ? "180deg" : "0deg" }] }}>
+                <Sym symbol={symbols.down} size={14} color={c.muted} weight="semibold" />
+              </View>
+            </ListRow>
+            {showsGone ? (
+              <LineList
+                lines={goneLines(deactivated, (person) => page.showPerson(person._id))}
+                empty=""
               />
-            ))}
+            ) : null}
           </View>
         ) : null}
-
-        <Text style={{ ...muted, paddingHorizontal: 4 }}>
-          {isAdmin
-            ? "Tap someone for their card, and to change their role or deactivate them. Admins plan and approve work; members work on tasks and propose new ones."
-            : "Tap someone for their card. Only admins can invite people or change roles."}
-        </Text>
       </View>
       {page.overlays}
     </DetailPage>

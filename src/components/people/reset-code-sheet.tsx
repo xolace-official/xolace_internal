@@ -6,6 +6,7 @@ import { RESET_CODE } from "@convex/lib/constants";
 import { formatInviteCode } from "@convex/lib/inviteCodes";
 
 import { ActionSheet, type SheetAction } from "@/components/ui/action-sheet";
+import { symbols } from "@/components/ui/sym";
 import { fonts, usePageColors } from "@/components/ui/theme";
 import { copyText } from "@/lib/copy-text";
 
@@ -35,6 +36,7 @@ export function ResetCodeSheet({
       ? {
           key: "copy",
           label: "Copy code",
+          symbol: symbols.copy,
           description: "The code and how to use it, ready to paste into a message.",
           run: async () => {
             if (!(await copyText(resetMessage(issued)))) {
@@ -50,6 +52,7 @@ export function ResetCodeSheet({
       : {
           key: "share",
           label: "Share code",
+          symbol: symbols.share,
           description: "Send it by message or WhatsApp.",
           run: async () => {
             await Share.share({ message: resetMessage(issued) });
@@ -63,15 +66,15 @@ export function ResetCodeSheet({
       title={`${first}'s reset code`}
       subtitle="Shown once: only you have it."
       detail={
-        <View style={{ gap: 2 }}>
+        <View style={{ gap: 6, paddingBottom: 8 }}>
           <Text
             selectable
             accessibilityLabel={`Reset code ${issued.code.split("").join(" ")}`}
-            style={{ fontFamily: fonts.black, fontSize: 28, letterSpacing: 2, color: c.text }}
+            style={{ fontFamily: fonts.extraBold, fontSize: 30, letterSpacing: 2, color: c.text }}
           >
             {formatInviteCode(issued.code)}
           </Text>
-          <Text style={{ fontFamily: fonts.medium, fontSize: 13, lineHeight: 18, color: c.muted }}>
+          <Text style={{ fontFamily: fonts.medium, fontSize: 14, lineHeight: 20, color: c.muted }}>
             Works once, within {RESET_CODE.hours} hours. {first} taps Forgot password? on the
             sign-in screen and enters their email, this code and a new password. Lost it? Reset
             again for a new one.
