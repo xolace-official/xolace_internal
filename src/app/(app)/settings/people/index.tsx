@@ -44,6 +44,7 @@ export default function PeopleScreen(): JSX.Element {
         <LineList
           lines={teamLines(page.active, board, {
             myId: page.me._id,
+            headId: page.me.team?.headId ?? null,
             now,
             onOpen: (person) => page.showPerson(person._id),
           })}

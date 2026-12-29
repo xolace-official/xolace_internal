@@ -7,16 +7,19 @@ import { INVITE_REJECTED_MESSAGE, MIN_PASSWORD_LENGTH } from "@convex/lib/consta
 import { looksLikeEmail, useAuthDraft } from "@/components/auth/auth-draft";
 import { AuthFormScreen } from "@/components/auth/auth-form-screen";
 import { useIsOffline } from "@/components/offline-banner";
-import { Field } from "@/components/planning/field";
+import { Field, LockedField } from "@/components/planning/field";
 import { PasswordField } from "@/components/planning/password-field";
 import { OFFLINE_SAVE_MESSAGE } from "@/components/ui/use-sheet-actions";
 import { getErrorMessage } from "@/lib/errors";
 
-/** Joining, step 2: your name and a password. */
+/**
+ * Joining, step 2: your name and a password. For the head of a new team it's the first of four
+ * steps (components/teams/team-setup.tsx has the rest), with the email it was sent to, settled.
+ */
 export default function AboutYouScreen(): JSX.Element {
   const { signIn } = useAuthActions();
   const isOffline = useIsOffline();
-  const { email, code, proof, name, change } = useAuthDraft();
+  const { email, code, proof, name, heads, change } = useAuthDraft();
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -58,15 +61,24 @@ export default function AboutYouScreen(): JSX.Element {
     }
   }
 
+  const isHead = heads !== "";
   return (
     <AuthFormScreen
-      title="About you"
-      subtitle="Your team sees your name."
+      title={isHead ? "Welcome to Cadence" : "About you"}
+      subtitle={isHead ? `First, your account. Then ${heads}.` : "Your team sees your name."}
+      step={isHead ? { at: 1, of: 4 } : undefined}
       error={error}
-      button="Join"
+      button={isHead ? "Next" : "Join"}
       isBusy={isSubmitting}
       onSubmit={() => void handleJoin()}
     >
+      {isHead ? (
+        <LockedField
+          label="Email"
+          value={email.trim().toLowerCase()}
+          hint="It's how you sign in, so it can't be changed."
+        />
+      ) : null}
       <Field
         label="Your name"
         value={name}

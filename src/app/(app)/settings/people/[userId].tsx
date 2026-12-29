@@ -16,7 +16,7 @@ import { Sym, symbols, type SymbolSpec } from "@/components/ui/sym";
 import { fonts, usePageColors } from "@/components/ui/theme";
 import { useToast } from "@/components/ui/toast";
 import type { SheetAction } from "@/components/ui/use-sheet-actions";
-import { ROLE_LABELS } from "@/constants/labels";
+import { roleLabel } from "@/constants/labels";
 import { useSignedInUser } from "@/lib/use-current-user";
 
 /** The icon for each thing an admin can do (personActions' keys). */
@@ -77,6 +77,7 @@ export default function PersonScreen(): JSX.Element {
           myId: me._id,
           activeAdmins: users.filter((u) => u.isActive && u.role === "admin").length,
           isReviewer,
+          isHead: me.team?.headId === person._id,
           setRole: async (role) => {
             await setRole({ userId: person._id, role });
             toast(`${person.name} is now ${role === "admin" ? "an admin" : "a member"}`);
@@ -117,7 +118,7 @@ export default function PersonScreen(): JSX.Element {
             {person.name}
           </Text>
           <Text style={{ ...line, marginTop: 4 }}>
-            {[person.title, ROLE_LABELS[person.role]].filter(Boolean).join(", ")}
+            {[person.title, roleLabel(person, me.team)].filter(Boolean).join(", ")}
             {isYou ? " (you)" : ""}
           </Text>
           {person.about !== "" ? (

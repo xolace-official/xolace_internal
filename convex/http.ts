@@ -1,5 +1,6 @@
 import { httpRouter } from "convex/server";
 
+import { internal } from "./_generated/api";
 import { httpAction } from "./_generated/server";
 import { auth } from "./auth";
 import { EMAIL_ART } from "./lib/emailArt";
@@ -29,6 +30,31 @@ for (const [path, page] of Object.entries(OPEN_APP_PAGES)) {
     }),
   });
 }
+
+// A head's copy of their team's work (convex/teamCopy.ts). Its long random address is the proof, and
+// it's gone after an hour.
+http.route({
+  pathPrefix: "/copy/",
+  method: "GET",
+  handler: httpAction(async (ctx, request) => {
+    const id = new URL(request.url).pathname.slice("/copy/".length);
+    const copyId = await ctx.runQuery(internal.teamCopy.find, { id });
+    const file = copyId === null ? null : await ctx.storage.get(copyId);
+    if (file === null) {
+      return new Response("This copy is gone. Make a new one in Cadence.", { status: 404 });
+    }
+    return new Response(file, {
+      headers: {
+        "Content-Type": "text/html; charset=utf-8",
+        "Content-Security-Policy":
+          "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+        "Referrer-Policy": "no-referrer",
+        "X-Content-Type-Options": "nosniff",
+        "Cache-Control": "no-store",
+      },
+    });
+  }),
+});
 
 // The pictures in those emails.
 http.route({

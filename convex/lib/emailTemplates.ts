@@ -1,4 +1,5 @@
 import type { EMAIL_ART } from "./emailArt";
+import { escapeHtml } from "./html";
 import { formatInviteCode } from "./inviteCodes";
 
 /**
@@ -58,6 +59,39 @@ export function inviteEmail(invite: {
     ],
     code,
     why: `You're getting this because ${invitedBy ?? "your team"} invited this address. Not expecting it? You can ignore it.`,
+  });
+}
+
+/** A new team's head (or the next one of a team in use), invited by whoever runs Cadence. */
+export function headEmail(invite: {
+  siteUrl: string;
+  email: string;
+  teamName: string;
+  /** The team is new, so they set it up first. */
+  isNew: boolean;
+  code: string;
+  proof: string;
+  until: string;
+}): Email {
+  const { siteUrl, email, teamName, isNew, code, proof, until } = invite;
+  return build(siteUrl, {
+    art: "team",
+    subject: isNew ? `Set up ${teamName} on Cadence` : `You're the new head of ${teamName}`,
+    title: isNew ? "Set up your team" : "Lead your team",
+    intro: isNew
+      ? `${teamName} has a place on Cadence, and you're its head. Add your details, then bring your people in.`
+      : `${teamName} plans its work on Cadence, and you're its new head. Join to take over.`,
+    button: {
+      label: isNew ? `Set up ${teamName}` : "Join Cadence",
+      url: link(siteUrl, isNew ? "setup" : "join", { email, code, proof }),
+    },
+    facts: [
+      ["Team", teamName],
+      ["You join as", "Head"],
+      ["Works until", until],
+    ],
+    code,
+    why: "You're getting this because this address was given for the head of the team. Not you? You can ignore it.",
   });
 }
 
@@ -243,13 +277,4 @@ ${parts.join("\n")}
 </body>
 </html>`;
   return { subject, text, html };
-}
-
-function escapeHtml(text: string): string {
-  return text
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#39;");
 }

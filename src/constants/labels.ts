@@ -67,3 +67,11 @@ export const EXTENSION_TYPE_LABELS: Record<ExtensionType, string> = {
   scope_change: "The work grew",
   other: "Something else",
 };
+
+/** What someone is on the team: its head, an admin or a member. */
+export function roleLabel(
+  person: { _id: string; role: Role },
+  team: { headId: string | null } | null
+): string {
+  return team !== null && team.headId === person._id ? "Head" : ROLE_LABELS[person.role];
+}

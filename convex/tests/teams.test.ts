@@ -112,8 +112,8 @@ async function fillTeam(t: TestConvex, name: string, teamId?: Id<"teams">) {
 async function twoTeams() {
   const t = createTestConvex();
   const [acmeId, birchId] = await t.run(async (ctx) => [
-    await ctx.db.insert("teams", { name: "Acme" }),
-    await ctx.db.insert("teams", { name: "Birch" }),
+    await ctx.db.insert("teams", { name: "Acme", status: "active" }),
+    await ctx.db.insert("teams", { name: "Birch", status: "active" }),
   ]);
   const acme = await fillTeam(t, "acme", acmeId);
   const birch = await fillTeam(t, "birch", birchId);

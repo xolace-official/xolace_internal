@@ -3,15 +3,17 @@ import { v } from "convex/values";
 import { internalMutation, mutation, query } from "./_generated/server";
 import {
   findUnusedInvite,
+  findUsableInvite,
   findUserByEmail,
   freshInviteCode,
   isValidEmail,
   normalizeEmail,
 } from "./lib/accounts";
 import { logActivity } from "./lib/activity";
-import { requireAdmin } from "./lib/auth";
+import { loadTeamOf, requireAdmin } from "./lib/auth";
 import { queueInviteEmail } from "./lib/email";
 import { appError } from "./lib/errors";
+import { checkDomain } from "./lib/heads";
 import { roleValidator } from "./lib/validators";
 import schema from "./schema";
 import { inTeam } from "./lib/teams";
@@ -22,11 +24,37 @@ export const list = query({
   returns: v.array(schema.doc("invites")),
   handler: async (ctx) => {
     const admin = await requireAdmin(ctx);
-    return await ctx.db
+    const invites = await ctx.db
       .query("invites")
       .withIndex("by_teamId", (q) => q.eq("teamId", admin.teamId))
       .order("desc")
       .take(200);
+    // A new head is the super admin's to invite: with its code, an admin could take the team over.
+    return invites.filter((invite) => invite.isHead !== true);
+  },
+});
+
+/**
+ * Signed out, joining: who an invite is for, once they've given its email and code, so a team's
+ * head starts with their name filled in. Null for anything that couldn't sign up, which is all
+ * sign-up itself says. A mutation only because queries don't read the clock.
+ */
+export const open = mutation({
+  args: { email: v.string(), code: v.string() },
+  returns: v.union(
+    v.null(),
+    v.object({ isHead: v.boolean(), name: v.string(), teamName: v.string() })
+  ),
+  handler: async (ctx, args) => {
+    if (args.email.length > 320 || args.code.length > 64) return null;
+    const invite = await findUsableInvite(ctx, normalizeEmail(args.email), args.code);
+    if (invite === null) return null;
+    const team = invite.teamId === undefined ? null : await ctx.db.get("teams", invite.teamId);
+    return {
+      isHead: invite.isHead ?? false,
+      name: invite.name ?? "",
+      teamName: team?.name ?? "",
+    };
   },
 });
 
@@ -40,6 +68,7 @@ export const create = mutation({
     const title = args.title.trim();
     if (!isValidEmail(email)) throw appError("INVALID_ARGUMENT", "Enter a valid email address.");
     if (title.length === 0) throw appError("INVALID_ARGUMENT", "Enter a title, e.g. CTO.");
+    checkDomain(await loadTeamOf(ctx, admin), email);
     if ((await findUserByEmail(ctx, email)) !== null) {
       throw appError("CONFLICT", "Someone with this email already has an account.");
     }
@@ -87,7 +116,9 @@ export const renew = mutation({
   handler: async (ctx, { inviteId }) => {
     const admin = await requireAdmin(ctx);
     const invite = inTeam(await ctx.db.get("invites", inviteId), admin.teamId);
-    if (invite === null) throw appError("NOT_FOUND", "That invite doesn't exist.");
+    if (invite === null || invite.isHead === true) {
+      throw appError("NOT_FOUND", "That invite doesn't exist.");
+    }
     if (invite.usedAt !== undefined) {
       throw appError("INVALID_ARGUMENT", "This invite has already been used.");
     }
@@ -149,7 +180,9 @@ export const revoke = mutation({
   handler: async (ctx, { inviteId }) => {
     const admin = await requireAdmin(ctx);
     const invite = inTeam(await ctx.db.get("invites", inviteId), admin.teamId);
-    if (invite === null) throw appError("NOT_FOUND", "That invite doesn't exist.");
+    if (invite === null || invite.isHead === true) {
+      throw appError("NOT_FOUND", "That invite doesn't exist.");
+    }
     if (invite.usedAt !== undefined) {
       throw appError(
         "INVALID_ARGUMENT",

@@ -40,6 +40,8 @@ const ADMIN_ONLY_ACTIONS = [
   "user.password_changed",
   "user.email_confirmed",
   "user.signed_out_elsewhere",
+  "user.super_admin_given",
+  "user.super_admin_taken",
 ] as const;
 
 /** Admins' business only: invites, passwords and sign-ins. */

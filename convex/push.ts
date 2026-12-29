@@ -2,7 +2,7 @@ import { v } from "convex/values";
 
 import { internal } from "./_generated/api";
 import { internalAction, internalMutation, mutation } from "./_generated/server";
-import { requireUser } from "./lib/auth";
+import { requireAccount } from "./lib/auth";
 import { appError } from "./lib/errors";
 import { isExpoPushToken } from "./lib/push";
 
@@ -11,7 +11,7 @@ import { isExpoPushToken } from "./lib/push";
  * forgets it on sign-out (`clearPushToken`); deactivating someone clears it too (users.setActive).
  * One phone per person (`users.pushToken`), and a phone belongs to one person: saving a token
  * takes it off anyone else (a shared test phone). Tokens are device plumbing, not team data, so
- * saving one writes no activity entry. Delivery is `send` (convex/lib/push.ts → queuePush).
+ * saving one writes no activity entry, and it works whatever state the team is in. Delivery is `send` (convex/lib/push.ts → queuePush).
  */
 
 /** The signed-in person's phone: where their pushes go. */
@@ -19,7 +19,7 @@ export const savePushToken = mutation({
   args: { token: v.string() },
   returns: v.null(),
   handler: async (ctx, { token }) => {
-    const user = await requireUser(ctx);
+    const user = await requireAccount(ctx);
     if (!isExpoPushToken(token)) throw appError("INVALID_ARGUMENT", "That isn't a push token.");
     const holders = await ctx.db
       .query("users")
@@ -39,7 +39,7 @@ export const clearPushToken = mutation({
   args: {},
   returns: v.null(),
   handler: async (ctx) => {
-    const user = await requireUser(ctx);
+    const user = await requireAccount(ctx);
     if (user.pushToken !== undefined) {
       await ctx.db.patch("users", user._id, { pushToken: undefined });
     }

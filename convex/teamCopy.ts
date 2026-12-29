@@ -1,0 +1,276 @@
+import { paginationOptsValidator } from "convex/server";
+import { v } from "convex/values";
+
+import { internal } from "./_generated/api";
+import type { Doc, Id } from "./_generated/dataModel";
+import {
+  action,
+  env,
+  internalMutation,
+  internalQuery,
+  type ActionCtx,
+  type QueryCtx,
+} from "./_generated/server";
+import { requireHead } from "./lib/auth";
+import { teamCopyPage, type CopyRow } from "./lib/teamCopyPage";
+import { loadUserDirectory } from "./lib/views";
+
+/**
+ * A copy of everything a team wrote on Cadence, for its head: one page to read, print or keep
+ * (lib/teamCopyPage.ts). It works while the team is paused or closing too, when it's needed most.
+ * The page is a file with a long random address (convex/http.ts → /copy/), handed only to the head
+ * and deleted after an hour.
+ */
+
+export const COPY_HOURS = 1;
+
+const TABLES = ["features", "tasks", "talks", "talkPoints", "dailyLogs", "comments"] as const;
+const tableValidator = v.union(
+  v.literal("features"),
+  v.literal("tasks"),
+  v.literal("talks"),
+  v.literal("talkPoints"),
+  v.literal("dailyLogs"),
+  v.literal("comments")
+);
+type Table = (typeof TABLES)[number];
+const STATES = ["active", "paused", "closing"] as const;
+
+/** Makes the copy and answers with where to open it. */
+export const make = action({
+  args: {},
+  returns: v.string(),
+  handler: async (ctx) => {
+    const team: { name: string; about: string; people: { name: string; does: string }[] } =
+      await ctx.runQuery(internal.teamCopy.about, {});
+    const rows = {} as Record<Table, CopyRow[]>;
+    for (const table of TABLES) rows[table] = await readAll(ctx, table);
+    const html = teamCopyPage({ ...team, madeAt: Date.now(), ...rows });
+    const copyId = await ctx.storage.store(new Blob([html], { type: "text/html; charset=utf-8" }));
+    await ctx.runMutation(internal.teamCopy.save, { copyId });
+    return `${env.CONVEX_SITE_URL}/copy/${copyId}`;
+  },
+});
+
+async function readAll(ctx: ActionCtx, table: Table): Promise<CopyRow[]> {
+  const rows: CopyRow[] = [];
+  let cursor: string | null = null;
+  for (;;) {
+    const page: { rows: CopyRow[]; isDone: boolean; cursor: string } = await ctx.runQuery(
+      internal.teamCopy.part,
+      { table, paginationOpts: { numItems: 300, cursor } }
+    );
+    rows.push(...page.rows);
+    if (page.isDone) return rows;
+    cursor = page.cursor;
+  }
+}
+
+export const about = internalQuery({
+  args: {},
+  returns: v.object({
+    name: v.string(),
+    about: v.string(),
+    people: v.array(v.object({ name: v.string(), does: v.string() })),
+  }),
+  handler: async (ctx) => {
+    const { team } = await requireHead(ctx, STATES);
+    const people = await ctx.db
+      .query("users")
+      .withIndex("by_teamId_and_isActive", (q) => q.eq("teamId", team._id))
+      .take(500);
+    return {
+      name: team.name,
+      about: team.about ?? "",
+      people: people.map((person) => ({ name: person.name, does: person.title })),
+    };
+  },
+});
+
+/** One page of one kind of thing, as the copy shows it (names in place of ids). */
+export const part = internalQuery({
+  args: { table: tableValidator, paginationOpts: paginationOptsValidator },
+  returns: v.object({
+    rows: v.array(v.record(v.string(), v.union(v.string(), v.number(), v.array(v.string())))),
+    isDone: v.boolean(),
+    cursor: v.string(),
+  }),
+  handler: async (ctx, { table, paginationOpts }) => {
+    const { team } = await requireHead(ctx, STATES);
+    const page = await pageOf(ctx, table, team._id, paginationOpts);
+    const names = await loadUserDirectory(ctx, team._id);
+    const name = (id: Id<"users"> | undefined) =>
+      id === undefined ? "" : (names.get(id)?.name ?? "Someone");
+    return {
+      rows: page.page.map((row) => toCopyRow(row, name)),
+      isDone: page.isDone,
+      cursor: page.continueCursor,
+    };
+  },
+});
+
+type Paging = { numItems: number; cursor: string | null };
+type Row =
+  | { table: "features"; doc: Doc<"features"> }
+  | { table: "tasks"; doc: Doc<"tasks"> }
+  | { table: "talks"; doc: Doc<"talks"> }
+  | { table: "talkPoints"; doc: Doc<"talkPoints"> }
+  | { table: "dailyLogs"; doc: Doc<"dailyLogs"> }
+  | { table: "comments"; doc: Doc<"activity"> };
+
+async function pageOf(ctx: QueryCtx, table: Table, teamId: Id<"teams">, paging: Paging) {
+  const tagged = <T, R>(
+    result: { page: T[]; isDone: boolean; continueCursor: string },
+    to: (doc: T) => R
+  ) => ({
+    ...result,
+    page: result.page.map(to),
+  });
+  switch (table) {
+    case "features":
+      return tagged(
+        await ctx.db
+          .query("features")
+          .withIndex("by_teamId_and_deadline", (q) => q.eq("teamId", teamId))
+          .paginate(paging),
+        (doc): Row => ({ table, doc })
+      );
+    case "tasks":
+      return tagged(
+        await ctx.db
+          .query("tasks")
+          .withIndex("by_teamId_and_status_and_deadline", (q) => q.eq("teamId", teamId))
+          .paginate(paging),
+        (doc): Row => ({ table, doc })
+      );
+    case "talks":
+      return tagged(
+        await ctx.db
+          .query("talks")
+          .withIndex("by_teamId_and_date", (q) => q.eq("teamId", teamId))
+          .order("desc")
+          .paginate(paging),
+        (doc): Row => ({ table, doc })
+      );
+    case "talkPoints":
+      return tagged(
+        await ctx.db
+          .query("talkPoints")
+          .withIndex("by_teamId_and_status_and_firstDate", (q) => q.eq("teamId", teamId))
+          .paginate(paging),
+        (doc): Row => ({ table, doc })
+      );
+    case "dailyLogs":
+      return tagged(
+        await ctx.db
+          .query("dailyLogs")
+          .withIndex("by_teamId_and_date", (q) => q.eq("teamId", teamId))
+          .order("desc")
+          .paginate(paging),
+        (doc): Row => ({ table, doc })
+      );
+    case "comments": {
+      // Comments live on the activity log (convex/comments.ts).
+      const result = await ctx.db
+        .query("activity")
+        .withIndex("by_teamId", (q) => q.eq("teamId", teamId))
+        .paginate(paging);
+      return tagged(
+        { ...result, page: result.page.filter((entry) => entry.action === "comment.added") },
+        (doc): Row => ({ table, doc })
+      );
+    }
+  }
+}
+
+function toCopyRow(row: Row, name: (id: Id<"users"> | undefined) => string): CopyRow {
+  switch (row.table) {
+    case "features": {
+      const { _id, title, description, expectedResult, deadline, status } = row.doc;
+      return { id: _id, title, description, expectedResult, deadline, status };
+    }
+    case "tasks": {
+      const task = row.doc;
+      return {
+        id: task._id,
+        featureId: task.featureId,
+        title: task.title,
+        description: task.description,
+        doneWhen: task.acceptanceCriteria,
+        owner: name(task.ownerId),
+        status: task.status,
+        progress: task.progress,
+        ...(task.deadline === undefined ? {} : { deadline: task.deadline }),
+      };
+    }
+    case "talks":
+      return { id: row.doc._id, title: row.doc.title, date: row.doc.date };
+    case "talkPoints": {
+      const point = row.doc;
+      return {
+        talkId: point.talkId,
+        text: point.text,
+        who: point.forUserId === undefined ? "Everyone" : name(point.forUserId),
+        status: point.status,
+        note: point.note ?? "",
+      };
+    }
+    case "dailyLogs": {
+      const { userId, date, done, next, blockers } = row.doc;
+      return { who: name(userId), date, done, next: next ?? "", blockers: blockers ?? "" };
+    }
+    case "comments": {
+      const { actorId, taskId, after, timestamp } = row.doc;
+      const body = (after as { body?: unknown } | undefined)?.body;
+      return {
+        who: name(actorId),
+        taskId: taskId ?? "",
+        body: typeof body === "string" ? body : "",
+        at: timestamp,
+      };
+    }
+  }
+}
+
+/** Keeps the copy just made, in place of the last one, and deletes it after an hour. */
+export const save = internalMutation({
+  args: { copyId: v.id("_storage") },
+  returns: v.null(),
+  handler: async (ctx, { copyId }) => {
+    const { team } = await requireHead(ctx, STATES);
+    if (team.copyId !== undefined) await ctx.storage.delete(team.copyId);
+    await ctx.db.patch("teams", team._id, { copyId, copyAt: Date.now() });
+    await ctx.scheduler.runAfter(COPY_HOURS * 60 * 60 * 1000, internal.teamCopy.forget, { copyId });
+    return null;
+  },
+});
+
+async function teamWithCopy(ctx: QueryCtx, copyId: Id<"_storage">) {
+  return await ctx.db
+    .query("teams")
+    .withIndex("by_copyId", (q) => q.eq("copyId", copyId))
+    .unique();
+}
+
+export const forget = internalMutation({
+  args: { copyId: v.id("_storage") },
+  returns: v.null(),
+  handler: async (ctx, { copyId }) => {
+    const team = await teamWithCopy(ctx, copyId);
+    if (team === null) return null; // a newer copy already took its place
+    await ctx.storage.delete(copyId);
+    await ctx.db.patch("teams", team._id, { copyId: undefined, copyAt: undefined });
+    return null;
+  },
+});
+
+/** For /copy/<id>: the file, only if it's a team's current copy (any other file reads as missing). */
+export const find = internalQuery({
+  args: { id: v.string() },
+  returns: v.union(v.null(), v.id("_storage")),
+  handler: async (ctx, { id }) => {
+    const copyId = ctx.db.system.normalizeId("_storage", id);
+    if (copyId === null) return null;
+    return (await teamWithCopy(ctx, copyId)) === null ? null : copyId;
+  },
+});

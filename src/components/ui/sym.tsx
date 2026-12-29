@@ -66,6 +66,12 @@ export const symbols = {
   write: { ios: "square.and.pencil", fallback: "square-edit-outline", fit: 1.05 },
   signOut: { ios: "rectangle.portrait.and.arrow.right", fallback: "logout", fit: 1.05 },
   makeAdmin: { ios: "person.badge.shield.checkmark", fallback: "shield-account-outline", fit: 1.1 },
+  teams: { ios: "building.2", fallback: "office-building-outline", fit: 1.1 },
+  mail: { ios: "envelope", fallback: "email-outline", fit: 1.1 },
+  pause: { ios: "pause.circle", fallback: "pause-circle-outline", fit: 1.05 },
+  start: { ios: "play.circle", fallback: "play-circle-outline", fit: 1.05 },
+  head: { ios: "person.badge.key", fallback: "account-key-outline", fit: 1.1 },
+  copyOut: { ios: "square.and.arrow.down", fallback: "download-outline", fit: 1.05 },
   invite: { ios: "envelope.fill", fallback: "email", fit: 1.1 },
 } as const satisfies Record<string, SymbolSpec>;
 

@@ -8,13 +8,14 @@ import type { SheetAction } from "@/components/ui/action-sheet";
  * What an admin can do to `person` from the People page, each asking first. It mirrors the
  * server's rules (convex/users.ts, convex/passwords.ts) so the sheet never offers what would be
  * refused: nobody deactivates themselves or resets their own password, and the last active admin
- * stays an admin. Empty when there's nothing.
+ * stays an admin, as does the head. Empty when there's nothing.
  */
 export function personActions({
   person,
   myId,
   activeAdmins,
   isReviewer,
+  isHead,
   setRole,
   setActive,
   resetPassword,
@@ -24,6 +25,8 @@ export function personActions({
   activeAdmins: number;
   /** They're the admin task reviewer (Team rules). */
   isReviewer: boolean;
+  /** They're the head of the team: only handing over changes that. */
+  isHead: boolean;
   setRole: (role: Role) => Promise<void>;
   setActive: (isActive: boolean) => Promise<void>;
   /** Issues a one-time reset code (passwords.issueResetCode); the page shows it once the card has closed. */
@@ -48,7 +51,7 @@ export function personActions({
     ];
   }
 
-  if (person.role === "admin" && activeAdmins <= 1) return [];
+  if (isHead || (person.role === "admin" && activeAdmins <= 1)) return [];
 
   const actions: SheetAction[] = [];
   if (!isMe) {

@@ -82,7 +82,11 @@ export const ACTIVITY_LIMITS = { unseenCap: 100, aboutTasks: 400 } as const;
 /** Your own details (convex/account.ts): how long each may be, and a problem you report. */
 export const PROFILE_LIMITS = { name: 80, title: 80, about: 140, problem: 1000 } as const;
 
-/** Profile pictures: the kinds of file, and the biggest one kept (8 MB). */
+/** A team's own details, and how long a closing team can still be brought back. */
+export const TEAM_LIMITS = { name: 60, about: 140, phone: 30, email: 254, domain: 100 } as const;
+export const TEAM_CLOSE_DAYS = 30;
+
+/** Profile pictures and logos: the kinds of file, and the biggest one kept (8 MB). */
 export const PICTURE_LIMITS = {
   types: ["image/jpeg", "image/png", "image/webp"],
   bytes: 8 * 1024 * 1024,

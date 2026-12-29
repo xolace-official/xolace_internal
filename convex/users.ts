@@ -12,10 +12,18 @@ import {
 } from "./_generated/server";
 import { deleteSessionTokens, revokeUserSessions } from "./lib/accounts";
 import { logActivity } from "./lib/activity";
-import { countActiveAdmins, getCurrentUser, isAdmin, requireAdmin, requireUser } from "./lib/auth";
+import {
+  countActiveAdmins,
+  getCurrentUser,
+  isAdmin,
+  isProtected,
+  loadTeamOf,
+  requireAdmin,
+  requireUser,
+} from "./lib/auth";
 import { emailIsOn } from "./lib/email";
 import { appError } from "./lib/errors";
-import { pushKindValidator, roleValidator } from "./lib/validators";
+import { pushKindValidator, roleValidator, teamStatusValidator } from "./lib/validators";
 import { inTeam } from "./lib/teams";
 
 /**
@@ -108,16 +116,47 @@ export const me = query({
       mutedPushes: v.array(pushKindValidator),
       needsEmailConfirm: v.boolean(), // not confirmed yet, and this deployment can email them
       needsProfile: v.boolean(), // just joined, and hasn't finished or skipped their profile
+      isSuperAdmin: v.boolean(),
+      // Their team, whatever state it's in: the app shows its setup, or that it's paused or closing.
+      team: v.union(
+        v.null(),
+        v.object({
+          name: v.string(),
+          about: v.string(),
+          logo: v.union(v.string(), v.null()),
+          status: teamStatusValidator,
+          headId: v.union(v.id("users"), v.null()),
+          headName: v.union(v.string(), v.null()),
+          setupStep: v.union(v.number(), v.null()),
+          closesAt: v.union(v.number(), v.null()),
+        })
+      ),
     })
   ),
   handler: async (ctx) => {
     const user = await getCurrentUser(ctx);
     if (user === null) return null;
+    const team = await loadTeamOf(ctx, user);
+    const head = team?.headId === undefined ? null : await ctx.db.get("users", team.headId);
     return {
       ...(await toPublicUser(ctx, user)),
       mutedPushes: user.mutedPushes ?? [],
       needsEmailConfirm: user.emailVerificationTime === undefined && emailIsOn(),
       needsProfile: user.needsProfile ?? false,
+      isSuperAdmin: user.isSuperAdmin ?? false,
+      team:
+        team === null
+          ? null
+          : {
+              name: team.name,
+              about: team.about ?? "",
+              logo: team.logoId === undefined ? null : await ctx.storage.getUrl(team.logoId),
+              status: team.status,
+              headId: team.headId ?? null,
+              headName: head?.name ?? null,
+              setupStep: team.setupStep ?? null,
+              closesAt: team.closesAt ?? null,
+            },
     };
   },
 });
@@ -137,6 +176,8 @@ export const list = query({
   },
 });
 
+const HEAD_STAYS = "They run the team, so this can't be changed. The head can hand over first.";
+
 /** Admin: activate or deactivate a user. Deactivating signs them out everywhere. */
 export const setActive = mutation({
   args: { userId: v.id("users"), isActive: v.boolean() },
@@ -149,6 +190,9 @@ export const setActive = mutation({
     if (!isActive) {
       if (user._id === admin._id) {
         throw appError("INVALID_ARGUMENT", "You can't deactivate your own account.");
+      }
+      if (await isProtected(ctx, user)) {
+        throw appError("FORBIDDEN", HEAD_STAYS);
       }
       if (isAdmin(user) && (await countActiveAdmins(ctx, admin.teamId)) <= 1) {
         throw appError("INVALID_ARGUMENT", "Cadence needs at least one active admin.");
@@ -184,6 +228,7 @@ export const setRole = mutation({
     const user = inTeam(await ctx.db.get("users", userId), admin.teamId);
     if (user === null) throw appError("NOT_FOUND", "That user doesn't exist.");
     if (user.role === role) return null;
+    if (await isProtected(ctx, user)) throw appError("FORBIDDEN", HEAD_STAYS);
     if (isAdmin(user) && user.isActive && (await countActiveAdmins(ctx, admin.teamId)) <= 1) {
       throw appError("INVALID_ARGUMENT", "Cadence needs at least one active admin.");
     }

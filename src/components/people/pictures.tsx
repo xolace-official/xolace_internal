@@ -27,6 +27,22 @@ export function PicturesProvider({ children }: { children: ReactNode }): JSX.Ele
   return <Pictures.Provider value={pictures}>{children}</Pictures.Provider>;
 }
 
+/** Only your own, for the pages before your team can be used (nobody else's can be read yet). */
+export function OwnPictureProvider({
+  user,
+  children,
+}: {
+  user: { name: string; picture: string | null };
+  children: ReactNode;
+}): JSX.Element {
+  const { name, picture } = user;
+  const pictures = useMemo(
+    () => new Map(picture === null ? [] : [[name, picture] as const]),
+    [name, picture]
+  );
+  return <Pictures.Provider value={pictures}>{children}</Pictures.Provider>;
+}
+
 /** The address of someone's picture; undefined when they have none. */
 export function usePicture(name: string | undefined): string | undefined {
   const pictures = useContext(Pictures);

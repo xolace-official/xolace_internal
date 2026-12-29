@@ -58,6 +58,11 @@ Cadence is invite-only.
   name and a password. Then **Finish your profile**, once: a picture, what you do and a line about
   you, or Skip for now. A code works once, for 14 days. If anything doesn't match, the answer is always
   the same, so nobody can find out who was invited.
+- **A new team's head** gets a different email. Its button starts four short steps: their account (the
+  email is settled, their name is filled in and can be changed), their own profile, the team's profile
+  (logo, name, what it does), and how to reach the team. Each step is saved, so they can stop and carry
+  on later. Until it's finished they can't open the app or invite anyone. Then: invite your people, or
+  go to the Board.
 - **Forgot password?** Get a code by email (once you've confirmed your address), or ask an admin for
   one: they make it from your page in People. It works once, for 24 hours. The screen never says
   whether an email has an account. You get an email whenever your password changes.
@@ -101,7 +106,7 @@ one is recorded as missed. Weekends are optional.
 
 ### Profile
 
-You, your logs and the team; then Settings, Account, Team rules and Log out. The bell opens
+You, your logs and the team; then Settings, Account, Your team, Team rules and Log out. The bell opens
 **Activity**, everything that changed and who did it. A red dot says there's something new.
 
 - **Account:** your picture, name, title and a line about you: tap a line to change it. Your email
@@ -110,8 +115,27 @@ You, your logs and the team; then Settings, Account, Team rules and Log out. The
   (change your password, sign out your other phones), Data and storage, Help, About.
 - **People:** everyone with their open tasks, and invites waiting. Admins invite, make someone an
   admin or a member, make a reset code, or deactivate someone.
+- **Your team:** its logo, what it does, who leads it and how to reach it. The head taps a line to change
+  it, can hand over to someone else (with their password), take a copy of everything the team wrote, and
+  sees what whoever runs Cadence did to the team. A company email domain, if they add one, means only
+  people with that email can join.
+- **Teams:** only for whoever runs Cadence, below.
 - **Team rules:** who checks an admin's work, when the morning summary and the log reminder go out,
   and how close to a deadline counts as late. Admins change them.
+
+## Running Cadence
+
+One or more people run Cadence itself (the super admin). They have one more page, **Teams**.
+
+- **New team:** its name, its head's name and their email. The head gets an email and does the rest.
+- **The list:** teams not set up yet first, each with Email again, then the ones using Cadence and how
+  many people each has.
+- **A team's page:** who leads it, how to reach it, who can join. Change its name, choose a new head,
+  pause it (nobody can use it until it's started again) or close it. Pausing, closing and a new head
+  ask for your password.
+- **Closing** stops the team at once, with 30 days to change your mind. After that, everything in it is
+  erased for good, accounts too, so those people can join another team. Its head can take a copy first.
+- **What they can't see:** a team's tasks, talks and logs, unless it's their own team.
 
 ## Who can do what
 
@@ -123,6 +147,8 @@ You, your logs and the team; then Settings, Account, Team rules and Log out. The
 | Check work, decide more time                                  | Yes, never their own | Only when Team rules pick them, for an admin's task |
 | Plan features and tasks, approve ideas, mark as live          | Yes                  | No                                                  |
 | Invite and manage people, change Team rules                   | Yes                  | No                                                  |
+
+Each team has one **head**: an admin nobody else on the team can demote, deactivate or reset.
 
 The server enforces all of this, not only the screens.
 
@@ -146,12 +172,13 @@ The server enforces all of this, not only the screens.
 - **The morning summary** (8:00 AM at first): what's due in the next two days, what's overdue, what's
   waiting on you, open points from talks, and yesterday's log if it's missing.
 - **The log reminder** (8:00 PM at first), on weekdays when today's log isn't in.
-- **Every change is recorded** with who made it and when. Deadlines, reviews and logs are never deleted.
+- **Every change is recorded** with who made it and when. Deadlines, reviews and logs are never deleted,
+  unless the whole team is closed.
 - **Demo data** is for development only and is refused anywhere it hasn't been switched on.
 
 ## Coming next
 
-- **Many teams:** creating teams, their heads setting them up, and choosing what each person can see and do.
+- **What each person can do:** the head sets a level for each part of the app, person by person.
 
 - **To release:** the app builds (TestFlight, and the same for Android), a fresh live copy of the
   server with new invites, and a last walkthrough. The steps are in

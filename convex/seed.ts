@@ -45,7 +45,7 @@ export const run = internalMutation({
         throw appError("INVALID_ARGUMENT", "Put what's here into a team first: teams:moveIn.");
       }
       const name = cleanText(args.team ?? "My team", "Team", { required: true, max: LIMITS.title });
-      teamId = await ctx.db.insert("teams", { name });
+      teamId = await ctx.db.insert("teams", { name, status: "active" });
       await logActivity(ctx, {
         teamId,
         entityType: "team",

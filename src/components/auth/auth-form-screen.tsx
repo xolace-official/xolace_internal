@@ -3,7 +3,7 @@ import type { JSX, ReactNode } from "react";
 import { View } from "react-native";
 
 import { FormError } from "@/components/planning/form-error";
-import { Page } from "@/components/ui/page";
+import { Page, type PageProps } from "@/components/ui/page";
 import { LinkButton, PillButton } from "@/components/ui/pill-button";
 
 /**
@@ -13,6 +13,7 @@ import { LinkButton, PillButton } from "@/components/ui/pill-button";
 export function AuthFormScreen({
   title,
   subtitle,
+  step,
   error,
   button,
   isBusy = false,
@@ -22,6 +23,8 @@ export function AuthFormScreen({
 }: {
   title: string;
   subtitle?: string;
+  /** The first step of several (a team's head joining). */
+  step?: PageProps["step"];
   /** Why the last try didn't work, above the button. */
   error: string | null;
   button: string;
@@ -37,6 +40,7 @@ export function AuthFormScreen({
       isForm
       title={title}
       subtitle={subtitle}
+      step={step}
       leading={{ kind: "back", onPress: goBack }}
       footer={
         <View style={{ gap: 6 }}>

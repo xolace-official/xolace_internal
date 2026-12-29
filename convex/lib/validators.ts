@@ -173,6 +173,18 @@ export const pushKindValidator = v.union(
 );
 export type PushKind = Infer<typeof pushKindValidator>;
 
+/**
+ * Where a team is: its head is still setting it up, in use, stopped for now by the super admin, or
+ * closing (stopped, and erased for good once `closesAt` passes). Only an active team can be used.
+ */
+export const teamStatusValidator = v.union(
+  v.literal("setup"),
+  v.literal("active"),
+  v.literal("paused"),
+  v.literal("closing")
+);
+export type TeamStatus = Infer<typeof teamStatusValidator>;
+
 export const activityEntityTypeValidator = v.union(
   v.literal("user"),
   v.literal("invite"),

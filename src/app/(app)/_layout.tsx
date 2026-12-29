@@ -5,8 +5,10 @@ import type { JSX } from "react";
 import { AccountUnavailable } from "@/components/account-unavailable";
 import { ErrorScreen } from "@/components/error-screen";
 import { LoadingScreen } from "@/components/loading-screen";
-import { PicturesProvider } from "@/components/people/pictures";
+import { OwnPictureProvider, PicturesProvider } from "@/components/people/pictures";
 import { FinishProfile } from "@/components/settings/finish-profile";
+import { TeamClosed } from "@/components/teams/team-closed";
+import { TeamSetup } from "@/components/teams/team-setup";
 import { useCurrentUser } from "@/lib/use-current-user";
 import { PushRegistration } from "@/lib/push";
 
@@ -38,6 +40,21 @@ export default function AppLayout(): JSX.Element {
 
   if (user === undefined) return <LoadingScreen />;
   if (user === null || !user.isActive) return <AccountUnavailable user={user} />;
+
+  // Their team can't be used just now: it's paused, closing, or not set up yet. The server refuses
+  // everything but their own account (convex/lib/auth.ts), so nothing else is shown.
+  const { team } = user;
+  const isHead = team !== null && team.headId === user._id;
+  if (team !== null && team.status !== "active" && !(isHead && team.status === "setup")) {
+    return <TeamClosed team={team} isHead={isHead} />;
+  }
+  if (team !== null && isHead && (team.status === "setup" || team.setupStep !== null)) {
+    return (
+      <OwnPictureProvider user={user}>
+        <TeamSetup team={team} />
+      </OwnPictureProvider>
+    );
+  }
 
   // Just joined: one more page before the app itself (and before it asks about notifications).
   if (user.needsProfile) {
@@ -75,6 +92,10 @@ export default function AppLayout(): JSX.Element {
         />
         <Stack.Screen name="settings/people/index" options={{ title: "People", ...ownHeader }} />
         <Stack.Screen name="settings/people/[userId]" options={{ title: "Person", ...ownHeader }} />
+        <Stack.Screen name="settings/team" options={{ title: "Your team", ...ownHeader }} />
+        <Stack.Screen name="settings/teams/index" options={{ title: "Teams", ...ownHeader }} />
+        <Stack.Screen name="settings/teams/[teamId]" options={{ title: "Team", ...ownHeader }} />
+        <Stack.Screen name="settings/teams/new" options={{ title: "New team", ...form }} />
         <Stack.Screen name="settings/team-rules" options={{ title: "Team rules", ...ownHeader }} />
         <Stack.Screen
           name="settings/notifications"

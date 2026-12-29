@@ -408,7 +408,13 @@ export const recordMissed = internalMutation({
       const date = addDays(today, -back);
       if (date !== null && !isWeekendDate(date)) days.push(date);
     }
-    if (days.length === 0) return 0;
+    // Days that ended before the team could use Cadence (paused, or not set up yet) don't count, nor
+    // does the day it could again.
+    const openedAt =
+      teamId === undefined ? undefined : (await ctx.db.get("teams", teamId))?.openedAt;
+    const openedOn = openedAt === undefined ? "" : toDateOnly(openedAt);
+    const counted = days.filter((date) => date > openedOn);
+    if (counted.length === 0) return 0;
     // Everyone, not just the active: a day before someone was deactivated may still count.
     const users = await ctx.db
       .query("users")
@@ -418,7 +424,7 @@ export const recordMissed = internalMutation({
     for (const user of users) {
       const spans = await deactivatedSpans(ctx, user);
       if (spans === null) continue;
-      for (const date of days) {
+      for (const date of counted) {
         if (joinedOn(user) >= date || touchesDay(spans, date)) continue;
         if ((await findLog(ctx, user._id, date)) !== null) continue;
         const already = await ctx.db

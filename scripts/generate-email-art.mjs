@@ -82,6 +82,14 @@ const ART = {
       path("M-8 0 H8 M0 -8 V8", WHITE, { stroke: 3.5 });
     });
   },
+  // Three people, the head in front.
+  team() {
+    person(-62, 8, 34, PALE, WHITE);
+    person(62, 8, 34, PALE, WHITE);
+    circle(0, 0, 56, BLUE);
+    person(0, 0, 48, WHITE, BLUE);
+    at(38, 38, 0.8, () => check(0, 0));
+  },
   confirm() {
     box(-72, -48, 144, 100, 16);
     path("M-58 -30 L-8 10 Q0 16 8 10 L58 -30", BLUE, { stroke: 6 });

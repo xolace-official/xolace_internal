@@ -17,7 +17,7 @@ import { PeopleStack } from "@/components/ui/people-stack";
 import { Bone, Skeleton } from "@/components/ui/skeleton";
 import { Sym, symbols, type SymbolSpec } from "@/components/ui/sym";
 import { fonts, usePageColors } from "@/components/ui/theme";
-import { ROLE_LABELS } from "@/constants/labels";
+import { roleLabel } from "@/constants/labels";
 import { useSignedInUser } from "@/lib/use-current-user";
 
 /**
@@ -41,12 +41,24 @@ export default function ProfileScreen(): JSX.Element {
   const [isLeaving, setIsLeaving] = useState(false);
 
   const rows: { title: string; symbol: SymbolSpec; onPress: () => void }[] = [
+    ...(user.isSuperAdmin
+      ? [{ title: "Teams", symbol: symbols.teams, onPress: () => router.push("/settings/teams") }]
+      : []),
     { title: "Settings", symbol: symbols.settings, onPress: () => router.push("/settings") },
     {
       title: "Account",
       symbol: symbols.account,
       onPress: () => router.push("/settings/account"),
     },
+    ...(user.team !== null
+      ? [
+          {
+            title: "Your team",
+            symbol: symbols.people,
+            onPress: () => router.push("/settings/team"),
+          },
+        ]
+      : []),
     {
       title: "Team rules",
       symbol: symbols.rules,
@@ -79,7 +91,7 @@ export default function ProfileScreen(): JSX.Element {
                   {user.name}
                 </Text>
                 <Text style={{ fontFamily: fonts.medium, fontSize: 15, color: c.muted }}>
-                  {[user.title, ROLE_LABELS[user.role]].filter(Boolean).join(", ")}
+                  {[user.title, roleLabel(user, user.team)].filter(Boolean).join(", ")}
                 </Text>
               </View>
             </View>

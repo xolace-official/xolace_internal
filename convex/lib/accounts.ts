@@ -41,6 +41,32 @@ export async function findUserByEmail(ctx: QueryCtx, email: string): Promise<Doc
     .unique();
 }
 
+/**
+ * The invite an email and code can join with now, if there is one: unused, unexpired, the right
+ * code, nobody registered with that email, and a team that people can join (in use; or its head,
+ * while it's being set up).
+ */
+export async function findUsableInvite(
+  ctx: QueryCtx,
+  email: string,
+  inviteCode: string
+): Promise<Doc<"invites"> | null> {
+  const invite = await findUnusedInvite(ctx, email);
+  if (
+    invite === null ||
+    invite.code === undefined ||
+    invite.code !== normalizeInviteCode(inviteCode) ||
+    invite.expiresAt === undefined ||
+    invite.expiresAt < Date.now() ||
+    (await findUserByEmail(ctx, email)) !== null
+  ) {
+    return null;
+  }
+  const team = invite.teamId === undefined ? null : await ctx.db.get("teams", invite.teamId);
+  if (team === null || team.status === "active") return invite;
+  return team.status === "setup" && invite.isHead === true ? invite : null;
+}
+
 /** A new code and expiry for an invite (the code is stored without its dash). */
 export function freshInviteCode(now: number): { code: string; expiresAt: number } {
   return { code: newInviteCode(), expiresAt: now + INVITE_DAYS * DAY_MS };
@@ -63,22 +89,17 @@ export async function createUserFromInvite(
     inviteProof,
   }: { email: string; name: string; inviteCode: string; inviteProof: string }
 ): Promise<Id<"users">> {
-  const invite = await findUnusedInvite(ctx, email);
-  const code = normalizeInviteCode(inviteCode);
-  if (
-    invite === null ||
-    invite.code === undefined ||
-    invite.code !== code ||
-    invite.expiresAt === undefined ||
-    invite.expiresAt < Date.now() ||
-    (await findUserByEmail(ctx, email)) !== null
-  ) {
-    throw appError("NOT_INVITED", INVITE_REJECTED_MESSAGE);
-  }
+  const invite = await findUsableInvite(ctx, email, inviteCode);
+  if (invite === null) throw appError("NOT_INVITED", INVITE_REJECTED_MESSAGE);
 
-  // They came from the button in the email we sent, so the address is theirs.
+  // They came from the button in the email we sent, so the address is theirs. So it is for a head
+  // who typed the code: nobody else ever sees it once it's been emailed (teams.list).
   const isConfirmed =
-    invite.proofHash !== undefined && (await hashCode(inviteProof)) === invite.proofHash;
+    (invite.proofHash !== undefined && (await hashCode(inviteProof)) === invite.proofHash) ||
+    (invite.isHead === true && invite.emailStatus === "sent");
+  const team = invite.teamId === undefined ? null : await ctx.db.get("teams", invite.teamId);
+  // The head of a new team sets it up first (convex/myTeam.ts), their own profile included.
+  const setsUpTeam = invite.isHead === true && team?.status === "setup";
   const timeZone = await getSettingValue(ctx, invite.teamId, "timeZone");
   const userId = await ctx.db.insert("users", {
     teamId: invite.teamId,
@@ -88,7 +109,7 @@ export async function createUserFromInvite(
     role: invite.role,
     isActive: true,
     timezone: typeof timeZone === "string" ? timeZone : String(SETTINGS.timeZone.defaultValue),
-    needsProfile: true,
+    ...(setsUpTeam ? {} : { needsProfile: true }),
     ...(isConfirmed ? { emailVerificationTime: Date.now() } : {}),
   });
   // The code has done its job; clear it so it can't be read or reused.
@@ -100,6 +121,12 @@ export async function createUserFromInvite(
   });
   if (!isConfirmed) await queueConfirmEmail(ctx, userId);
   await linkPendingUserRefs(ctx, { _id: userId, email, teamId: invite.teamId });
+  if (invite.isHead === true && team !== null) {
+    await ctx.db.patch("teams", team._id, {
+      headId: userId,
+      ...(setsUpTeam ? { setupStep: 2 } : {}),
+    });
+  }
   await logActivity(ctx, {
     teamId: invite.teamId,
     actorId: userId,

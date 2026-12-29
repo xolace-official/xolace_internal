@@ -1,7 +1,13 @@
 import type { FunctionReturnType } from "convex/server";
 
 import type { api } from "@convex/_generated/api";
-import { calendarDaysBetween, endOfDayGmt, formatDeadline, shortDay } from "@convex/lib/dates";
+import {
+  calendarDaysBetween,
+  endOfDayGmt,
+  formatDeadline,
+  longDate,
+  shortDay,
+} from "@convex/lib/dates";
 import type { ExtensionType, FeatureStatus, Role, TaskStatus } from "@convex/lib/validators";
 
 import { clock, hoursLabel } from "@/components/team-rules/rules";
@@ -40,6 +46,43 @@ export type Described = {
   /** How it looks: a comment bubble, a warning (overdue, late), or a plain line. */
   tone: "comment" | "warning" | "good" | "plain";
 };
+
+const TEAM_FIELDS: Record<string, string> = {
+  name: "name",
+  about: "line about it",
+  phone: "phone",
+  email: "email",
+  domain: "email domain",
+};
+
+/** What was done to the team itself, after who did it. Also on the head's own list (Your team). */
+export function teamWords(action: string, given: unknown): string {
+  const after = record(given);
+  switch (action) {
+    case "team.created":
+      return `made the team ${text(after.name) ?? ""}`.trim();
+    case "team.set_up":
+      return "finished setting up the team";
+    case "team.updated": {
+      const parts = Object.keys(after).map((key) => TEAM_FIELDS[key] ?? key);
+      return `changed the team's ${list(parts)}${text(after.name) ? ` to ${String(after.name)}` : ""}`;
+    }
+    case "team.logo_changed":
+      return "changed the team's logo";
+    case "team.logo_removed":
+      return "removed the team's logo";
+    case "team.paused":
+      return "paused the team";
+    case "team.started":
+      return "started the team again";
+    case "team.closing":
+      return `is closing the team${typeof after.closesAt === "number" ? `, for good on ${longDate(after.closesAt)}` : ""}`;
+    case "team.head_changed":
+      return `made ${text(after.name) ?? "someone"} the head of the team`;
+    default:
+      return action.replace(/[._]/g, " ");
+  }
+}
 
 const SETTING_NAMES: Record<string, string> = {
   adminTaskReviewer: "who checks an admin's work",
@@ -349,8 +392,20 @@ export function describeActivity(
       const name = SETTING_NAMES[item.entityId] ?? "a team rule";
       return plain(`set ${name} to ${settingValue(item.entityId, item.after)}`);
     }
+    case "user.super_admin_given":
+      return plain(`put ${item.person?.name ?? "someone"} in charge of Cadence`);
+    case "user.super_admin_taken":
+      return plain(`took ${item.person?.name ?? "someone"} off running Cadence`);
     case "team.created":
-      return plain(`set up the team ${text(after.name) ?? ""}`);
+    case "team.updated":
+    case "team.logo_changed":
+    case "team.logo_removed":
+    case "team.set_up":
+    case "team.paused":
+    case "team.started":
+    case "team.closing":
+    case "team.head_changed":
+      return plain(teamWords(item.action, after));
     default:
       return plain(item.action.replace(/[._]/g, " "));
   }

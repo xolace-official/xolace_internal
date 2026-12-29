@@ -1,7 +1,9 @@
 import { v } from "convex/values";
 
+import type { Id } from "./_generated/dataModel";
 import { internalMutation } from "./_generated/server";
 import { logActivity } from "./lib/activity";
+import type { TeamId } from "./lib/teams";
 import type { TaskStatus } from "./lib/validators";
 
 /** Live statuses whose deadline still matters: everything but verified. */
@@ -27,6 +29,15 @@ export const flag = internalMutation({
   handler: async (ctx) => {
     const now = Date.now();
     let flagged = 0;
+    // A team that's paused or closing can't do anything about it: flagged once it's back.
+    const inUse = new Map<Id<"teams">, boolean>();
+    const canWork = async (teamId: TeamId) => {
+      if (teamId === undefined) return true;
+      if (!inUse.has(teamId)) {
+        inUse.set(teamId, (await ctx.db.get("teams", teamId))?.status === "active");
+      }
+      return inUse.get(teamId) === true;
+    };
     for (const status of UNVERIFIED) {
       // Not yet flagged and past the deadline (the index skips the ones already flagged).
       const pastDeadline = await ctx.db
@@ -37,6 +48,7 @@ export const flag = internalMutation({
         .take(1000);
       for (const task of pastDeadline) {
         if (task.deadline === undefined || task.overdueSince !== undefined) continue;
+        if (!(await canWork(task.teamId))) continue;
         await ctx.db.patch("tasks", task._id, { overdueSince: now });
         await logActivity(ctx, {
           teamId: task.teamId,

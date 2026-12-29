@@ -8,32 +8,36 @@ import { SheetHeader } from "@/components/ui/sheet-header";
 import { Sym, symbols } from "@/components/ui/sym";
 import { fonts, usePageColors } from "@/components/ui/theme";
 
-export type PictureChoice = "camera" | "library" | "remove";
+import type { PhotoChoice } from "./use-change-photo";
 
-/** "Your picture": where a new one comes from, or back to initials. */
+/** Where a new picture or logo comes from, or back to initials. */
 export function PictureSheet({
+  title,
   hasPicture,
   onChoose,
   onClose,
 }: {
+  title: string;
   hasPicture: boolean;
   /** Called as the card starts to close: open the camera or photos from `onClose`. */
-  onChoose: (choice: PictureChoice) => void;
+  onChoose: (choice: PhotoChoice) => void;
   onClose: () => void;
 }): JSX.Element {
   return (
     <Sheet onClose={onClose}>
-      <Body hasPicture={hasPicture} onChoose={onChoose} />
+      <Body title={title} hasPicture={hasPicture} onChoose={onChoose} />
     </Sheet>
   );
 }
 
 function Body({
+  title,
   hasPicture,
   onChoose,
 }: {
+  title: string;
   hasPicture: boolean;
-  onChoose: (choice: PictureChoice) => void;
+  onChoose: (choice: PhotoChoice) => void;
 }): JSX.Element {
   const c = usePageColors();
   const insets = useSafeAreaInsets();
@@ -47,7 +51,7 @@ function Body({
   ] as const;
   return (
     <View style={{ paddingBottom: insets.bottom + 12 }}>
-      <SheetHeader title="Your picture" />
+      <SheetHeader title={title} />
       <View style={{ paddingHorizontal: 20 }}>
         {rows.map(({ key, symbol, label, color }, i) => (
           <ListRow

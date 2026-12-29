@@ -32,16 +32,26 @@ function load(tasks: readonly TaskView[], now: number): { words: string; isLate:
   };
 }
 
-const about = (person: TeamPerson): string =>
-  capital(
-    [person.title, person.role === "admin" ? "admin" : ""].filter(Boolean).join(", ") || "member"
-  );
+const about = (person: TeamPerson, headId: string | null): string => {
+  const role = person._id === headId ? "head" : person.role === "admin" ? "admin" : "";
+  return capital([person.title, role].filter(Boolean).join(", ") || "member");
+};
 
 /** The team as rows, you first: who they are, and what they have now (the Board's open tasks). */
 export function teamLines(
   people: readonly TeamPerson[],
   groups: readonly BoardGroup[],
-  { myId, now, onOpen }: { myId: string; now: number; onOpen: (person: TeamPerson) => void }
+  {
+    myId,
+    headId,
+    now,
+    onOpen,
+  }: {
+    myId: string;
+    headId: string | null;
+    now: number;
+    onOpen: (person: TeamPerson) => void;
+  }
 ): Line[] {
   const open = groups.flatMap((group) => group.tasks).filter((task) => task.status !== "verified");
   return [...people]
@@ -55,7 +65,7 @@ export function teamLines(
         key: person._id,
         name: person.name,
         title: person._id === myId ? "You" : person.name,
-        detail: about(person),
+        detail: about(person, headId),
         aside: words,
         isLate,
         onPress: () => onOpen(person),
@@ -72,7 +82,7 @@ export function goneLines(
     key: person._id,
     name: person.name,
     title: person.name,
-    detail: about(person),
+    detail: about(person, null),
     onPress: () => onOpen(person),
   }));
 }

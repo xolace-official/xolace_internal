@@ -40,6 +40,15 @@ export function cleanText(
   return text;
 }
 
+/** Trimmed, on one line, and not too long. */
+export function oneLine(value: string, label: string, max: number): string {
+  const text = value.trim().replace(/\s+/g, " ");
+  if (text.length > max) {
+    throw appError("INVALID_ARGUMENT", `${label} can be at most ${max} characters.`);
+  }
+  return text;
+}
+
 /** Trims criteria and drops blank ones. Live tasks need at least one. */
 export function cleanCriteria(criteria: string[], { required }: { required: boolean }): string[] {
   const cleaned = criteria.map((c) => c.trim()).filter((c) => c.length > 0);

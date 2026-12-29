@@ -2,7 +2,6 @@ import {
   getAuthSessionId,
   invalidateSessions,
   modifyAccountCredentials,
-  retrieveAccount,
 } from "@convex-dev/auth/server";
 import { v } from "convex/values";
 
@@ -18,11 +17,12 @@ import {
 } from "./_generated/server";
 import { findUserByEmail, normalizeEmail, revokeUserSessions } from "./lib/accounts";
 import { logActivity } from "./lib/activity";
-import { requireAdmin, requireUser } from "./lib/auth";
+import { isProtected, requireAccount, requireAdmin } from "./lib/auth";
 import { MIN_PASSWORD_LENGTH, RESET_CODE, RESET_REJECTED_MESSAGE } from "./lib/constants";
 import { emailIsOn, queuePasswordChangedEmail, queueResetEmail } from "./lib/email";
 import { appError } from "./lib/errors";
 import { newInviteCode, normalizeInviteCode } from "./lib/inviteCodes";
+import { checkPassword } from "./lib/checkPassword";
 import { hashCode } from "./lib/oneTimeCodes";
 import { inTeam } from "./lib/teams";
 
@@ -101,6 +101,10 @@ export const issueResetCode = mutation({
         "INVALID_ARGUMENT",
         "You're signed in, so you don't need a reset code. Another admin can issue one if you forget your password."
       );
+    }
+    // With a code you could sign in as them, and they can do more than an admin.
+    if (await isProtected(ctx, user)) {
+      throw appError("FORBIDDEN", "They reset it themselves, with Forgot password? on sign-in.");
     }
     if (!user.isActive) {
       throw appError(
@@ -260,7 +264,7 @@ export const caller = internalQuery({
   args: {},
   returns: v.object({ userId: v.id("users"), email: v.string() }),
   handler: async (ctx) => {
-    const user = await requireUser(ctx);
+    const user = await requireAccount(ctx);
     return { userId: user._id, email: user.email };
   },
 });
@@ -308,20 +312,10 @@ export const change = action({
       );
     }
     // Hashing a huge input is slow; nobody's password is this long.
-    if (next.length > 256 || current.length > 256) {
+    if (next.length > 256) {
       throw appError("INVALID_ARGUMENT", "Use at most 256 characters for your password.");
     }
-    try {
-      await retrieveAccount(ctx, {
-        provider: "password",
-        account: { id: email, secret: current },
-      });
-    } catch (error) {
-      if (error instanceof Error && error.message.includes("TooManyFailedAttempts")) {
-        throw appError("INVALID_ARGUMENT", "Too many wrong tries. Wait a while, then try again.");
-      }
-      throw appError("INVALID_ARGUMENT", "That isn't your current password.");
-    }
+    await checkPassword(ctx, email, current);
     await modifyAccountCredentials(ctx, {
       provider: "password",
       account: { id: email, secret: next },

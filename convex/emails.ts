@@ -6,6 +6,7 @@ import { EMAILED_CODE } from "./lib/constants";
 import { longDate, timeGmt } from "./lib/dates";
 import {
   confirmEmail,
+  headEmail,
   inviteEmail,
   passwordChangedEmail,
   resetEmail,
@@ -63,6 +64,8 @@ export const prepareInvite = internalMutation({
       code: v.string(),
       expiresAt: v.number(),
       invitedBy: v.union(v.string(), v.null()),
+      // The team it makes them the head of, if it does.
+      heads: v.union(v.null(), v.object({ teamName: v.string(), isNew: v.boolean() })),
     })
   ),
   handler: async (ctx, { inviteId, proofHash }) => {
@@ -70,6 +73,7 @@ export const prepareInvite = internalMutation({
     if (invite === null || invite.usedAt !== undefined) return null;
     if (invite.code === undefined || invite.expiresAt === undefined) return null;
     await ctx.db.patch("invites", inviteId, { proofHash });
+    const team = invite.teamId === undefined ? null : await ctx.db.get("teams", invite.teamId);
     const admin =
       invite.invitedBy === undefined ? null : await ctx.db.get("users", invite.invitedBy);
     return {
@@ -78,6 +82,10 @@ export const prepareInvite = internalMutation({
       code: invite.code,
       expiresAt: invite.expiresAt,
       invitedBy: admin?.name ?? null,
+      heads:
+        invite.isHead !== true || team === null
+          ? null
+          : { teamName: team.name, isNew: team.status === "setup" },
     };
   },
 });
@@ -111,15 +119,17 @@ export const sendInvite = internalAction({
       proofHash: await hashCode(proof),
     });
     if (invite === null) return null;
+    const common = {
+      proof,
+      until: longDate(invite.expiresAt),
+      siteUrl: env.CONVEX_SITE_URL,
+    };
     const isSent = await deliver(
       invite.email,
       `invite-${inviteId}-${invite.expiresAt}`,
-      inviteEmail({
-        ...invite,
-        proof,
-        until: longDate(invite.expiresAt),
-        siteUrl: env.CONVEX_SITE_URL,
-      })
+      invite.heads === null
+        ? inviteEmail({ ...invite, ...common })
+        : headEmail({ ...invite, ...invite.heads, ...common })
     );
     await ctx.runMutation(internal.emails.setInviteEmailStatus, {
       inviteId,

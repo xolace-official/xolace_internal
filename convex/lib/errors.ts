@@ -3,6 +3,7 @@ import { ConvexError } from "convex/values";
 export type AppErrorCode =
   | "UNAUTHENTICATED"
   | "ACCOUNT_INACTIVE"
+  | "TEAM_NOT_OPEN"
   | "FORBIDDEN"
   | "NOT_FOUND"
   | "INVALID_ARGUMENT"

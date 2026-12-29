@@ -1,22 +1,24 @@
 import { v } from "convex/values";
 
-import type { Doc } from "./_generated/dataModel";
-import { mutation, query, type MutationCtx } from "./_generated/server";
-import { diffFields, logActivity } from "./lib/activity";
-import { loadActiveAdmins, requireUser } from "./lib/auth";
-import { EMAILED_CODE, PICTURE_LIMITS, PROFILE_LIMITS } from "./lib/constants";
+import { mutation, query } from "./_generated/server";
+import { logActivity } from "./lib/activity";
+import { loadActiveAdmins, requireAccount, requireUser } from "./lib/auth";
+import { EMAILED_CODE, PROFILE_LIMITS } from "./lib/constants";
 import { queueConfirmEmail } from "./lib/email";
 import { appError } from "./lib/errors";
+import { checkPicture } from "./lib/files";
 import { normalizeInviteCode } from "./lib/inviteCodes";
 import { hashCode } from "./lib/oneTimeCodes";
 import { clip, firstName, queuePush } from "./lib/push";
+import { changeDetails } from "./lib/profile";
 import { cleanText } from "./lib/tasks";
 import { pushKindValidator, taskStatusValidator } from "./lib/validators";
 
 /**
  * Your own account, from Account and Settings: your details (never the email: it's how you sign
  * in), your picture, which notifications you get, a copy of your data, and reporting a problem.
- * Everything here acts on the caller; nobody can change someone else's.
+ * Everything here acts on the caller; nobody can change someone else's. What someone needs before
+ * their team is in use (`requireAccount`) works while it's being set up, paused or closing.
  */
 
 /** Changes the caller's name, what they do, or their line about themselves. */
@@ -28,7 +30,7 @@ export const update = mutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    await changeDetails(ctx, await requireUser(ctx), args);
+    await changeDetails(ctx, await requireAccount(ctx), args);
     return null;
   },
 });
@@ -42,7 +44,7 @@ export const finishProfile = mutation({
   args: { title: v.optional(v.string()), about: v.optional(v.string()) },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const user = await requireUser(ctx);
+    const user = await requireAccount(ctx);
     await changeDetails(ctx, user, args);
     if (user.needsProfile !== undefined) {
       await ctx.db.patch("users", user._id, { needsProfile: undefined });
@@ -50,35 +52,6 @@ export const finishProfile = mutation({
     return null;
   },
 });
-
-async function changeDetails(
-  ctx: MutationCtx,
-  user: Doc<"users">,
-  args: { name?: string; title?: string; about?: string }
-): Promise<void> {
-  const next: { name?: string; title?: string; about?: string } = {};
-  if (args.name !== undefined) {
-    next.name = oneLine(args.name, "Your name", PROFILE_LIMITS.name);
-    if (next.name === "") throw appError("INVALID_ARGUMENT", "Enter your name.");
-  }
-  if (args.title !== undefined) {
-    next.title = oneLine(args.title, "What you do", PROFILE_LIMITS.title);
-  }
-  if (args.about !== undefined) {
-    next.about = oneLine(args.about, "The line about you", PROFILE_LIMITS.about);
-  }
-  const changed = diffFields({ name: user.name, title: user.title, about: user.about ?? "" }, next);
-  if (changed === null) return;
-  await ctx.db.patch("users", user._id, changed.after);
-  await logActivity(ctx, {
-    teamId: user.teamId,
-    actorId: user._id,
-    entityType: "user",
-    entityId: user._id,
-    action: "user.profile_changed",
-    ...changed,
-  });
-}
 
 /**
  * Emails the caller a code (and a button) to confirm their address. "just_sent": one went less than
@@ -88,7 +61,7 @@ export const sendConfirmEmail = mutation({
   args: {},
   returns: v.union(v.literal("sent"), v.literal("just_sent"), v.literal("confirmed")),
   handler: async (ctx) => {
-    const user = await requireUser(ctx);
+    const user = await requireAccount(ctx);
     if (user.emailVerificationTime !== undefined) return "confirmed";
     const result = await queueConfirmEmail(ctx, user._id);
     if (result === "off") throw appError("INVALID_ARGUMENT", "Cadence can't send emails yet.");
@@ -108,7 +81,7 @@ export const confirmEmail = mutation({
   args: { code: v.string() },
   returns: v.boolean(),
   handler: async (ctx, { code }) => {
-    const user = await requireUser(ctx);
+    const user = await requireAccount(ctx);
     if (user.emailVerificationTime !== undefined) return true;
     const row = await ctx.db
       .query("emailConfirmations")
@@ -133,21 +106,12 @@ export const confirmEmail = mutation({
   },
 });
 
-/** Trimmed, on one line, and not too long. */
-function oneLine(value: string, label: string, max: number): string {
-  const text = value.trim().replace(/\s+/g, " ");
-  if (text.length > max) {
-    throw appError("INVALID_ARGUMENT", `${label} can be at most ${max} characters.`);
-  }
-  return text;
-}
-
 /** Where to send a new picture's file; then `setPicture` with the id it answers with. */
 export const pictureUploadUrl = mutation({
   args: {},
   returns: v.string(),
   handler: async (ctx) => {
-    await requireUser(ctx);
+    await requireAccount(ctx);
     return await ctx.storage.generateUploadUrl();
   },
 });
@@ -157,23 +121,8 @@ export const setPicture = mutation({
   args: { storageId: v.id("_storage") },
   returns: v.null(),
   handler: async (ctx, { storageId }) => {
-    const user = await requireUser(ctx);
-    const file = await ctx.db.system.get("_storage", storageId);
-    if (file === null) throw appError("NOT_FOUND", "That picture didn't arrive. Try again.");
-    if (!PICTURE_LIMITS.types.some((type) => type === file.contentType)) {
-      throw appError("INVALID_ARGUMENT", "Choose a photo: JPEG, PNG or WebP.");
-    }
-    if (file.size > PICTURE_LIMITS.bytes) {
-      throw appError("INVALID_ARGUMENT", "That picture is too big. Choose a smaller one.");
-    }
-    // One file, one person: otherwise changing one picture would delete someone else's.
-    const holder = await ctx.db
-      .query("users")
-      .withIndex("by_pictureId", (q) => q.eq("pictureId", storageId))
-      .first();
-    if (holder !== null) {
-      throw appError("INVALID_ARGUMENT", "That picture is already in use.");
-    }
+    const user = await requireAccount(ctx);
+    await checkPicture(ctx, storageId);
     if (user.pictureId !== undefined) await ctx.storage.delete(user.pictureId);
     await ctx.db.patch("users", user._id, { pictureId: storageId });
     await logActivity(ctx, {
@@ -192,7 +141,7 @@ export const removePicture = mutation({
   args: {},
   returns: v.null(),
   handler: async (ctx) => {
-    const user = await requireUser(ctx);
+    const user = await requireAccount(ctx);
     if (user.pictureId === undefined) return null;
     await ctx.storage.delete(user.pictureId);
     await ctx.db.patch("users", user._id, { pictureId: undefined });

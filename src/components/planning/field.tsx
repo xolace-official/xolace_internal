@@ -1,6 +1,7 @@
 import { useState, type JSX, type ReactNode } from "react";
 import { Text, TextInput, View, type TextInputProps } from "react-native";
 
+import { Sym, symbols } from "@/components/ui/sym";
 import { fonts, usePageColors } from "@/components/ui/theme";
 
 /** A form's question and the line under its answer. Every kind of field sits in one. */
@@ -82,5 +83,39 @@ export function Field({
         onBlur={() => setIsFocused(false)}
       />
     </FieldFrame>
+  );
+}
+
+/** An answer that's settled: shown like the others, with a small lock. */
+export function LockedField({
+  label,
+  value,
+  hint,
+}: {
+  label: string;
+  value: string;
+  hint?: string;
+}): JSX.Element {
+  const c = usePageColors();
+  return (
+    <View accessible accessibilityLabel={[label, value, hint].filter(Boolean).join(". ")}>
+      <FieldFrame label={label} hint={hint}>
+        <View style={{ minHeight: 44, flexDirection: "row", alignItems: "center", gap: 12 }}>
+          <Text
+            numberOfLines={1}
+            style={{
+              flex: 1,
+              minWidth: 0,
+              fontFamily: fonts.medium,
+              fontSize: 18,
+              color: c.muted,
+            }}
+          >
+            {value}
+          </Text>
+          <Sym symbol={symbols.password} size={18} color={c.muted} weight="semibold" />
+        </View>
+      </FieldFrame>
+    </View>
   );
 }

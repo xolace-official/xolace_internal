@@ -22,4 +22,7 @@ crons.cron("morning digest and log reminder", "1 * * * *", internal.teams.runFor
   job: "digest",
 });
 
+// A team closed 30 days ago goes for good (convex/teamErase.ts).
+crons.cron("erase closed teams", "20 * * * *", internal.teamErase.closeDue, {});
+
 export default crons;

@@ -14,9 +14,15 @@ export type OpenAppPage = {
 
 const EMAIL = '<span id="email"></span>';
 
-export const OPEN_APP_PAGES: Record<"/join" | "/confirm" | "/reset", OpenAppPage> = {
+export const OPEN_APP_PAGES: Record<"/join" | "/setup" | "/confirm" | "/reset", OpenAppPage> = {
   "/join": {
     title: "Join Cadence",
+    screen: "sign-up",
+    needsEmail: true,
+    byHand: `open Cadence yourself, tap "I have an invite", and enter ${EMAIL} with this code:`,
+  },
+  "/setup": {
+    title: "Set up your team",
     screen: "sign-up",
     needsEmail: true,
     byHand: `open Cadence yourself, tap "I have an invite", and enter ${EMAIL} with this code:`,

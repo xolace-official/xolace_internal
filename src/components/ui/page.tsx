@@ -43,6 +43,8 @@ export type PageProps = {
   onSubtitlePress?: () => void;
   /** What tapping the subtitle does, for screen readers. */
   subtitleHint?: string;
+  /** One step of several: how far along, in the bar, in place of the small title. */
+  step?: { at: number; of: number };
   /** Shown instead of the big title, with its own words (e.g. a person's picture and name). */
   hero?: ReactNode;
   /** Top left: back (a pushed page), an ✕ (a form), or nothing (a tab). */
@@ -68,6 +70,7 @@ export function Page({
   subtitle,
   onSubtitlePress,
   subtitleHint,
+  step,
   hero,
   leading,
   action,
@@ -128,7 +131,7 @@ export function Page({
             paddingRight: PAGE_GUTTER,
           }}
         >
-          {hasTitle ? (
+          {hasTitle && step === undefined ? (
             <Animated.View
               // The big title is the one a screen reader reads.
               accessibilityElementsHidden
@@ -179,7 +182,7 @@ export function Page({
               />
             </Pressable>
           ) : null}
-          <View style={{ flex: 1 }} />
+          {step === undefined ? <View style={{ flex: 1 }} /> : <Steps {...step} />}
           {action}
         </View>
         <Animated.View style={[{ height: 1, backgroundColor: c.hairline }, barLine]} />
@@ -279,6 +282,36 @@ export function Page({
       >
         {page}
       </KeyboardAvoidingView>
+    </View>
+  );
+}
+
+/** How far along: a short line for each step, filled up to this one, then "2 of 4". */
+function Steps({ at, of }: { at: number; of: number }): JSX.Element {
+  const c = usePageColors();
+  return (
+    <View
+      accessible
+      accessibilityLabel={`Step ${at} of ${of}`}
+      style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 6, paddingLeft: 12 }}
+    >
+      {Array.from({ length: of }, (_, i) => (
+        <View
+          key={i}
+          style={{
+            flex: 1,
+            height: 4,
+            borderRadius: 2,
+            backgroundColor: i < at ? c.text : c.panelHigh,
+          }}
+        />
+      ))}
+      <Text
+        maxFontSizeMultiplier={1.2}
+        style={{ marginLeft: 8, fontFamily: fonts.medium, fontSize: 13, color: c.muted }}
+      >
+        {at} of {of}
+      </Text>
     </View>
   );
 }

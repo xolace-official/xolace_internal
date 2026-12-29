@@ -15,6 +15,7 @@ import {
   taskPriorityValidator,
   talkPointStatusValidator,
   taskStatusValidator,
+  teamStatusValidator,
   verificationDecisionValidator,
   verificationStageValidator,
 } from "./lib/validators";
@@ -35,7 +36,30 @@ export default defineSchema({
 
   // A company or group using Cadence. Everyone and everything below belongs to one
   // (convex/lib/teams.ts); `teamId` is unset only on rows from before teams, until teams:moveIn.
-  teams: defineTable({ name: v.string() }),
+  teams: defineTable({
+    name: v.string(),
+    status: teamStatusValidator,
+    // The person in charge: an admin nobody else can demote. Unset until they join, and on a team
+    // from before heads existed.
+    headId: v.optional(v.id("users")),
+    // What the head has left to do (convex/myTeam.ts): 2 their profile, 3 the team's, 4 how to reach
+    // it, 5 done but "your team is ready" not seen yet. Unset after that.
+    setupStep: v.optional(v.number()),
+    about: v.optional(v.string()),
+    logoId: v.optional(v.id("_storage")),
+    phone: v.optional(v.string()),
+    email: v.optional(v.string()),
+    domain: v.optional(v.string()), // "acme.com": only its addresses can be invited
+    closesAt: v.optional(v.number()), // closing: when it's erased
+    // When it last went from set up, paused or closing to in use: days before that aren't missed.
+    openedAt: v.optional(v.number()),
+    // The head's copy of everything (convex/teamCopy.ts), kept for an hour.
+    copyId: v.optional(v.id("_storage")),
+    copyAt: v.optional(v.number()),
+  })
+    .index("by_logoId", ["logoId"])
+    .index("by_copyId", ["copyId"])
+    .index("by_status_and_closesAt", ["status", "closesAt"]),
 
   users: defineTable({
     teamId: v.optional(v.id("teams")),
@@ -52,6 +76,8 @@ export default defineSchema({
     title: v.string(), // free text ("CTO", "Head of Ops", ...); never used in permission logic
     role: roleValidator,
     isActive: v.boolean(),
+    // Runs Cadence itself: makes and closes teams (convex/teams.ts). Only ever set from the CLI.
+    isSuperAdmin: v.optional(v.boolean()),
     pushToken: v.optional(v.string()),
     timezone: v.string(), // IANA name, e.g. "Africa/Accra"
     about: v.optional(v.string()), // a line about themselves
@@ -267,6 +293,9 @@ export default defineSchema({
     email: v.string(), // normalised: trimmed + lower-case
     role: roleValidator,
     title: v.string(),
+    // The team's head, invited by the super admin: their name as it was typed, to start from.
+    isHead: v.optional(v.boolean()),
+    name: v.optional(v.string()),
     invitedBy: v.optional(v.id("users")), // unset for invites created by the seed
     // One-time sign-up code (convex/lib/inviteCodes.ts), cleared once used. Sign-up needs the
     // email AND this code, before `expiresAt`. Invites from before codes existed have neither
@@ -282,7 +311,8 @@ export default defineSchema({
     emailStatus: v.optional(v.union(v.literal("sending"), v.literal("sent"), v.literal("failed"))),
   })
     .index("by_email", ["email"])
-    .index("by_teamId", ["teamId"]),
+    .index("by_teamId", ["teamId"])
+    .index("by_isHead_and_teamId_and_usedAt", ["isHead", "teamId", "usedAt"]),
 
   // Password reset codes an admin issued (convex/passwords.ts). Only a hash of the code is kept;
   // a code works once, before `expiresAt`, and `attempts` wrong tries end it. Issuing a new one
