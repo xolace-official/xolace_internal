@@ -31,7 +31,7 @@ export function ErrorScreen({ error, retry }: ErrorBoundaryProps): JSX.Element {
       <View style={{ gap: 12 }}>
         <Text
           accessibilityRole="header"
-          style={{ fontFamily: fonts.black, fontSize: 32, letterSpacing: -1, color: c.text }}
+          style={{ fontFamily: fonts.extraBold, fontSize: 30, letterSpacing: -0.9, color: c.text }}
         >
           Something went wrong
         </Text>
@@ -47,8 +47,12 @@ export function ErrorScreen({ error, retry }: ErrorBoundaryProps): JSX.Element {
         </Text>
       </View>
       <View style={{ gap: 12 }}>
-        <PillButton label="Try again" variant="secondary" onPress={() => void retry()} />
-        <PillButton label="Back to the Board" onPress={() => router.replace("/")} />
+        <PillButton label="Try again" onPress={() => void retry()} />
+        <PillButton
+          label="Go to the Board"
+          variant="secondary"
+          onPress={() => router.replace("/")}
+        />
       </View>
     </View>
   );

@@ -1,7 +1,7 @@
-import { Typography } from "heroui-native";
 import type { JSX, ReactNode } from "react";
 
 import { Screen } from "@/components/screen";
+import { PageNotFound } from "@/components/ui/detail-page";
 import { useSignedInUser } from "@/lib/use-current-user";
 
 /**
@@ -12,10 +12,8 @@ export function AdminOnly({ children }: { children: ReactNode }): JSX.Element {
   const user = useSignedInUser();
   if (user.role === "admin") return <>{children}</>;
   return (
-    <Screen withHeader dialogTitle="Admins only">
-      <Typography type="body" color="muted">
-        Only admins can do this.
-      </Typography>
+    <Screen isForm>
+      <PageNotFound title="Only for admins" message="Ask an admin if this needs doing." />
     </Screen>
   );
 }

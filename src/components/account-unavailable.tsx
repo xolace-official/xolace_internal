@@ -1,9 +1,11 @@
-import { useAuthActions } from "@convex-dev/auth/react";
-import { Button, Card, Typography } from "heroui-native";
 import type { JSX } from "react";
+import { Text } from "react-native";
 
+import { FormError } from "@/components/planning/form-error";
 import { Screen } from "@/components/screen";
-import { typography } from "@/constants/theme";
+import { useSignOut } from "@/components/settings/use-sign-out";
+import { PillButton } from "@/components/ui/pill-button";
+import { fonts, usePageColors } from "@/components/ui/theme";
 import type { CurrentUser } from "@/lib/use-current-user";
 
 /**
@@ -11,22 +13,17 @@ import type { CurrentUser } from "@/lib/use-current-user";
  * deactivated (the server already rejects all its requests) or the user record is gone.
  */
 export function AccountUnavailable({ user }: { user: CurrentUser | null }): JSX.Element {
-  const { signOut } = useAuthActions();
-  const message =
-    user === null
-      ? "We couldn't find your Cadence profile. Sign out and sign in again, or ask an admin for help."
-      : "Your account has been deactivated. Ask an admin to reactivate it.";
-
+  const { signOut, isSigningOut, error } = useSignOut();
+  const c = usePageColors();
   return (
-    <Screen title="Account unavailable">
-      <Card>
-        <Card.Body className="gap-4">
-          <Typography type={typography.body}>{message}</Typography>
-          <Button variant="secondary" onPress={() => void signOut()}>
-            Sign out
-          </Button>
-        </Card.Body>
-      </Card>
+    <Screen title="You can't get in right now">
+      <Text style={{ fontFamily: fonts.medium, fontSize: 16, lineHeight: 24, color: c.muted }}>
+        {user === null
+          ? "We couldn't find your account. Log out and sign in again, or ask an admin for help."
+          : "Your account is switched off. Ask an admin to switch it back on."}
+      </Text>
+      <FormError message={error} />
+      <PillButton label="Log out" isLoading={isSigningOut} onPress={() => void signOut()} />
     </Screen>
   );
 }
