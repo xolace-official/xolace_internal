@@ -36,7 +36,7 @@ export type FeatureProgress = {
   /** Live tasks (proposals and declined ones don't count). */
   total: number;
   verified: number;
-  /** The average of the tasks' progress, a verified task counting as 100%. 0 with no tasks. */
+  /** The average of the tasks' progress, a verified task counting as 100%: 100 only once all are. 0 with no tasks. */
   percent: number;
 };
 
@@ -55,7 +55,9 @@ export function featureProgress(tasks: readonly TaskView[]): FeatureProgress {
       sum += Math.max(0, Math.min(100, task.progress));
     }
   }
-  return { total, verified, percent: total === 0 ? 0 : Math.round(sum / total) };
+  // Work that isn't checked yet can say 100%; the feature doesn't until all of it is done.
+  const most = verified === total ? 100 : 99;
+  return { total, verified, percent: Math.min(total === 0 ? 0 : Math.round(sum / total), most) };
 }
 
 export function isOverdue(task: TaskView, now: number): boolean {
@@ -71,7 +73,7 @@ export function isDueSoon(task: TaskView, now: number): boolean {
   );
 }
 
-/** Everything the bento tiles show, from the unfiltered board. */
+/** Everything the dial and the numbers under it show, from the unfiltered board. */
 export function computeBoardStats(
   groups: BoardGroup[],
   now: number,
