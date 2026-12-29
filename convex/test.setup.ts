@@ -14,6 +14,14 @@ import schema from "./schema";
 
 export const modules = import.meta.glob("./**/*.*s");
 
+// Tests never reach the internet. A change that notifies someone sends its push for real once it's
+// saved, and Expo's answer ("no such phone") would wipe the test's phone, sometimes before the test
+// was done with it. Every push is accepted here; a test that needs another answer stubs fetch.
+globalThis.fetch = async (_url, init) => {
+  const messages = JSON.parse(String(init?.body ?? "[]")) as unknown[];
+  return new Response(JSON.stringify({ data: messages.map(() => ({ status: "ok" })) }));
+};
+
 export function createTestConvex() {
   return convexTest({ schema, modules });
 }
