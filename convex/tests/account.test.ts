@@ -67,6 +67,47 @@ describe("your own details", () => {
   });
 });
 
+describe("finish your profile", () => {
+  test("shows once after joining: Done saves what they wrote, Skip saves nothing", async () => {
+    const t = createTestConvex();
+    const admin = await insertUser(t, { email: "coo@cadence.test", role: "admin" });
+    // People who were here before the page existed never see it.
+    expect(await admin.asUser.query(api.users.me, {})).toMatchObject({ needsProfile: false });
+
+    const join = async (email: string) => {
+      await admin.asUser.mutation(api.invites.create, { email, role: "member", title: "CTO" });
+      await signUp(t, { email });
+      const user = await t.run(async (ctx) =>
+        (await ctx.db.query("users").collect()).find((u) => u.email === email)
+      );
+      if (user === undefined) throw new Error("didn't join");
+      return t.withIdentity({ subject: `${user._id}|session` });
+    };
+
+    const ada = await join("ada@cadence.test");
+    expect(await ada.query(api.users.me, {})).toMatchObject({ needsProfile: true, title: "CTO" });
+    // A mistake keeps the page, and saves nothing.
+    await expectAppError(
+      ada.mutation(api.account.finishProfile, { about: "x".repeat(PROFILE_LIMITS.about + 1) }),
+      "INVALID_ARGUMENT"
+    );
+    expect((await ada.query(api.users.me, {}))?.needsProfile).toBe(true);
+    await ada.mutation(api.account.finishProfile, { title: "Head of tech", about: "I build it" });
+    expect(await ada.query(api.users.me, {})).toMatchObject({
+      needsProfile: false,
+      title: "Head of tech",
+      about: "I build it",
+    });
+
+    const kojo = await join("kojo@cadence.test");
+    await kojo.mutation(api.account.finishProfile, {});
+    expect(await kojo.query(api.users.me, {})).toMatchObject({ needsProfile: false, title: "CTO" });
+    const changes = await t.run(async (ctx) => ctx.db.query("activity").collect());
+    expect(changes.filter((entry) => entry.action === "user.profile_changed")).toHaveLength(1);
+    await expect(t.mutation(api.account.finishProfile, {})).rejects.toThrow();
+  });
+});
+
 describe("your picture", () => {
   test("everyone sees it; a new one replaces the old file; removing it brings initials back", async () => {
     const t = createTestConvex();

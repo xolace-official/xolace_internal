@@ -120,3 +120,14 @@ export function relativeDay(deadline: number, now: number): string {
 
 /** Short and long month names, for labels that need them (e.g. a week's month). */
 export const MONTH_NAMES = { short: MONTHS, long: MONTHS_LONG } as const;
+
+/** "12 January 2027" (GMT) */
+export function longDate(ms: number): string {
+  const date = new Date(ms);
+  return `${date.getUTCDate()} ${MONTHS_LONG[date.getUTCMonth()]} ${date.getUTCFullYear()}`;
+}
+
+/** "09:14 GMT" */
+export function timeGmt(ms: number): string {
+  return `${new Date(ms).toISOString().slice(11, 16)} GMT`;
+}

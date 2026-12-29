@@ -10,6 +10,7 @@ import {
 } from "./lib/accounts";
 import { logActivity } from "./lib/activity";
 import { requireAdmin } from "./lib/auth";
+import { queueInviteEmail } from "./lib/email";
 import { appError } from "./lib/errors";
 import { roleValidator } from "./lib/validators";
 import schema from "./schema";
@@ -24,7 +25,7 @@ export const list = query({
   },
 });
 
-/** Admin: invite an email to sign up with the given role and title. Comes with a code. */
+/** Admin: invite an email to sign up with the given role and title. Comes with a code, emailed to them. */
 export const create = mutation({
   args: { email: v.string(), role: roleValidator, title: v.string() },
   returns: v.id("invites"),
@@ -50,6 +51,7 @@ export const create = mutation({
       code,
       expiresAt,
     });
+    await queueInviteEmail(ctx, inviteId);
     await logActivity(ctx, {
       actorId: admin._id,
       entityType: "invite",
@@ -63,7 +65,7 @@ export const create = mutation({
 
 /**
  * Admin: a new code for a pending invite, valid for another INVITE_DAYS. The old code stops
- * working. Use it when a code expired, was lost, or the invite predates codes.
+ * working, and the new one is emailed. Use it when a code expired, was lost, or the invite predates codes.
  */
 export const renew = mutation({
   args: { inviteId: v.id("invites") },
@@ -78,6 +80,7 @@ export const renew = mutation({
 
     const { code, expiresAt } = freshInviteCode(Date.now());
     await ctx.db.patch("invites", inviteId, { code, expiresAt });
+    await queueInviteEmail(ctx, inviteId);
     // The code itself is never written to the activity log.
     await logActivity(ctx, {
       actorId: admin._id,
@@ -106,7 +109,12 @@ export const newCode = internalMutation({
     if (invite === null) throw appError("NOT_FOUND", `No pending invite for ${email}.`);
 
     const { code, expiresAt } = freshInviteCode(Date.now());
-    await ctx.db.patch("invites", invite._id, { code, expiresAt });
+    await ctx.db.patch("invites", invite._id, {
+      code,
+      expiresAt,
+      emailStatus: undefined,
+      proofHash: undefined,
+    });
     await logActivity(ctx, {
       entityType: "invite",
       entityId: invite._id,

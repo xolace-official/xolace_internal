@@ -13,6 +13,7 @@ import {
 import { deleteSessionTokens, revokeUserSessions } from "./lib/accounts";
 import { logActivity } from "./lib/activity";
 import { countActiveAdmins, getCurrentUser, isAdmin, requireAdmin, requireUser } from "./lib/auth";
+import { emailIsOn } from "./lib/email";
 import { appError } from "./lib/errors";
 import { pushKindValidator, roleValidator } from "./lib/validators";
 
@@ -102,12 +103,21 @@ export const me = query({
   args: {},
   returns: v.union(
     v.null(),
-    publicUserValidator.extend({ mutedPushes: v.array(pushKindValidator) })
+    publicUserValidator.extend({
+      mutedPushes: v.array(pushKindValidator),
+      needsEmailConfirm: v.boolean(), // not confirmed yet, and this deployment can email them
+      needsProfile: v.boolean(), // just joined, and hasn't finished or skipped their profile
+    })
   ),
   handler: async (ctx) => {
     const user = await getCurrentUser(ctx);
     if (user === null) return null;
-    return { ...(await toPublicUser(ctx, user)), mutedPushes: user.mutedPushes ?? [] };
+    return {
+      ...(await toPublicUser(ctx, user)),
+      mutedPushes: user.mutedPushes ?? [],
+      needsEmailConfirm: user.emailVerificationTime === undefined && emailIsOn(),
+      needsProfile: user.needsProfile ?? false,
+    };
   },
 });
 

@@ -1,10 +1,14 @@
 import { v } from "convex/values";
 
-import { mutation, query } from "./_generated/server";
+import type { Doc } from "./_generated/dataModel";
+import { mutation, query, type MutationCtx } from "./_generated/server";
 import { diffFields, logActivity } from "./lib/activity";
 import { requireUser } from "./lib/auth";
-import { PICTURE_LIMITS, PROFILE_LIMITS } from "./lib/constants";
+import { EMAILED_CODE, PICTURE_LIMITS, PROFILE_LIMITS } from "./lib/constants";
+import { queueConfirmEmail } from "./lib/email";
 import { appError } from "./lib/errors";
+import { normalizeInviteCode } from "./lib/inviteCodes";
+import { hashCode } from "./lib/oneTimeCodes";
 import { clip, firstName, queuePush } from "./lib/push";
 import { cleanText } from "./lib/tasks";
 import { pushKindValidator, taskStatusValidator } from "./lib/validators";
@@ -24,32 +28,106 @@ export const update = mutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
+    await changeDetails(ctx, await requireUser(ctx), args);
+    return null;
+  },
+});
+
+/**
+ * "Finish your profile", shown once after joining: saves what they wrote (nothing, when they skip
+ * it) and doesn't show again. That it was shown is only for their own app, so it writes no activity
+ * entry; what they changed does.
+ */
+export const finishProfile = mutation({
+  args: { title: v.optional(v.string()), about: v.optional(v.string()) },
+  returns: v.null(),
+  handler: async (ctx, args) => {
     const user = await requireUser(ctx);
-    const next: { name?: string; title?: string; about?: string } = {};
-    if (args.name !== undefined) {
-      next.name = oneLine(args.name, "Your name", PROFILE_LIMITS.name);
-      if (next.name === "") throw appError("INVALID_ARGUMENT", "Enter your name.");
+    await changeDetails(ctx, user, args);
+    if (user.needsProfile !== undefined) {
+      await ctx.db.patch("users", user._id, { needsProfile: undefined });
     }
-    if (args.title !== undefined) {
-      next.title = oneLine(args.title, "What you do", PROFILE_LIMITS.title);
+    return null;
+  },
+});
+
+async function changeDetails(
+  ctx: MutationCtx,
+  user: Doc<"users">,
+  args: { name?: string; title?: string; about?: string }
+): Promise<void> {
+  const next: { name?: string; title?: string; about?: string } = {};
+  if (args.name !== undefined) {
+    next.name = oneLine(args.name, "Your name", PROFILE_LIMITS.name);
+    if (next.name === "") throw appError("INVALID_ARGUMENT", "Enter your name.");
+  }
+  if (args.title !== undefined) {
+    next.title = oneLine(args.title, "What you do", PROFILE_LIMITS.title);
+  }
+  if (args.about !== undefined) {
+    next.about = oneLine(args.about, "The line about you", PROFILE_LIMITS.about);
+  }
+  const changed = diffFields({ name: user.name, title: user.title, about: user.about ?? "" }, next);
+  if (changed === null) return;
+  await ctx.db.patch("users", user._id, changed.after);
+  await logActivity(ctx, {
+    actorId: user._id,
+    entityType: "user",
+    entityId: user._id,
+    action: "user.profile_changed",
+    ...changed,
+  });
+}
+
+/**
+ * Emails the caller a code (and a button) to confirm their address. "just_sent": one went less than
+ * a minute ago (joining sends one), so that's the one to use.
+ */
+export const sendConfirmEmail = mutation({
+  args: {},
+  returns: v.union(v.literal("sent"), v.literal("just_sent"), v.literal("confirmed")),
+  handler: async (ctx) => {
+    const user = await requireUser(ctx);
+    if (user.emailVerificationTime !== undefined) return "confirmed";
+    const result = await queueConfirmEmail(ctx, user._id);
+    if (result === "off") throw appError("INVALID_ARGUMENT", "Cadence can't send emails yet.");
+    if (result === "too_soon") return "just_sent";
+    if (result === "too_many") {
+      throw appError("INVALID_ARGUMENT", "That's enough emails for today. Try again tomorrow.");
     }
-    if (args.about !== undefined) {
-      next.about = oneLine(args.about, "The line about you", PROFILE_LIMITS.about);
+    return "sent";
+  },
+});
+
+/**
+ * Confirms the caller's address with the code from their email. False for a wrong or expired one
+ * rather than an error, so the wrong try is counted (an error would undo the count).
+ */
+export const confirmEmail = mutation({
+  args: { code: v.string() },
+  returns: v.boolean(),
+  handler: async (ctx, { code }) => {
+    const user = await requireUser(ctx);
+    if (user.emailVerificationTime !== undefined) return true;
+    const row = await ctx.db
+      .query("emailConfirmations")
+      .withIndex("by_userId", (q) => q.eq("userId", user._id))
+      .unique();
+    const now = Date.now();
+    if (row === null || row.expiresAt < now || row.attempts >= EMAILED_CODE.attempts) return false;
+    if ((await hashCode(normalizeInviteCode(code.slice(0, 64)))) !== row.codeHash) {
+      await ctx.db.patch("emailConfirmations", row._id, { attempts: row.attempts + 1 });
+      return false;
     }
-    const changed = diffFields(
-      { name: user.name, title: user.title, about: user.about ?? "" },
-      next
-    );
-    if (changed === null) return null;
-    await ctx.db.patch("users", user._id, changed.after);
+    await ctx.db.delete("emailConfirmations", row._id);
+    await ctx.db.patch("users", user._id, { emailVerificationTime: now });
     await logActivity(ctx, {
       actorId: user._id,
       entityType: "user",
       entityId: user._id,
-      action: "user.profile_changed",
-      ...changed,
+      action: "user.email_confirmed",
     });
-    return null;
+    return true;
   },
 });
 

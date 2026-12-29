@@ -37,7 +37,6 @@ export default defineSchema({
     // Convex Auth's optional built-in fields. Cadence doesn't use them, but the library's
     // `users` shape includes them, so they stay for compatibility.
     image: v.optional(v.string()),
-    emailVerificationTime: v.optional(v.number()),
     phone: v.optional(v.string()),
     phoneVerificationTime: v.optional(v.number()),
     isAnonymous: v.optional(v.boolean()),
@@ -53,6 +52,8 @@ export default defineSchema({
     about: v.optional(v.string()), // a line about themselves
     pictureId: v.optional(v.id("_storage")), // none: their initials show instead
     mutedPushes: v.optional(v.array(pushKindValidator)), // notifications they turned off
+    emailVerificationTime: v.optional(v.number()), // when they confirmed the address is theirs
+    needsProfile: v.optional(v.boolean()), // just joined: "Finish your profile" shows once
   })
     // "email" and "phone" are the index names Convex Auth expects.
     .index("email", ["email"])
@@ -249,6 +250,11 @@ export default defineSchema({
     expiresAt: v.optional(v.number()),
     usedAt: v.optional(v.number()),
     usedBy: v.optional(v.id("users")),
+    // The secret in the email's button, hashed: joining with it confirms the address (nobody else,
+    // admins included, ever sees it).
+    proofHash: v.optional(v.string()),
+    // How emailing the current code went (convex/emails.ts); unset when it wasn't emailed.
+    emailStatus: v.optional(v.union(v.literal("sending"), v.literal("sent"), v.literal("failed"))),
   }).index("by_email", ["email"]),
 
   // Password reset codes an admin issued (convex/passwords.ts). Only a hash of the code is kept;
@@ -257,11 +263,26 @@ export default defineSchema({
   passwordResets: defineTable({
     userId: v.id("users"),
     codeHash: v.string(), // SHA-256 hex of the normalised code
-    issuedBy: v.optional(v.id("users")), // unset when issued from the CLI
+    issuedBy: v.optional(v.id("users")), // unset when emailed, or issued from the CLI
     expiresAt: v.number(),
     attempts: v.number(),
     usedAt: v.optional(v.number()),
   }).index("by_userId", ["userId"]),
+
+  // The code emailed to someone to confirm their address: one each, hashed, deleted once used.
+  emailConfirmations: defineTable({
+    userId: v.id("users"),
+    codeHash: v.string(),
+    expiresAt: v.number(),
+    attempts: v.number(),
+  }).index("by_userId", ["userId"]),
+
+  // Emails people can ask for again, counted so nobody's inbox can be flooded (lib/email.ts).
+  emailSends: defineTable({
+    userId: v.id("users"),
+    kind: v.union(v.literal("confirm"), v.literal("reset")),
+    sentAt: v.number(),
+  }).index("by_userId_and_kind", ["userId", "kind"]),
 
   settings: defineTable({
     key: settingKeyValidator,

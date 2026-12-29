@@ -60,6 +60,12 @@ export const INVITE_REJECTED_MESSAGE =
  */
 export const RESET_CODE = { hours: 24, attempts: 5 } as const;
 
+/** Codes sent by email, to confirm an address or reset a password: the same rules. */
+export const EMAILED_CODE = RESET_CODE;
+
+/** Emails someone can ask for again: at most one every `waitSeconds`, and `perDay` a day. */
+export const EMAIL_LIMITS = { waitSeconds: 60, perDay: 5 } as const;
+
 /**
  * The one message for every failed reset: unknown or deactivated email, no code, a wrong, used or
  * expired code. One message means the reset screen never reveals who has an account.

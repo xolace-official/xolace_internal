@@ -17,7 +17,8 @@ export const modules = import.meta.glob("./**/*.*s");
 // Tests never reach the internet. A change that notifies someone sends its push for real once it's
 // saved, and Expo's answer ("no such phone") would wipe the test's phone, sometimes before the test
 // was done with it. Every push is accepted here; a test that needs another answer stubs fetch.
-globalThis.fetch = async (_url, init) => {
+globalThis.fetch = async (url, init) => {
+  if (String(url).startsWith("https://api.resend.com/")) return Response.json({ id: "test" });
   const messages = JSON.parse(String(init?.body ?? "[]")) as unknown[];
   return new Response(JSON.stringify({ data: messages.map(() => ({ status: "ok" })) }));
 };
@@ -58,7 +59,13 @@ export async function inviteCodeFor(t: TestConvex, email: string): Promise<strin
  */
 export async function signUp(
   t: TestConvex,
-  params: { email: string; password?: string; name?: string; inviteCode?: string }
+  params: {
+    email: string;
+    password?: string;
+    name?: string;
+    inviteCode?: string;
+    inviteProof?: string;
+  }
 ) {
   const inviteCode = params.inviteCode ?? (await inviteCodeFor(t, params.email)) ?? "NOINVITE";
   return await t.action(api.auth.signIn, {

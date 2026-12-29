@@ -20,12 +20,15 @@ import { findUserByEmail, normalizeEmail, revokeUserSessions } from "./lib/accou
 import { logActivity } from "./lib/activity";
 import { requireAdmin, requireUser } from "./lib/auth";
 import { MIN_PASSWORD_LENGTH, RESET_CODE, RESET_REJECTED_MESSAGE } from "./lib/constants";
+import { emailIsOn, queuePasswordChangedEmail, queueResetEmail } from "./lib/email";
 import { appError } from "./lib/errors";
 import { newInviteCode, normalizeInviteCode } from "./lib/inviteCodes";
+import { hashCode } from "./lib/oneTimeCodes";
 
 /**
- * Password reset with an admin-issued code (the user's choice, 14 Nov: no email). An admin taps
- * Reset password on someone's People card and gets a one-time code to hand over; the person
+ * Password reset with a one-time code, from either place: emailed to the person when they ask
+ * (`requestReset`; only to an address they've confirmed), or issued by an admin, who taps
+ * Reset password on someone's People card and gets a code to hand over. The person
  * enters their email, the code and a new password on the sign-in screen (Forgot password?). The
  * code (8 characters, like invite codes) works once, for `RESET_CODE.hours`, and
  * `RESET_CODE.attempts` wrong tries end it; only its hash is stored. Using it signs the person out
@@ -33,12 +36,6 @@ import { newInviteCode, normalizeInviteCode } from "./lib/inviteCodes";
  * never reveals who has an account. The activity log records who issued a code and when one was
  * used, never the code; admins only see those entries.
  */
-
-/** SHA-256 of a normalised code, as hex. */
-async function hashCode(code: string): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(code));
-  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
-}
 
 /** Whether this email has a password to reset (demo people, for one, never signed up). */
 async function hasPassword(ctx: MutationCtx, email: string): Promise<boolean> {
@@ -51,18 +48,23 @@ async function hasPassword(ctx: MutationCtx, email: string): Promise<boolean> {
   return account !== null;
 }
 
-/** A new code for `userId`, replacing any unused one. Returns the code, shown once. */
+/**
+ * A new code for `userId`, replacing any unused one. Returns the code, shown once. An emailed one
+ * leaves an admin's working: anyone can ask for an email, so that mustn't cancel it.
+ */
 async function issueCode(
   ctx: MutationCtx,
   userId: Id<"users">,
-  issuedBy: Id<"users"> | undefined
+  from: Id<"users"> | "cli" | "email"
 ): Promise<{ code: string; expiresAt: number }> {
+  const issuedBy = from === "cli" || from === "email" ? undefined : from;
   const earlier = await ctx.db
     .query("passwordResets")
     .withIndex("by_userId", (q) => q.eq("userId", userId))
     .take(50);
   for (const row of earlier) {
-    if (row.usedAt === undefined) await ctx.db.delete("passwordResets", row._id);
+    if (row.usedAt !== undefined || (from === "email" && row.issuedBy !== undefined)) continue;
+    await ctx.db.delete("passwordResets", row._id);
   }
   const code = newInviteCode();
   const expiresAt = Date.now() + RESET_CODE.hours * 60 * 60 * 1000;
@@ -79,7 +81,7 @@ async function issueCode(
     entityType: "user",
     entityId: userId,
     action: "user.password_reset_issued",
-    after: { expiresAt, ...(issuedBy === undefined ? { source: "cli" } : {}) },
+    after: { expiresAt, ...(issuedBy === undefined ? { source: from } : {}) },
   });
   return { code, expiresAt };
 }
@@ -128,7 +130,38 @@ export const newResetCode = internalMutation({
     if (!(await hasPassword(ctx, email))) {
       throw appError("INVALID_ARGUMENT", `${email} hasn't signed up, so has no password yet.`);
     }
-    return { email, ...(await issueCode(ctx, user._id, undefined)) };
+    return { email, ...(await issueCode(ctx, user._id, "cli")) };
+  },
+});
+
+/**
+ * Signed out, from Forgot password?: emails a reset code, if the email has an active account whose
+ * address is confirmed. It answers the same either way (only whether this deployment sends email
+ * at all), so it never reveals who has an account; lib/email.ts limits how often one goes.
+ */
+export const requestReset = mutation({
+  args: { email: v.string() },
+  returns: v.boolean(),
+  handler: async (ctx, args) => {
+    if (!emailIsOn()) return false;
+    if (args.email.length > 320) return true;
+    const user = await findUserByEmail(ctx, normalizeEmail(args.email));
+    if (user?.isActive === true && user.emailVerificationTime !== undefined) {
+      await queueResetEmail(ctx, user._id);
+    }
+    return true;
+  },
+});
+
+/** The code for a reset email, made as it's sent; null when they can't use one. */
+export const issueEmailedCode = internalMutation({
+  args: { userId: v.id("users") },
+  returns: v.union(v.null(), v.object({ email: v.string(), code: v.string() })),
+  handler: async (ctx, { userId }) => {
+    const user = await ctx.db.get("users", userId);
+    if (user?.isActive !== true || !(await hasPassword(ctx, user.email))) return null;
+    const { code } = await issueCode(ctx, userId, "email");
+    return { email: user.email, code };
   },
 });
 
@@ -149,15 +182,22 @@ export const useResetCode = internalMutation({
       .order("desc")
       .take(10);
     const now = Date.now();
-    const row = rows.find((r) => r.usedAt === undefined);
-    if (row === undefined || row.expiresAt < now || row.attempts >= RESET_CODE.attempts) {
+    // At most two: one from an admin, one by email. A wrong try counts against both.
+    const live = rows.filter(
+      (r) => r.usedAt === undefined && r.expiresAt >= now && r.attempts < RESET_CODE.attempts
+    );
+    const codeHash = await hashCode(normalizeInviteCode(args.code));
+    const match = live.find((r) => r.codeHash === codeHash);
+    if (match === undefined) {
+      for (const row of live) {
+        await ctx.db.patch("passwordResets", row._id, { attempts: row.attempts + 1 });
+      }
       return null;
     }
-    if ((await hashCode(normalizeInviteCode(args.code))) !== row.codeHash) {
-      await ctx.db.patch("passwordResets", row._id, { attempts: row.attempts + 1 });
-      return null;
+    await ctx.db.patch("passwordResets", match._id, { usedAt: now });
+    for (const row of live) {
+      if (row._id !== match._id) await ctx.db.delete("passwordResets", row._id);
     }
-    await ctx.db.patch("passwordResets", row._id, { usedAt: now });
     return { userId: user._id, email };
   },
 });
@@ -174,12 +214,13 @@ export const finishReset = internalMutation({
       entityId: userId,
       action: "user.password_reset",
     });
+    await queuePasswordChangedEmail(ctx, userId);
     return null;
   },
 });
 
 /**
- * Signed out, from the sign-in screen: set a new password with a code an admin issued. Like
+ * Signed out, from the sign-in screen: set a new password with a reset code. Like
  * sign-in itself it has no caller to check; the code is the proof. The app signs in with the new
  * password straight after.
  */
@@ -235,6 +276,7 @@ export const recordOwnChange = internalMutation({
       entityId: userId,
       action: what,
     });
+    if (what === "user.password_changed") await queuePasswordChangedEmail(ctx, userId);
     return null;
   },
 });

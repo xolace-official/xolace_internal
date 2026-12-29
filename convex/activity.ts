@@ -37,6 +37,7 @@ const ADMIN_ONLY_ACTIONS = [
   "user.password_reset_issued",
   "user.password_reset",
   "user.password_changed",
+  "user.email_confirmed",
   "user.signed_out_elsewhere",
 ] as const;
 

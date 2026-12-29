@@ -41,7 +41,9 @@ const password = Password({
         throw appError("INVALID_ARGUMENT", "Enter the invite code from your invite.");
       }
       // Checked against the invite in createOrUpdateUser; never stored on the user.
-      return { email, name, inviteCode };
+      // From the invite email's button only: proves the address is theirs.
+      const inviteProof = normalizeInviteCode(params.inviteProof).slice(0, 32);
+      return { email, name, inviteCode, inviteProof };
     }
     return { email };
   },
@@ -87,10 +89,12 @@ export const { auth, signIn, signOut, store, isAuthenticated } = convexAuth({
       const email = normalizeEmail(args.profile.email);
       const name = typeof args.profile.name === "string" ? args.profile.name : "";
       const inviteCode = typeof args.profile.inviteCode === "string" ? args.profile.inviteCode : "";
+      const inviteProof =
+        typeof args.profile.inviteProof === "string" ? args.profile.inviteProof : "";
       if (args.type !== "credentials" || !isValidEmail(email) || name.length === 0) {
         throw appError("NOT_INVITED", INVITE_REJECTED_MESSAGE);
       }
-      return await createUserFromInvite(ctx, { email, name, inviteCode });
+      return await createUserFromInvite(ctx, { email, name, inviteCode, inviteProof });
     },
     // Runs before every new session (sign-up and sign-in), not on token refresh.
     async beforeSessionCreation(ctx: MutationCtx, { userId }) {

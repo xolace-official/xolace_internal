@@ -4,8 +4,10 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { logActivity } from "./activity";
 import { DAY_MS } from "./dates";
 import { INVITE_DAYS, INVITE_REJECTED_MESSAGE } from "./constants";
+import { queueConfirmEmail } from "./email";
 import { appError } from "./errors";
 import { newInviteCode, normalizeInviteCode } from "./inviteCodes";
+import { hashCode } from "./oneTimeCodes";
 import { getSettingValue, linkPendingUserRefs, SETTINGS } from "./settings";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -54,7 +56,12 @@ export function freshInviteCode(now: number): { code: string; expiresAt: number 
  */
 export async function createUserFromInvite(
   ctx: MutationCtx,
-  { email, name, inviteCode }: { email: string; name: string; inviteCode: string }
+  {
+    email,
+    name,
+    inviteCode,
+    inviteProof,
+  }: { email: string; name: string; inviteCode: string; inviteProof: string }
 ): Promise<Id<"users">> {
   const invite = await findUnusedInvite(ctx, email);
   const code = normalizeInviteCode(inviteCode);
@@ -69,6 +76,9 @@ export async function createUserFromInvite(
     throw appError("NOT_INVITED", INVITE_REJECTED_MESSAGE);
   }
 
+  // They came from the button in the email we sent, so the address is theirs.
+  const isConfirmed =
+    invite.proofHash !== undefined && (await hashCode(inviteProof)) === invite.proofHash;
   const timeZone = await getSettingValue(ctx, "timeZone");
   const userId = await ctx.db.insert("users", {
     name,
@@ -77,13 +87,17 @@ export async function createUserFromInvite(
     role: invite.role,
     isActive: true,
     timezone: typeof timeZone === "string" ? timeZone : String(SETTINGS.timeZone.defaultValue),
+    needsProfile: true,
+    ...(isConfirmed ? { emailVerificationTime: Date.now() } : {}),
   });
   // The code has done its job; clear it so it can't be read or reused.
   await ctx.db.patch("invites", invite._id, {
     usedAt: Date.now(),
     usedBy: userId,
     code: undefined,
+    proofHash: undefined,
   });
+  if (!isConfirmed) await queueConfirmEmail(ctx, userId);
   await linkPendingUserRefs(ctx, { _id: userId, email });
   await logActivity(ctx, {
     actorId: userId,

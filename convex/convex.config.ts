@@ -10,6 +10,10 @@ const app = defineApp({
     // "on" only on a dev deployment: lets demo:seed and demo:clear run (convex/demo.ts).
     //   bunx convex env set CADENCE_DEMO on
     CADENCE_DEMO: v.optional(v.string()),
+    // Invites by email (convex/emails.ts): Resend's key, and the address they come from. Without
+    // both, admins share the code themselves.
+    RESEND_API_KEY: v.optional(v.string()),
+    RESEND_FROM_EMAIL: v.optional(v.string()),
   },
 });
 
