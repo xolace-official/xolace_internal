@@ -1,12 +1,15 @@
-import { Ionicons } from "@expo/vector-icons";
-import { Button, Typography, useThemeColor } from "heroui-native";
-import { useEffect, type JSX, type ReactNode } from "react";
-import { Pressable, View } from "react-native";
+import { useEffect, useRef, useState, type JSX, type ReactNode } from "react";
+import { Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { FormError } from "@/components/planning/form-error";
 
+import { ConfirmDialog } from "./confirm-dialog";
+import { ListRow } from "./list-row";
+import { fonts, usePageColors } from "./theme";
 import { Sheet, SheetScrollView, useSheet } from "./sheet";
+import { SheetHeader } from "./sheet-header";
+import { Sym } from "./sym";
 import { useSheetActions, type SheetAction } from "./use-sheet-actions";
 
 export type { SheetAction } from "./use-sheet-actions";
@@ -22,13 +25,44 @@ type ActionSheetProps = {
 
 /**
  * A sheet of actions on one thing (e.g. an invite): a Sheet (rises over the blurred page, swipe
- * down to close) with a list of actions. Confirmations happen inside the sheet, not as an alert
- * on top of it, since iOS won't show an alert over a modal that's closing. Mount it to open it.
+ * down to close) with a list of actions. One that needs an "are you sure?" closes the sheet and asks
+ * in a pop-up. Mount it to open it.
  */
-export function ActionSheet({ onClose, ...props }: ActionSheetProps): JSX.Element {
+export function ActionSheet({ onClose, ...props }: ActionSheetProps): JSX.Element | null {
+  const [card, setCard] = useState<"sheet" | "none" | SheetAction>("sheet");
+  // The action to ask about once the sheet has gone.
+  const next = useRef<SheetAction | null>(null);
+  // One card on the screen at a time, with a breath between them: iOS won't open a card in the same
+  // moment another one closes.
+  const show = (after: "sheet" | SheetAction) => {
+    setCard("none");
+    setTimeout(() => setCard(after), 60);
+  };
+  if (card === "none") return null;
+  if (card !== "sheet") {
+    return (
+      <ConfirmDialog
+        action={card}
+        // Done, and there's more to do here (a new code to share): back to the sheet.
+        onClose={(isDone) => (isDone && card.stayOpen === true ? show("sheet") : onClose())}
+      />
+    );
+  }
   return (
-    <Sheet onClose={onClose}>
-      <ActionSheetBody {...props} />
+    <Sheet
+      onClose={() => {
+        const action = next.current;
+        next.current = null;
+        if (action === null) onClose();
+        else show(action);
+      }}
+    >
+      <ActionSheetBody
+        {...props}
+        onAsk={(action) => {
+          next.current = action;
+        }}
+      />
     </Sheet>
   );
 }
@@ -38,94 +72,73 @@ function ActionSheetBody({
   subtitle,
   detail,
   actions,
-}: Omit<ActionSheetProps, "onClose">): JSX.Element {
+  onAsk,
+}: Omit<ActionSheetProps, "onClose"> & { onAsk: (action: SheetAction) => void }): JSX.Element {
   const insets = useSafeAreaInsets();
-  const [muted, danger] = useThemeColor(["muted", "danger"]);
+  const c = usePageColors();
   const sheet = useSheet();
-  const { asking, busy, locked, error, choose, run, back, close } = useSheetActions(sheet.close);
+  const { busy, locked, error, run, close } = useSheetActions(sheet.close);
+  const choose = (action: SheetAction) => {
+    if (action.confirm === undefined) {
+      void run(action);
+      return;
+    }
+    onAsk(action);
+    sheet.close();
+  };
   const { setLocked } = sheet;
 
   // No swiping it away while an action is saving.
   useEffect(() => setLocked(locked), [locked, setLocked]);
 
   return (
-    <View style={{ flexShrink: 1, paddingBottom: insets.bottom + 8 }}>
-      <View className="flex-row items-start justify-between gap-3 px-5 pb-2 pt-7">
-        <View className="flex-1 gap-0.5">
-          <Typography type="h6" accessibilityRole="header">
-            {asking?.confirm?.title ?? title}
-          </Typography>
-          {asking === null && subtitle !== undefined ? (
-            <Typography type="body-sm" color="muted">
-              {subtitle}
-            </Typography>
-          ) : null}
-        </View>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Close"
-          hitSlop={12}
-          onPress={close}
-        >
-          <Ionicons name="close" size={22} color={muted} />
-        </Pressable>
-      </View>
-
-      {asking?.confirm !== undefined ? (
-        <View className="gap-4 px-5 pb-3 pt-1">
-          <Typography type="body" color="muted">
-            {asking.confirm.message}
-          </Typography>
-          <FormError message={error} />
-          <View className="gap-2">
-            <Button
-              variant={asking.destructive === true ? "danger" : "primary"}
-              isDisabled={busy}
-              onPress={() => run(asking)}
-            >
-              {busy ? "Working…" : asking.confirm.label}
-            </Button>
-            <Button variant="secondary" isDisabled={busy} onPress={back}>
-              Not now
-            </Button>
+    <View style={{ flexShrink: 1, paddingBottom: insets.bottom + 12 }}>
+      <SheetHeader title={title} note={subtitle} isBusy={locked} onClose={close} />
+      <SheetScrollView contentContainerStyle={{ paddingHorizontal: 20 }}>
+        {detail}
+        {error !== null ? (
+          <View style={{ paddingTop: 10 }}>
+            <FormError message={error} />
           </View>
-        </View>
-      ) : (
-        <SheetScrollView contentContainerClassName="gap-2 px-2 pb-2">
-          {detail !== undefined ? <View className="px-3 pb-1">{detail}</View> : null}
-          {error !== null ? (
-            <View className="px-3">
-              <FormError message={error} />
-            </View>
-          ) : null}
-          {actions.map((action) => (
-            <Pressable
+        ) : null}
+        {actions.map((action, i) => {
+          const color = action.destructive === true ? c.danger : c.text;
+          return (
+            <ListRow
               key={action.key}
-              accessibilityRole="button"
+              leading={
+                action.symbol === undefined ? null : (
+                  <Sym symbol={action.symbol} size={24} color={color} />
+                )
+              }
+              leadingWidth={28}
               accessibilityLabel={action.label}
               accessibilityHint={action.description}
-              disabled={busy}
-              onPress={() => choose(action)}
-              className="flex-row items-center gap-3 rounded-xl px-3 py-3 active:bg-default"
+              isFirst={i === 0}
+              minHeight={62}
+              onPress={busy ? undefined : () => choose(action)}
             >
-              <View className="flex-1 gap-0.5">
-                <Typography
-                  type="body"
-                  weight="semibold"
-                  style={action.destructive === true ? { color: danger } : undefined}
-                >
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={{ fontFamily: fonts.medium, fontSize: 17, lineHeight: 22, color }}>
                   {action.label}
-                </Typography>
+                </Text>
                 {action.description !== undefined ? (
-                  <Typography type="body-xs" color="muted">
+                  <Text
+                    style={{
+                      fontFamily: fonts.medium,
+                      fontSize: 14,
+                      lineHeight: 19,
+                      color: c.muted,
+                    }}
+                  >
                     {action.description}
-                  </Typography>
+                  </Text>
                 ) : null}
               </View>
-            </Pressable>
-          ))}
-        </SheetScrollView>
-      )}
+            </ListRow>
+          );
+        })}
+      </SheetScrollView>
     </View>
   );
 }
