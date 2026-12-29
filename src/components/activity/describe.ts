@@ -62,7 +62,7 @@ export function teamWords(action: string, given: unknown): string {
   const after = record(given);
   switch (action) {
     case "team.created":
-      return `made the team ${text(after.name) ?? ""}`.trim();
+      return "created your team";
     case "team.set_up":
       return "finished setting up the team";
     case "team.updated": {
@@ -411,6 +411,8 @@ export function describeActivity(
     case "user.super_admin_taken":
       return plain(`took ${item.person?.name ?? "someone"} off running Cadence`);
     case "team.created":
+      // Whoever runs Cadence did it, so it is said from the team's side.
+      return { who: "Your team", what: "was created on Cadence", tone: "plain" };
     case "team.updated":
     case "team.logo_changed":
     case "team.logo_removed":
