@@ -570,7 +570,10 @@ Convex and EAS docs as you go: only step 1 has been run (its first person was in
    never commit them. The keystore is on Expo too: never make a second one, or updates won't install.
 3. **iPhone:** `bunx eas-cli build --platform ios --profile production` (run it in a terminal you
    can answer: it sets up the certificates and the push key with the team's Apple Developer
-   account), then `bunx eas-cli submit --platform ios` sends it to TestFlight. The App Store
+   account), then the Apple account's owner submits it to
+   TestFlight, to the team's own testers. From the command line that is
+   `bunx eas-cli submit --platform ios --no-auto-testflight-setup`: always with that option, or Expo makes a
+   tester group of its own ("Team (Expo)"). The App Store
    Connect record needs a name no other app uses; if "Cadence" is taken, use another there (the
    name on the phone stays Cadence).
 
