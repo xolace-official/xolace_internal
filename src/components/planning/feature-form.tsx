@@ -1,4 +1,3 @@
-import { Button, Description, Input, Label, TextField } from "heroui-native";
 import { useState, type JSX } from "react";
 import { View } from "react-native";
 
@@ -8,7 +7,10 @@ import { Screen } from "@/components/screen";
 import { getErrorMessage } from "@/lib/errors";
 import { useNow } from "@/lib/use-now";
 
+import { PillButton } from "@/components/ui/pill-button";
+
 import { DateField } from "./date-field";
+import { Field } from "./field";
 import { FormError } from "./form-error";
 import { useUnsavedGuard } from "./use-unsaved-guard";
 
@@ -30,15 +32,14 @@ export const EMPTY_FEATURE: FeatureFormValues = {
 
 /** Create/edit form for a feature (admin). The server re-checks every rule. */
 export function FeatureForm({
+  title,
   initial,
   submitLabel,
-  dialogTitle,
   onSubmit,
 }: {
+  title: string;
   initial: FeatureFormValues;
   submitLabel: string;
-  /** The dialog's title on the website layout ("New feature", "Edit feature"). */
-  dialogTitle: string;
   onSubmit: (values: FeatureFormValues) => Promise<void>;
 }): JSX.Element {
   const [values, setValues] = useState(initial);
@@ -55,7 +56,7 @@ export function FeatureForm({
       values.description.trim() === "" ||
       values.expectedResult.trim() === ""
     ) {
-      setError("Add a title, a description and the expected result.");
+      setError("Add its name, what it is and when it's done.");
       return;
     }
     if (values.deadline === "") {
@@ -78,63 +79,48 @@ export function FeatureForm({
 
   return (
     <Screen
-      withHeader
-      dialogTitle={dialogTitle}
+      isForm
+      title={title}
       footer={
         // The error sits right above the button, where the eye is after tapping it.
         <View className="gap-3">
           <FormError message={error} />
-          <Button onPress={submit} isDisabled={isSubmitting}>
-            {isSubmitting ? "Saving…" : submitLabel}
-          </Button>
+          <PillButton label={submitLabel} onPress={submit} isLoading={isSubmitting} />
         </View>
       }
     >
-      <TextField isRequired>
-        <Label>Title</Label>
-        <Input
-          value={values.title}
-          onChangeText={set("title")}
-          placeholder="e.g. Onboarding flow"
-        />
-      </TextField>
-      <TextField isRequired>
-        <Label>Description</Label>
-        <Input
-          value={values.description}
-          onChangeText={set("description")}
-          placeholder="What is this feature?"
-          multiline
-          numberOfLines={4}
-          textAlignVertical="top"
-        />
-      </TextField>
-      <TextField isRequired>
-        <Label>Expected result</Label>
-        <Input
-          value={values.expectedResult}
-          onChangeText={set("expectedResult")}
-          placeholder="What does done look like?"
-          multiline
-          numberOfLines={3}
-          textAlignVertical="top"
-        />
-      </TextField>
-      <TextField>
-        <Label>Source</Label>
-        <Input
-          value={values.sourceNote}
-          onChangeText={set("sourceNote")}
-          placeholder="e.g. Weekly sync, 3 Nov"
-        />
-        <Description>Where this was agreed, e.g. which meeting.</Description>
-      </TextField>
+      <Field
+        label="Name"
+        value={values.title}
+        onChangeText={set("title")}
+        placeholder="e.g. Onboarding flow"
+      />
+      <Field
+        label="What is it?"
+        value={values.description}
+        onChangeText={set("description")}
+        placeholder="In a sentence or two"
+        multiline
+      />
+      <Field
+        label="Done when"
+        value={values.expectedResult}
+        onChangeText={set("expectedResult")}
+        placeholder="What does finished look like?"
+        multiline
+      />
       <DateField
         label="Deadline"
         value={values.deadline}
         onChange={set("deadline")}
         minimumDate={today}
-        hint="A hard deadline. Every task's deadline must be on or before it."
+        hint="Every task's deadline must be on or before it."
+      />
+      <Field
+        label="Agreed at (optional)"
+        value={values.sourceNote}
+        onChangeText={set("sourceNote")}
+        placeholder="e.g. Weekly sync, 3 Nov"
       />
     </Screen>
   );

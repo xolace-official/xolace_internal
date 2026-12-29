@@ -1,7 +1,11 @@
 import { Ionicons } from "@expo/vector-icons";
-import { Button, Input, Typography, useThemeColor } from "heroui-native";
+import { useThemeColor } from "heroui-native";
 import type { JSX } from "react";
 import { Pressable, View } from "react-native";
+
+import { LinkButton } from "@/components/ui/pill-button";
+
+import { FieldFrame, FieldInput } from "./field";
 
 /**
  * Editable list of acceptance criteria — the checklist the verifier ticks off later.
@@ -10,7 +14,7 @@ import { Pressable, View } from "react-native";
 export function CriteriaEditor({
   value,
   onChange,
-  label = "Acceptance criteria",
+  label = "Done when",
   hint,
 }: {
   value: string[];
@@ -29,33 +33,20 @@ export function CriteriaEditor({
   }
 
   return (
-    <View className="gap-2">
-      <View className="gap-0.5">
-        <Typography type="body-sm" weight="medium">
-          {label}
-        </Typography>
-        {hint !== undefined ? (
-          <Typography type="body-xs" color="muted">
-            {hint}
-          </Typography>
-        ) : null}
-      </View>
+    <FieldFrame label={label} hint={hint} hasLine={false}>
       {rows.map((row, index) => (
-        <View key={index} className="flex-row items-center gap-2">
-          <Typography type="body-sm" color="muted" className="w-5 text-right">
-            {index + 1}.
-          </Typography>
-          <Input
-            className="flex-1"
+        <View key={index} className="flex-row items-center gap-2 border-b border-border">
+          <FieldInput
+            style={{ flex: 1 }}
             value={row}
             onChangeText={(text) => update(index, text)}
             placeholder="e.g. Works on a small iPhone"
-            accessibilityLabel={`Criterion ${index + 1}`}
+            accessibilityLabel={`Check ${index + 1}`}
           />
           {rows.length > 1 ? (
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={`Remove criterion ${index + 1}`}
+              accessibilityLabel={`Remove check ${index + 1}`}
               hitSlop={8}
               onPress={() => remove(index)}
               className="active:opacity-60"
@@ -65,14 +56,9 @@ export function CriteriaEditor({
           ) : null}
         </View>
       ))}
-      <Button
-        variant="ghost"
-        size="sm"
-        className="self-start"
-        onPress={() => onChange([...rows, ""])}
-      >
-        + Add criterion
-      </Button>
-    </View>
+      <View className="self-start">
+        <LinkButton label="+ Add another" onPress={() => onChange([...rows, ""])} />
+      </View>
+    </FieldFrame>
   );
 }

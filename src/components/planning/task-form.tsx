@@ -1,5 +1,4 @@
 import { useQuery } from "convex/react";
-import { Button, Description, Input, Label, TextField, Typography } from "heroui-native";
 import { useState, type JSX } from "react";
 import { View } from "react-native";
 
@@ -9,8 +8,11 @@ import { endOfDayGmt, formatDeadline, toDateOnly } from "@convex/lib/dates";
 import { isLateExtension } from "@convex/lib/lateRule";
 import type { ExtensionType, TaskKind, TaskPriority } from "@convex/lib/validators";
 
+import { Avatar } from "@/components/people/avatar";
 import { Screen } from "@/components/screen";
 import { hoursLabel } from "@/components/team-rules/rules";
+import { Note } from "@/components/ui/note";
+import { PillButton } from "@/components/ui/pill-button";
 import { WarningNote } from "@/components/ui/save-sheet";
 import {
   KIND_ORDER,
@@ -21,9 +23,9 @@ import {
 import { getErrorMessage } from "@/lib/errors";
 import { useNow } from "@/lib/use-now";
 
-import { ChoiceChips } from "./choice-chips";
 import { CriteriaEditor } from "./criteria-editor";
 import { DateField } from "./date-field";
+import { Field } from "./field";
 import { FormError } from "./form-error";
 import { OptionPicker } from "./option-picker";
 import { useUnsavedGuard } from "./use-unsaved-guard";
@@ -88,19 +90,18 @@ export function taskToFormValues(task: Doc<"tasks">): TaskFormValues {
  */
 export type TaskFormMode = "create" | "edit" | "approve" | "propose";
 
-/** The dialog's title on the website layout. */
-const DIALOG_TITLES: Record<TaskFormMode, string> = {
+const TITLES: Record<TaskFormMode, string> = {
   create: "New task",
   edit: "Edit task",
-  approve: "Approve proposal",
-  propose: "Propose a task",
+  approve: "Approve idea",
+  propose: "Suggest a task",
 };
 
 const SUBMIT_LABELS: Record<TaskFormMode, string> = {
   create: "Create task",
   edit: "Save changes",
   approve: "Approve task",
-  propose: "Send proposal",
+  propose: "Send idea",
 };
 
 export function TaskForm({
@@ -159,6 +160,7 @@ export function TaskForm({
     value: u._id,
     label: u.name,
     description: u.title,
+    leading: <Avatar size={36} name={u.name} />,
   }));
 
   function set<K extends keyof TaskFormValues>(field: K, value: TaskFormValues[K]) {
@@ -167,21 +169,21 @@ export function TaskForm({
 
   function validate(): string | null {
     if (values.featureId === null) return "Choose the feature this task belongs to.";
-    if (values.title.trim() === "") return "Give the task a title.";
+    if (values.title.trim() === "") return "Give the task a name.";
     if (!isPlanning && values.description.trim() === "") {
-      return "Describe the task so the admin can decide.";
+      return "Say what it is so the admin can decide.";
     }
     if (isPlanning) {
       if (values.acceptanceCriteria.every((c) => c.trim() === "")) {
-        return "Add at least one acceptance criterion.";
+        return "Say when it's done: at least one check.";
       }
       if (values.ownerId === null) return "Choose who owns this task.";
       if (values.kind === "code" && values.peerReviewerId === null) {
-        return "Code tasks need a peer reviewer.";
+        return "Code tasks need someone to review the code.";
       }
       if (values.deadline === "") return "Pick a deadline.";
       if (movingLater && moveType === null) {
-        return "Say why the deadline moves: a scope change, or something else.";
+        return "Say why the deadline moves: the work grew, or something else.";
       }
     }
     return null;
@@ -209,23 +211,23 @@ export function TaskForm({
 
   return (
     <Screen
-      withHeader
-      dialogTitle={DIALOG_TITLES[mode]}
+      isForm
+      title={TITLES[mode]}
       footer={
         // The error sits right above the button, where the eye is after tapping it.
         <View className="gap-3">
           <FormError message={error} />
-          <Button onPress={submit} isDisabled={isSubmitting || noOpenFeature}>
-            {isSubmitting ? "Saving…" : SUBMIT_LABELS[mode]}
-          </Button>
+          <PillButton
+            label={SUBMIT_LABELS[mode]}
+            onPress={submit}
+            isLoading={isSubmitting}
+            isDisabled={noOpenFeature}
+          />
         </View>
       }
     >
       {mode === "propose" ? (
-        <Typography type="body-sm" color="muted">
-          Proposals go to the admin, who sets the owner, deadline and final acceptance criteria
-          before the task goes live.
-        </Typography>
+        <Note>An admin chooses who does it and by when, then it goes on the Board.</Note>
       ) : null}
 
       <OptionPicker
@@ -244,49 +246,43 @@ export function TaskForm({
         }
       />
       {noOpenFeature ? (
-        <Typography type="body-sm" color="muted">
-          No features are open yet. An admin needs to add one before tasks can go in it.
-        </Typography>
+        <Note>No features are open yet. An admin needs to add one before tasks can go in it.</Note>
       ) : null}
 
-      <TextField isRequired>
-        <Label>Title</Label>
-        <Input
-          value={values.title}
-          onChangeText={(text) => set("title", text)}
-          placeholder="e.g. Build the sign-up API"
-        />
-      </TextField>
-      <TextField isRequired={!isPlanning}>
-        <Label>Description</Label>
-        <Input
-          value={values.description}
-          onChangeText={(text) => set("description", text)}
-          placeholder={isPlanning ? "Context for the owner (optional)" : "What and why?"}
-          multiline
-          numberOfLines={4}
-          textAlignVertical="top"
-        />
-      </TextField>
+      <Field
+        label="Name"
+        value={values.title}
+        onChangeText={(text) => set("title", text)}
+        placeholder="e.g. Build the sign-up API"
+      />
+      <Field
+        label={isPlanning ? "What is it? (optional)" : "What is it?"}
+        value={values.description}
+        onChangeText={(text) => set("description", text)}
+        placeholder={isPlanning ? "Anything the owner should know" : "What and why?"}
+        multiline
+      />
 
-      <ChoiceChips
+      <OptionPicker
         label="Type"
         value={values.kind}
         options={KIND_ORDER.map((k) => ({ value: k, label: TASK_KIND_LABELS[k] }))}
+        placeholder="Choose a type"
         onChange={(kind) => set("kind", kind)}
       />
-      <ChoiceChips
+      <OptionPicker
         label="Priority"
         value={values.priority}
         options={PRIORITY_ORDER.map((p) => ({ value: p, label: TASK_PRIORITY_LABELS[p] }))}
+        placeholder="Choose a priority"
         onChange={(priority) => set("priority", priority)}
       />
 
       <CriteriaEditor
         value={values.acceptanceCriteria}
         onChange={(criteria) => set("acceptanceCriteria", criteria)}
-        label={isPlanning ? "Acceptance criteria" : "Suggested acceptance criteria"}
-        hint="How the verifier will know it's done. One check per line."
+        label="Done when"
+        hint="What gets ticked off before it's done. One thing per line."
       />
 
       {isPlanning ? (
@@ -300,18 +296,14 @@ export function TaskForm({
             emptyMessage={users === undefined ? "Loading…" : "Nobody on the team yet."}
           />
           {values.kind === "code" ? (
-            <View className="gap-1.5">
-              <OptionPicker
-                label="Peer reviewer"
-                value={values.peerReviewerId}
-                options={userOptions.filter((o) => o.value !== values.ownerId)}
-                onChange={(id) => set("peerReviewerId", id)}
-                placeholder="Choose a reviewer"
-              />
-              <Description>
-                Reviews the code before it&apos;s submitted for verification.
-              </Description>
-            </View>
+            <OptionPicker
+              label="Who reviews the code?"
+              value={values.peerReviewerId}
+              options={userOptions.filter((o) => o.value !== values.ownerId)}
+              onChange={(id) => set("peerReviewerId", id)}
+              placeholder="Choose a reviewer"
+              hint="Before it goes to be checked."
+            />
           ) : null}
           <DateField
             label="Deadline"
@@ -329,24 +321,23 @@ export function TaskForm({
           />
           {movingLater && deadlineMove !== undefined ? (
             <View className="gap-3">
-              <ChoiceChips
+              <OptionPicker
                 label="Why the deadline moves"
                 value={moveType}
                 options={[
-                  { value: "scope_change", label: "Scope change" },
-                  { value: "other", label: "Other" },
+                  { value: "scope_change", label: "The work grew" },
+                  { value: "other", label: "Something else" },
                 ]}
+                placeholder="Choose the reason"
                 onChange={setMoveType}
               />
-              <Description>
-                The task has started, so a later deadline counts like a request for more time: a
-                scope change agreed in a meeting keeps it on time if it&apos;s more than{" "}
+              <Note>
+                The task has started, so a later deadline counts like a request for more time: a if
+                the work grew it stays on time, as long as it&apos;s more than{" "}
                 {hoursLabel(deadlineMove.windowHours)} before the deadline.
-              </Description>
+              </Note>
               {deadlineMove.alreadyLate ? (
-                <Description>
-                  The task already counts as late; this doesn&apos;t change that.
-                </Description>
+                <Note>The task already counts as late; this doesn&apos;t change that.</Note>
               ) : moveIsLate ? (
                 <WarningNote text="Saving this counts the task as late." />
               ) : null}

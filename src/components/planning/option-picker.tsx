@@ -1,167 +1,156 @@
-import { Ionicons } from "@expo/vector-icons";
-import { Typography, useThemeColor } from "heroui-native";
 import { useState, type JSX } from "react";
-import { Pressable, View } from "react-native";
+import { Keyboard, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { PillButton } from "@/components/ui/pill-button";
+import { SelectList, type SelectOption } from "@/components/ui/select-list";
 import { Sheet, SheetScrollView } from "@/components/ui/sheet";
+import { SheetHeader } from "@/components/ui/sheet-header";
+import { Sym, symbols } from "@/components/ui/sym";
+import { fonts, usePageColors } from "@/components/ui/theme";
 
-export type PickerOption<T extends string> = {
-  value: T;
-  label: string;
-  description?: string;
-};
+import { FieldFrame } from "./field";
 
-type OptionPickerProps<T extends string> = {
+export type PickerOption<T extends string> = SelectOption<T>;
+
+type PickerProps<T extends string> = {
   /** Field label, also the sheet's title. */
   label: string;
-  value: T | null;
   options: readonly PickerOption<T>[];
-  onChange: (value: T | null) => void;
   /** Shown when nothing is chosen. */
   placeholder: string;
-  /** Adds a first option that clears the choice (e.g. "Everyone" for a filter). */
-  clearLabel?: string;
-  /** "field": a form input. "chip": a compact filter pill. */
-  variant?: "field" | "chip";
+  hint?: string;
   isDisabled?: boolean;
   /** What the open list says when there's nothing in it (default "Nothing to choose yet."). */
   emptyMessage?: string;
 };
 
-/**
- * A select that opens its list in a Sheet (rises over the blurred page; swipe down, tap outside
- * or pick to close). Built on React Native's Modal so it behaves the same on iOS and web.
- */
+/** A select in a form: tap the field, tap a row in the list that rises, done. */
 export function OptionPicker<T extends string>({
-  label,
   value,
-  options,
   onChange,
+  ...props
+}: PickerProps<T> & { value: T | null; onChange: (value: T) => void }): JSX.Element {
+  return (
+    <PickerField
+      {...props}
+      selected={value === null ? [] : [value]}
+      words={props.options.find((option) => option.value === value)?.label}
+      onPick={onChange}
+    />
+  );
+}
+
+/** The same select for any number of choices: rows tick on and off, then Done. */
+export function MultiPicker<T extends string>({
+  value,
+  onChange,
+  ...props
+}: PickerProps<T> & { value: readonly T[]; onChange: (value: T[]) => void }): JSX.Element {
+  const chosen = props.options.filter((option) => value.includes(option.value));
+  return (
+    <PickerField
+      {...props}
+      isMulti
+      selected={value}
+      words={
+        chosen.length === 0
+          ? undefined
+          : chosen.length === 1
+            ? chosen[0].label
+            : `${chosen[0].label} +${chosen.length - 1}`
+      }
+      onPick={(picked) =>
+        onChange(value.includes(picked) ? value.filter((v) => v !== picked) : [...value, picked])
+      }
+    />
+  );
+}
+
+function PickerField<T extends string>({
+  label,
+  options,
   placeholder,
-  clearLabel,
-  variant = "field",
+  hint,
   isDisabled = false,
-  emptyMessage,
-}: OptionPickerProps<T>): JSX.Element {
+  emptyMessage = "Nothing to choose yet.",
+  isMulti = false,
+  selected,
+  words,
+  onPick,
+}: PickerProps<T> & {
+  isMulti?: boolean;
+  selected: readonly T[];
+  /** What's chosen, as the field shows it. */
+  words: string | undefined;
+  onPick: (value: T) => void;
+}): JSX.Element {
   const [isOpen, setIsOpen] = useState(false);
   const insets = useSafeAreaInsets();
-  const [accent, accentForeground, muted, surface] = useThemeColor([
-    "accent",
-    "accent-foreground",
-    "muted",
-    "surface",
-  ]);
-  const selected = options.find((o) => o.value === value);
-
-  const trigger =
-    variant === "chip" ? (
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`${label}: ${selected?.label ?? placeholder}`}
-        disabled={isDisabled}
-        onPress={() => setIsOpen(true)}
-        // A chosen filter is a solid pill in the theme's strongest colour; an empty one is quiet.
-        className={`flex-row items-center gap-1 rounded-full border px-3 py-1.5 active:opacity-70 ${
-          selected ? "border-accent bg-accent" : "border-border bg-surface"
-        }`}
-      >
-        <Typography
-          type="body-sm"
-          weight="medium"
-          numberOfLines={1}
-          className={selected ? "text-accent-foreground" : undefined}
-        >
-          {selected?.label ?? placeholder}
-        </Typography>
-        <Ionicons name="chevron-down" size={14} color={selected ? accentForeground : muted} />
-      </Pressable>
-    ) : (
-      <View className="gap-1.5">
-        <Typography type="body-sm" weight="medium">
-          {label}
-        </Typography>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`${label}: ${selected?.label ?? placeholder}`}
-          disabled={isDisabled}
-          onPress={() => setIsOpen(true)}
-          className="min-h-12 flex-row items-center justify-between gap-2 rounded-xl border border-border bg-surface px-4 py-3 active:opacity-70 disabled:opacity-50"
-        >
-          <Typography
-            type="body"
-            color={selected ? "default" : "muted"}
-            className="flex-1"
-            numberOfLines={1}
-          >
-            {selected?.label ?? placeholder}
-          </Typography>
-          <Ionicons name="chevron-down" size={16} color={muted} />
-        </Pressable>
-      </View>
-    );
-
-  const rows: { value: T | null; label: string; description?: string }[] = [
-    ...(clearLabel !== undefined ? [{ value: null, label: clearLabel }] : []),
-    ...options,
-  ];
-
+  const c = usePageColors();
   return (
     <>
-      {trigger}
+      <FieldFrame label={label} hint={hint}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`${label}: ${words ?? placeholder}`}
+          accessibilityState={{ disabled: isDisabled }}
+          disabled={isDisabled}
+          onPress={() => {
+            Keyboard.dismiss();
+            setIsOpen(true);
+          }}
+          className="min-h-11 flex-row items-center gap-2 pb-2 pt-1.5 active:opacity-70 disabled:opacity-50"
+        >
+          <Text
+            numberOfLines={1}
+            style={{
+              flex: 1,
+              fontFamily: fonts.medium,
+              fontSize: 18,
+              color: words !== undefined ? c.text : c.placeholder,
+            }}
+          >
+            {words ?? placeholder}
+          </Text>
+          <Sym symbol={symbols.down} size={14} color={c.muted} weight="semibold" />
+        </Pressable>
+      </FieldFrame>
       {isOpen ? (
-        <Sheet onClose={() => setIsOpen(false)} backgroundColor={surface}>
+        <Sheet onClose={() => setIsOpen(false)}>
           {({ close }) => (
-            <View style={{ flexShrink: 1, paddingBottom: insets.bottom + 8 }}>
-              <View className="flex-row items-center justify-between px-5 pb-2 pt-7">
-                <Typography type="h6" accessibilityRole="header">
-                  {label}
-                </Typography>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Close"
-                  hitSlop={12}
-                  onPress={close}
-                >
-                  <Ionicons name="close" size={22} color={muted} />
-                </Pressable>
-              </View>
-              <SheetScrollView contentContainerClassName="px-2 pb-2">
-                {rows.length === 0 ? (
-                  <View className="px-3 py-3">
-                    <Typography type="body-sm" color="muted">
-                      {emptyMessage ?? "Nothing to choose yet."}
-                    </Typography>
-                  </View>
-                ) : null}
-                {rows.map((row) => {
-                  const isSelected = row.value === value;
-                  return (
-                    <Pressable
-                      key={row.value ?? "__clear"}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: isSelected }}
-                      onPress={() => {
-                        onChange(row.value);
-                        close();
-                      }}
-                      className="flex-row items-center gap-3 rounded-xl px-3 py-3 active:bg-default"
-                    >
-                      <View className="flex-1 gap-0.5">
-                        <Typography type="body" weight={isSelected ? "semibold" : "normal"}>
-                          {row.label}
-                        </Typography>
-                        {row.description !== undefined ? (
-                          <Typography type="body-xs" color="muted">
-                            {row.description}
-                          </Typography>
-                        ) : null}
-                      </View>
-                      {isSelected ? <Ionicons name="checkmark" size={20} color={accent} /> : null}
-                    </Pressable>
-                  );
-                })}
+            <View style={{ flexShrink: 1, paddingBottom: insets.bottom + 12 }}>
+              <SheetHeader title={label} />
+              <SheetScrollView contentContainerStyle={{ paddingHorizontal: 20 }}>
+                {options.length === 0 ? (
+                  <Text
+                    style={{
+                      paddingVertical: 12,
+                      fontFamily: fonts.medium,
+                      fontSize: 15,
+                      color: c.muted,
+                    }}
+                  >
+                    {emptyMessage}
+                  </Text>
+                ) : (
+                  <SelectList
+                    label={label}
+                    options={options}
+                    selected={selected}
+                    isMulti={isMulti}
+                    onPick={(value) => {
+                      onPick(value);
+                      if (!isMulti) close();
+                    }}
+                  />
+                )}
               </SheetScrollView>
+              {isMulti ? (
+                <View style={{ paddingHorizontal: 20, paddingTop: 12 }}>
+                  <PillButton label="Done" onPress={close} />
+                </View>
+              ) : null}
             </View>
           )}
         </Sheet>

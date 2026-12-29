@@ -1,6 +1,6 @@
 import { usePreventRemove } from "expo-router";
 import { useState } from "react";
-import { Alert, Platform } from "react-native";
+import { Alert } from "react-native";
 
 /**
  * Asks before a form with changes is closed: the back button, Cancel, or the iOS swipe-down.
@@ -27,10 +27,6 @@ export function useUnsavedGuard<T>(
 }
 
 function confirmDiscard(discard: () => void): void {
-  if (Platform.OS === "web") {
-    if (window.confirm("Discard your changes?")) discard();
-    return;
-  }
   Alert.alert("Discard changes?", "What you've entered here will be lost.", [
     { text: "Keep editing", style: "cancel" },
     { text: "Discard", style: "destructive", onPress: discard },

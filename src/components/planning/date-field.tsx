@@ -1,13 +1,16 @@
 import DateTimePicker, { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
-import { Typography, useThemeColor } from "heroui-native";
 import { useState, type JSX } from "react";
 import { Keyboard, Platform, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { formatDeadline } from "@convex/lib/dates";
 
+import { PillButton } from "@/components/ui/pill-button";
 import { Sheet, SheetNoSwipe } from "@/components/ui/sheet";
-import { usePageColors } from "@/components/ui/theme";
+import { SheetHeader } from "@/components/ui/sheet-header";
+import { fonts, usePageColors } from "@/components/ui/theme";
+
+import { FieldFrame } from "./field";
 
 export type DateFieldProps = {
   label: string;
@@ -46,8 +49,8 @@ function midday(dateOnly: string): number {
 
 /**
  * A date picked from the system calendar. iOS: tapping the field opens a sheet with the
- * calendar, and nothing changes until Done (Cancel keeps the old date). Android: the system
- * dialog. (Web: date-field.web.tsx.)
+ * calendar, and nothing changes until Done (closing it keeps the old date). Android: the system
+ * dialog.
  */
 export function DateField({
   label,
@@ -59,8 +62,7 @@ export function DateField({
   isDisabled = false,
   inline = false,
 }: DateFieldProps): JSX.Element {
-  const [accent, surface, foreground] = useThemeColor(["accent", "surface", "foreground"]);
-  const { scheme } = usePageColors();
+  const { scheme, panel: surface, text: foreground, placeholder } = usePageColors();
   const insets = useSafeAreaInsets();
   const min = minimumDate !== undefined ? toLocalDate(minimumDate) : undefined;
   const max = maximumDate !== undefined ? toLocalDate(maximumDate) : undefined;
@@ -92,32 +94,32 @@ export function DateField({
 
   return (
     <View className="gap-1.5">
-      <Typography type="body-sm" weight="medium">
-        {label}
-      </Typography>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`${label}: ${value === "" ? "not set" : formatDeadline(midday(value))}`}
-        accessibilityState={{ disabled: isDisabled }}
-        disabled={isDisabled}
-        onPress={open}
-        className="min-h-12 flex-row items-center rounded-xl border border-border bg-surface px-4 py-2 active:opacity-70 disabled:opacity-60"
-      >
-        <Typography type="body" color={value === "" ? "muted" : "default"}>
-          {value === "" ? "Pick a date" : formatDeadline(midday(value))}
-        </Typography>
-      </Pressable>
-      {hint !== undefined ? (
-        <Typography type="body-xs" color="muted">
-          {hint}
-        </Typography>
-      ) : null}
+      <FieldFrame label={label} hint={hint}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`${label}: ${value === "" ? "not set" : formatDeadline(midday(value))}`}
+          accessibilityState={{ disabled: isDisabled }}
+          disabled={isDisabled}
+          onPress={open}
+          className="min-h-11 justify-center pb-2 pt-1.5 active:opacity-70 disabled:opacity-60"
+        >
+          <Text
+            style={{
+              fontFamily: fonts.medium,
+              fontSize: 18,
+              color: value === "" ? placeholder : foreground,
+            }}
+          >
+            {value === "" ? "Pick a date" : formatDeadline(midday(value))}
+          </Text>
+        </Pressable>
+      </FieldFrame>
 
       {Platform.OS === "ios" && draft !== null && inline ? (
         <InlineCalendar
           draft={draft}
           scheme={scheme}
-          accent={accent}
+          accent={foreground}
           foreground={foreground}
           minimumDate={min}
           maximumDate={max}
@@ -132,47 +134,29 @@ export function DateField({
       {Platform.OS === "ios" && draft !== null && !inline ? (
         <Sheet onClose={() => setDraft(null)} backgroundColor={surface}>
           {({ close }) => (
-            <View style={{ paddingBottom: insets.bottom + 8 }}>
-              <View
-                style={{
-                  flexDirection: "row",
-                  justifyContent: "space-between",
-                  paddingHorizontal: 20,
-                  paddingTop: 24,
-                }}
-              >
-                <Pressable
-                  accessibilityRole="button"
-                  hitSlop={10}
-                  onPress={close}
-                  className="active:opacity-60"
-                >
-                  <Text style={{ fontSize: 17, color: foreground }}>Cancel</Text>
-                </Pressable>
-                <Pressable
-                  accessibilityRole="button"
-                  hitSlop={10}
-                  onPress={() => {
-                    onChange(fromLocalDate(draft));
-                    close();
-                  }}
-                  className="active:opacity-60"
-                >
-                  <Text style={{ fontSize: 17, fontWeight: "600", color: foreground }}>Done</Text>
-                </Pressable>
-              </View>
+            <View style={{ paddingBottom: insets.bottom + 12 }}>
+              <SheetHeader title={label} />
               <SheetNoSwipe>
                 <DateTimePicker
                   value={draft}
                   mode="date"
                   display="inline"
                   themeVariant={scheme}
-                  accentColor={accent}
+                  accentColor={foreground}
                   minimumDate={min}
                   maximumDate={max}
                   onValueChange={(_event, date) => setDraft(date)}
                 />
               </SheetNoSwipe>
+              <View style={{ paddingHorizontal: 20, paddingTop: 8 }}>
+                <PillButton
+                  label="Done"
+                  onPress={() => {
+                    onChange(fromLocalDate(draft));
+                    close();
+                  }}
+                />
+              </View>
             </View>
           )}
         </Sheet>
@@ -214,7 +198,7 @@ function InlineCalendar({
           onPress={onCancel}
           className="active:opacity-60"
         >
-          <Text style={{ fontSize: 17, color: foreground }}>Cancel</Text>
+          <Text style={{ fontFamily: fonts.medium, fontSize: 16, color: foreground }}>Cancel</Text>
         </Pressable>
         <Pressable
           accessibilityRole="button"
@@ -222,7 +206,7 @@ function InlineCalendar({
           onPress={onDone}
           className="active:opacity-60"
         >
-          <Text style={{ fontSize: 17, fontWeight: "600", color: foreground }}>Done</Text>
+          <Text style={{ fontFamily: fonts.bold, fontSize: 16, color: foreground }}>Done</Text>
         </Pressable>
       </View>
       {/* Dragging across the calendar picks dates; it never pulls the card down. */}
