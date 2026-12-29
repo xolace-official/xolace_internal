@@ -1,5 +1,5 @@
 import { useMutation } from "convex/react";
-import { Stack, useLocalSearchParams, useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import type { JSX } from "react";
 
 import { api } from "@convex/_generated/api";
@@ -11,7 +11,14 @@ import { useSignedInUser } from "@/lib/use-current-user";
 
 /** Admins create a live task; members propose one for the admin to approve. */
 export default function NewTaskScreen(): JSX.Element {
-  const { featureId } = useLocalSearchParams<{ featureId?: Id<"features"> }>();
+  // From a point in a talk: its words, and who it's for, are filled in, and the point follows
+  // the task from then on.
+  const { featureId, pointId, title, ownerId } = useLocalSearchParams<{
+    featureId?: Id<"features">;
+    pointId?: Id<"talkPoints">;
+    title?: string;
+    ownerId?: Id<"users">;
+  }>();
   const user = useSignedInUser();
   const isAdmin = user.role === "admin";
   const createTask = useMutation(api.tasks.create);
@@ -20,31 +27,38 @@ export default function NewTaskScreen(): JSX.Element {
   const toast = useToast();
 
   return (
-    <>
-      <Stack.Screen options={{ title: isAdmin ? "New task" : "Propose a task" }} />
-      <TaskForm
-        mode={isAdmin ? "create" : "propose"}
-        initial={{ ...EMPTY_TASK, featureId: featureId ?? null }}
-        lockFeature={featureId !== undefined}
-        onSubmit={async (values) => {
-          if (values.featureId === null) return;
-          const taskId = isAdmin
-            ? await createTask({ featureId: values.featureId, ...toTaskPlan(values) })
-            : await proposeTask({
-                featureId: values.featureId,
-                title: values.title,
-                description: values.description,
-                kind: values.kind,
-                acceptanceCriteria: values.acceptanceCriteria,
-                priority: values.priority,
-              });
-          toast(isAdmin ? "Task added" : "Proposal sent to the admins");
-          // Back to where it was opened (usually the feature page, to add the next task); the new
-          // task is already in that list. Opened from a link, show the task instead.
-          if (router.canGoBack()) router.back();
-          else router.replace({ pathname: "/tasks/[taskId]", params: { taskId } });
-        }}
-      />
-    </>
+    <TaskForm
+      mode={isAdmin ? "create" : "propose"}
+      initial={{
+        ...EMPTY_TASK,
+        featureId: featureId ?? null,
+        title: title ?? "",
+        ownerId: ownerId ?? null,
+      }}
+      lockFeature={featureId !== undefined}
+      onSubmit={async (values) => {
+        if (values.featureId === null) return;
+        const taskId = isAdmin
+          ? await createTask({
+              featureId: values.featureId,
+              ...toTaskPlan(values),
+              talkPointId: pointId,
+            })
+          : await proposeTask({
+              featureId: values.featureId,
+              title: values.title,
+              description: values.description,
+              kind: values.kind,
+              acceptanceCriteria: values.acceptanceCriteria,
+              priority: values.priority,
+              talkPointId: pointId,
+            });
+        toast(isAdmin ? "Task added" : "Idea sent to the admins");
+        // Back to where it was opened (usually the feature page, to add the next task); the new
+        // task is already in that list. Opened from a link, show the task instead.
+        if (router.canGoBack()) router.back();
+        else router.replace({ pathname: "/tasks/[taskId]", params: { taskId } });
+      }}
+    />
   );
 }

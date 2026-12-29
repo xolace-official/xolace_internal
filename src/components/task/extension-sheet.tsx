@@ -1,7 +1,6 @@
 import { useMutation } from "convex/react";
-import { Typography } from "heroui-native";
 import { useState, type JSX } from "react";
-import { Pressable, Text, TextInput, View } from "react-native";
+import { Text, View } from "react-native";
 
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
@@ -10,6 +9,8 @@ import { isLateExtension } from "@convex/lib/lateRule";
 import type { ExtensionType } from "@convex/lib/validators";
 
 import { DateField } from "@/components/planning/date-field";
+import { Field, FieldFrame } from "@/components/planning/field";
+import { SelectList } from "@/components/ui/select-list";
 import { useToast } from "@/components/ui/toast";
 import { SaveSheet, WarningNote } from "@/components/ui/save-sheet";
 import { SheetScrollView } from "@/components/ui/sheet";
@@ -17,16 +18,16 @@ import { fonts, usePageColors } from "@/components/ui/theme";
 import { hoursLabel } from "@/components/team-rules/rules";
 import { useNow } from "@/lib/use-now";
 
-const TYPES: { value: ExtensionType; title: string; line: string }[] = [
+const TYPES: { value: ExtensionType; label: string; description: string }[] = [
   {
     value: "scope_change",
-    title: "Scope change",
-    line: "The work grew, as agreed in a meeting.",
+    label: "The work grew",
+    description: "As the team agreed.",
   },
   {
     value: "other",
-    title: "Other",
-    line: "Anything else: illness, a slip, waiting on someone.",
+    label: "Something else",
+    description: "Illness, a slip, waiting on someone.",
   },
 ];
 
@@ -97,7 +98,7 @@ export function ExtensionSheet({
             <WarningNote
               text={
                 type === "other"
-                  ? "If it's approved, the task counts as late: only a scope change keeps it on time."
+                  ? "If it's approved, the task counts as late: only work that grew keeps it on time."
                   : `If it's approved, the task counts as late: it's less than ${hoursLabel(windowHours)} to the deadline.`
               }
             />
@@ -105,7 +106,7 @@ export function ExtensionSheet({
             <Text
               style={{ fontFamily: fonts.medium, fontSize: 13, lineHeight: 19, color: c.muted }}
             >
-              A scope change asked for this early keeps the task on time.
+              If the work grew and you ask this early, the task stays on time.
             </Text>
           )}
           {pastFeature ? (
@@ -125,72 +126,17 @@ export function ExtensionSheet({
           inline
         />
 
-        <View accessibilityRole="radiogroup" accessibilityLabel="Why it moves" style={{ gap: 8 }}>
-          <Typography type="body-sm" weight="medium">
-            Why it moves
-          </Typography>
-          {TYPES.map((option) => {
-            const isChosen = option.value === type;
-            return (
-              <Pressable
-                key={option.value}
-                accessibilityRole="radio"
-                accessibilityState={{ checked: isChosen }}
-                aria-checked={isChosen}
-                accessibilityLabel={`${option.title}. ${option.line}`}
-                onPress={() => setType(option.value)}
-                style={({ pressed }) => ({
-                  flexDirection: "row",
-                  alignItems: "center",
-                  gap: 12,
-                  borderRadius: 18,
-                  borderWidth: isChosen ? 2 : 1,
-                  borderColor: isChosen ? c.accent : c.hairline,
-                  backgroundColor: c.panelRaised,
-                  padding: 14,
-                  opacity: pressed ? 0.7 : 1,
-                })}
-              >
-                <View
-                  style={{
-                    width: 20,
-                    height: 20,
-                    borderRadius: 999,
-                    borderWidth: isChosen ? 6 : 1.5,
-                    borderColor: isChosen ? c.accent : c.muted,
-                  }}
-                />
-                <View style={{ flex: 1, gap: 2 }}>
-                  <Text style={{ fontFamily: fonts.bold, fontSize: 15, color: c.text }}>
-                    {option.title}
-                  </Text>
-                  <Text style={{ fontFamily: fonts.medium, fontSize: 13, color: c.muted }}>
-                    {option.line}
-                  </Text>
-                </View>
-              </Pressable>
-            );
-          })}
-        </View>
-
-        <View style={{ gap: 6 }}>
-          <Typography type="body-sm" weight="medium">
-            Why you need it
-          </Typography>
-          <TextInput
-            accessibilityLabel="Why you need it"
-            value={reason}
-            onChangeText={setReason}
-            placeholder="e.g. Two more screens were agreed in Monday's sync"
-            placeholderTextColor={c.placeholder}
-            selectionColor={c.text}
-            cursorColor={c.text}
-            multiline
-            maxLength={1000}
-            textAlignVertical="top"
-            className="min-h-20 rounded-2xl border border-border bg-field px-4 py-3 text-base text-field-foreground focus:border-foreground"
-          />
-        </View>
+        <FieldFrame label="Why it moves" hasLine={false}>
+          <SelectList label="Why it moves" options={TYPES} selected={[type]} onPick={setType} />
+        </FieldFrame>
+        <Field
+          label="Why you need it"
+          value={reason}
+          onChangeText={setReason}
+          placeholder="e.g. Two more screens were agreed"
+          multiline
+          maxLength={1000}
+        />
       </SheetScrollView>
     </SaveSheet>
   );

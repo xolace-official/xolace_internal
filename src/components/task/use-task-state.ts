@@ -82,7 +82,7 @@ export function taskFacts(
       : pending.requestedBy !== task.ownerId
         ? "It came from the task's previous owner, so it can only be declined."
         : !isOwnerWorking(task.status)
-          ? "The task is with its reviewer or verified now, so it can only be declined."
+          ? "The task is being checked or done now, so it can only be declined."
           : feature.status === "shipped"
             ? "The feature has shipped, so it can only be declined."
             : null;
@@ -127,11 +127,11 @@ export function reviewBlocker(
   const toPeer = reviews.needsPeerReview;
   if (task.status === "blocked") {
     return toPeer
-      ? "Unblock it (Post an update) to ask for a peer review."
-      : "Unblock it (Post an update) to submit it for verification.";
+      ? "Unblock it (Post an update) to ask for a code review."
+      : "Unblock it (Post an update) to send it to be checked.";
   }
   if (toPeer && task.peerReviewer?.isActive === false) {
-    return `${task.peerReviewer.name}, the peer reviewer, has been deactivated. Ask an admin to choose another peer reviewer.`;
+    return `${task.peerReviewer.name}, who reviews the code, has been deactivated. Ask an admin to choose someone else.`;
   }
   if (!toPeer && !reviews.hasVerifier) return verifiedBy(reviews.verifier);
   return null;
@@ -140,6 +140,6 @@ export function reviewBlocker(
 /** Why an admin can't edit a task's plan (in review, submitted or verified). */
 export function lockedNote(status: TaskView["status"]): string {
   return status === "verified"
-    ? "This task is verified, so its plan is final."
+    ? "This task is done, so its plan is final."
     : "Its plan is locked while it's with its reviewer. It unlocks if it's sent back, or if the owner takes it back.";
 }

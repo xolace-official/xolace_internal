@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from "convex/react";
-import { Stack, useLocalSearchParams, useRouter } from "expo-router";
-import { Spinner, Typography } from "heroui-native";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import type { JSX } from "react";
+import { Text } from "react-native";
 
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
@@ -16,6 +16,8 @@ import { Screen } from "@/components/screen";
 import { ruleValue } from "@/components/team-rules/rules";
 import { useSignedInUser } from "@/lib/use-current-user";
 import { useNow } from "@/lib/use-now";
+import { fonts, usePageColors } from "@/components/ui/theme";
+import { FormSkeleton } from "@/components/ui/skeleton";
 
 /** Admin: edit a live task, or review a proposal (approving it completes its plan). */
 export default function EditTaskScreen(): JSX.Element {
@@ -29,11 +31,12 @@ export default function EditTaskScreen(): JSX.Element {
   const router = useRouter();
   const toast = useToast();
   const user = useSignedInUser();
+  const c = usePageColors();
 
   if (data === undefined || users === undefined) {
     return (
-      <Screen withHeader dialogTitle="Edit task">
-        <Spinner />
+      <Screen isForm title="Edit task">
+        <FormSkeleton />
       </Screen>
     );
   }
@@ -42,10 +45,10 @@ export default function EditTaskScreen(): JSX.Element {
   const isProposal = task.status === "proposed";
   if (isPlanLocked(task.status)) {
     return (
-      <Screen withHeader dialogTitle="Edit task">
-        <Typography type="body" color="muted">
+      <Screen isForm title="Edit task">
+        <Text style={{ fontFamily: fonts.medium, fontSize: 16, lineHeight: 24, color: c.muted }}>
           {lockedNote(task.status)}
-        </Typography>
+        </Text>
       </Screen>
     );
   }
@@ -56,8 +59,8 @@ export default function EditTaskScreen(): JSX.Element {
     isProposal || !ownerIsAdmin
       ? undefined
       : task.ownerId === user._id
-        ? "You own this task, so its deadline moves through a request for more time, decided by the admin task reviewer."
-        : "An admin owns this task, so its deadline moves through their request for more time, decided by the admin task reviewer.";
+        ? "This task is yours, so ask for more time to move its deadline. Whoever checks admins' work decides."
+        : "This is an admin's task, so they ask for more time to move its deadline. Whoever checks admins' work decides.";
   // Work has begun (convex/tasks.ts → hasStarted): a later deadline is judged by the late rule.
   const started =
     task.status !== "todo" ||
@@ -75,7 +78,6 @@ export default function EditTaskScreen(): JSX.Element {
 
   return (
     <AdminOnly>
-      <Stack.Screen options={{ title: isProposal ? "Approve proposal" : "Edit task" }} />
       <TaskForm
         mode={isProposal ? "approve" : "edit"}
         initial={taskToFormValues(task)}
@@ -86,7 +88,7 @@ export default function EditTaskScreen(): JSX.Element {
           const plan = toTaskPlan(values);
           if (isProposal) await approveProposal({ taskId, ...plan });
           else await updateTask({ taskId, ...plan, deadlineChangeType });
-          toast(isProposal ? "Proposal approved. It's live on the Board" : "Task saved");
+          toast(isProposal ? "Idea approved. It's on the Board" : "Task saved");
           // Opened straight from a link or a web refresh, there may be nothing to go back to.
           if (router.canGoBack()) router.back();
           else router.replace({ pathname: "/tasks/[taskId]", params: { taskId } });

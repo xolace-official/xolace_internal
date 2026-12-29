@@ -1,13 +1,16 @@
 import type { JSX, ReactNode } from "react";
-import { Pressable, Text, TextInput, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 
 import { REVIEW_LIMITS } from "@convex/lib/constants";
 import { longDay, shortDay } from "@convex/lib/dates";
 import type { TaskView } from "@convex/lib/views";
 
+import { Field } from "@/components/planning/field";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { PillButton, PillRow } from "@/components/ui/pill-button";
 import { Sym, symbols } from "@/components/ui/sym";
-import { colors, fonts, usePageColors } from "@/components/ui/theme";
+import { fonts, usePageColors } from "@/components/ui/theme";
+import { Tick } from "@/components/ui/tick";
 import { useSignedInUser } from "@/lib/use-current-user";
 
 import {
@@ -21,28 +24,23 @@ import {
 import type { TaskReviews } from "./use-task-state";
 
 /**
- * A task's review, as a sticker card on the phone's task page (the website's task panel has its
- * own card, web/task/review-card.tsx; both run on use-review-decision.ts): the request waiting for a
- * decision (sky for a peer review, lavender for verification) with what was said and the proof
- * link, and the decision right there for whoever makes it (the peer reviewer: approve or send back
- * with comments; a verifier: tick each acceptance criterion, then verify or ask for changes). The
- * owner can take it back. With nothing waiting it shows the last outcome that still matters: the
- * changes asked for (yellow, until the owner sends it again, whatever updates they post), the
- * code approved and ready to submit, or, once verified, who verified it and the proof that was
- * accepted. Key it by the pending request's id, so a new one starts clean. Null when there's
- * nothing to show.
+ * A task's review, as a plain card at the top of the task: the request waiting for a decision,
+ * with what was said and the proof link, and the decision right there for whoever makes it (the
+ * peer reviewer approves or sends it back; a verifier ticks each check, then verifies or asks for
+ * changes). The owner can take it back. With nothing waiting it shows the last outcome that still
+ * matters: changes asked for, the code approved, or who verified it. Key it by the pending
+ * request's id, so a new one starts clean. Null when there's nothing to show.
  */
 export function ReviewPanel({
-  s,
   task,
   reviews,
   now,
 }: {
-  s: number;
   task: TaskView;
   reviews: TaskReviews;
   now: number;
 }): JSX.Element | null {
+  const inkLine = useInkLine();
   const user = useSignedInUser();
   // Next steps are said to the owner ("submit it") or about them ("Kofi submits it"); anything
   // that stops the owner's button (blocked, no verifier) is the note in its place instead.
@@ -50,28 +48,21 @@ export function ReviewPanel({
   const pending = reviews.pending;
   if (pending !== null) {
     return (
-      <PendingCard
-        s={s}
-        task={task}
-        reviews={reviews}
-        pending={pending}
-        now={now}
-        isOwner={isOwner}
-      />
+      <PendingCard task={task} reviews={reviews} pending={pending} now={now} isOwner={isOwner} />
     );
   }
   const outcome = reviewOutcome(task, reviews, isOwner);
   if (outcome === null) return null;
-  if (outcome.kind === "verified") return <VerifiedCard s={s} review={outcome.review} now={now} />;
+  if (outcome.kind === "verified") return <VerifiedCard review={outcome.review} now={now} />;
   if (outcome.kind === "changes") {
-    return <ChangesCard s={s} task={task} review={outcome.review} now={now} next={outcome.next} />;
+    return <ChangesCard task={task} review={outcome.review} now={now} next={outcome.next} />;
   }
   const last = outcome.review;
   return (
-    <Card s={s} fill={colors.sky}>
-      <Eyebrow text="CODE APPROVED" />
+    <Card>
+      <Eyebrow text="Code approved" />
       <Text style={inkLine}>
-        {last.reviewer?.name ?? "The peer reviewer"} approved the code
+        {last.reviewer?.name ?? "The reviewer"} approved the code
         {last.decidedAt !== undefined ? ` on ${shortDay(last.decidedAt, now)}` : ""}. {outcome.next}
       </Text>
       {last.reason ? <Quote text={last.reason} /> : null}
@@ -81,20 +72,21 @@ export function ReviewPanel({
 }
 
 /** Once verified: who verified it and when, what the owner said, and the proof accepted. */
-function VerifiedCard({ s, review, now }: { s: number; review: Review; now: number }): JSX.Element {
+function VerifiedCard({ review, now }: { review: Review; now: number }): JSX.Element {
+  const inkLine = useInkLine();
   return (
-    <Card s={s} fill={colors.green}>
-      <Eyebrow text="VERIFIED" />
+    <Card>
+      <Eyebrow text="Done" />
       <Text style={inkLine}>
-        {review.reviewer !== null ? `Verified by ${review.reviewer.name}` : "Verified"}
-        {review.decidedAt !== undefined ? ` · ${shortDay(review.decidedAt, now)}` : ""}
-        {review.submitter !== null ? ` · submitted by ${review.submitter.name}` : ""}
+        {review.reviewer !== null ? `Checked by ${review.reviewer.name}` : "Checked"}
+        {review.decidedAt !== undefined ? `, ${shortDay(review.decidedAt, now)}` : ""}
+        {review.submitter !== null ? `. Finished by ${review.submitter.name}` : ""}
       </Text>
       {review.note !== "" ? <Quote text={review.note} /> : null}
       {review.proofUrl !== undefined ? <ProofLink url={review.proofUrl} /> : null}
       {review.reason ? (
         <Text style={inkLine}>
-          <Text style={{ fontFamily: fonts.bold }}>Verifier&apos;s note: </Text>
+          <Text style={{ fontFamily: fonts.bold }}>Their note: </Text>
           {review.reason}
         </Text>
       ) : null}
@@ -102,26 +94,25 @@ function VerifiedCard({ s, review, now }: { s: number; review: Review; now: numb
   );
 }
 
-const inkLine = { fontFamily: fonts.medium, fontSize: 14, lineHeight: 20, color: colors.ink };
+function useInkLine() {
+  return {
+    fontFamily: fonts.medium,
+    fontSize: 15,
+    lineHeight: 21,
+    color: usePageColors().text,
+  } as const;
+}
 
-function Card({
-  s,
-  fill,
-  children,
-}: {
-  s: number;
-  fill: string;
-  children: ReactNode;
-}): JSX.Element {
+function Card({ children }: { children: ReactNode }): JSX.Element {
+  const c = usePageColors();
   return (
     <View
       style={{
-        gap: 12 * s,
-        borderRadius: 26 * s,
-        backgroundColor: fill,
-        borderWidth: 1.5,
-        borderColor: colors.ink,
-        padding: 18 * s,
+        gap: 12,
+        borderRadius: 20,
+        borderCurve: "continuous",
+        backgroundColor: c.panel,
+        padding: 18,
       }}
     >
       {children}
@@ -130,14 +121,12 @@ function Card({
 }
 
 function Eyebrow({ text }: { text: string }): JSX.Element {
-  return (
-    <Text style={{ fontFamily: fonts.bold, fontSize: 12, letterSpacing: 1.6, color: colors.ink }}>
-      {text}
-    </Text>
-  );
+  const c = usePageColors();
+  return <Text style={{ fontFamily: fonts.bold, fontSize: 14, color: c.muted }}>{text}</Text>;
 }
 
 function Quote({ text }: { text: string }): JSX.Element {
+  const inkLine = useInkLine();
   return (
     <Text
       selectable
@@ -152,7 +141,8 @@ function Quote({ text }: { text: string }): JSX.Element {
  * The proof link: opens it in the browser. The server only stores plain http(s) links
  * (cleanProofUrl); anything else (a row edited by hand) isn't opened.
  */
-function ProofLink({ url }: { url: string }): JSX.Element {
+export function ProofLink({ url }: { url: string }): JSX.Element {
+  const c = usePageColors();
   // The site in full and bold first, then the rest (proofParts).
   const { host, rest } = proofParts(url);
   return (
@@ -170,15 +160,15 @@ function ProofLink({ url }: { url: string }): JSX.Element {
         borderRadius: 16,
         paddingHorizontal: 12,
         paddingVertical: 7,
-        backgroundColor: colors.tagFill,
+        backgroundColor: c.page,
         borderWidth: 1,
-        borderColor: colors.ink,
+        borderColor: c.hairline,
       }}
     >
-      <Sym symbol={symbols.arrowUpRight} size={13} color={colors.ink} weight="semibold" />
+      <Sym symbol={symbols.arrowUpRight} size={13} color={c.text} weight="semibold" />
       <Text
         numberOfLines={3}
-        style={{ flexShrink: 1, fontFamily: fonts.medium, fontSize: 13, color: colors.ink }}
+        style={{ flexShrink: 1, fontFamily: fonts.medium, fontSize: 13, color: c.text }}
       >
         <Text style={{ fontFamily: fonts.extraBold }}>{host}</Text>
         {rest}
@@ -189,35 +179,34 @@ function ProofLink({ url }: { url: string }): JSX.Element {
 
 /** The changes asked for (by the peer reviewer or a verifier), until the owner sends it again. */
 function ChangesCard({
-  s,
   task,
   review,
   now,
   next,
 }: {
-  s: number;
   task: TaskView;
   review: Review;
   now: number;
   /** What happens next, from the server's flags and said to (or about) the owner. */
   next: string;
 }): JSX.Element {
+  const inkLine = useInkLine();
   // The criteria as they were when ticked (the plan can change once it's sent back).
   const missed = missedCriteria(task, review);
   const who = review.reviewer?.name ?? "The reviewer";
   return (
-    <Card s={s} fill={colors.yellow}>
+    <Card>
       <Eyebrow
-        text={review.stage === "peer_review" ? "SENT BACK FROM PEER REVIEW" : "CHANGES ASKED FOR"}
+        text={review.stage === "peer_review" ? "Sent back from review" : "Changes asked for"}
       />
       <Text style={inkLine}>
         {who}
-        {review.decidedAt !== undefined ? ` · ${shortDay(review.decidedAt, now)}` : ""} · {next}
+        {review.decidedAt !== undefined ? `, ${shortDay(review.decidedAt, now)}` : ""}. {next}
       </Text>
       {review.reason ? <Quote text={review.reason} /> : null}
       {missed.length > 0 ? (
         <View style={{ gap: 4 }}>
-          <Text style={{ ...inkLine, fontFamily: fonts.bold }}>Not met yet:</Text>
+          <Text style={{ ...inkLine, fontFamily: fonts.bold }}>Not done yet:</Text>
           {missed.map((criterion, i) => (
             <Text key={i} style={inkLine}>
               • {criterion}
@@ -232,14 +221,12 @@ function ChangesCard({
 
 /** The request waiting for a decision, with the decision for whoever makes it. */
 function PendingCard({
-  s,
   task,
   reviews,
   pending,
   now,
   isOwner,
 }: {
-  s: number;
   task: TaskView;
   reviews: TaskReviews;
   pending: Review;
@@ -247,6 +234,7 @@ function PendingCard({
   /** The signed-in user owns the task. */
   isOwner: boolean;
 }): JSX.Element {
+  const inkLine = useInkLine();
   const c = usePageColors();
   const decision = useReviewDecision({ task, reviews, pending, isOwner });
   const {
@@ -270,31 +258,34 @@ function PendingCard({
 
   const errorLine =
     error !== null ? (
-      <Text accessibilityRole="alert" style={{ ...inkLine, fontFamily: fonts.extraBold }}>
-        ⚠ {error}
+      <Text
+        accessibilityRole="alert"
+        style={{ ...inkLine, fontFamily: fonts.bold, color: c.danger }}
+      >
+        {error}
       </Text>
     ) : null;
 
   return (
-    <Card s={s} fill={peer ? colors.sky : colors.lavender}>
+    <Card>
       <View
         accessible
-        accessibilityLabel={`${peer ? "Peer review asked for" : "Submitted for verification"} by ${who}, ${longDay(pending._creationTime)}.${pending.note ? ` ${pending.note}` : ""}`}
+        accessibilityLabel={`${peer ? "Code review asked for" : "Finished, to be checked"} by ${who}, ${longDay(pending._creationTime)}.${pending.note ? ` ${pending.note}` : ""}`}
         style={{ gap: 6 }}
       >
-        <Eyebrow text={peer ? "PEER REVIEW" : "SUBMITTED FOR VERIFICATION"} />
+        <Eyebrow text={peer ? "Code review" : "Ready to check"} />
         <Text
           style={{
-            fontFamily: fonts.black,
-            fontSize: 24 * s,
-            lineHeight: 28 * s,
-            color: colors.ink,
+            fontFamily: fonts.bold,
+            fontSize: 20,
+            lineHeight: 26,
+            color: c.text,
           }}
         >
           {title}
         </Text>
         <Text style={inkLine}>
-          {who} · {peer ? "asked" : "submitted"} {shortDay(pending._creationTime, now)}
+          {who} {peer ? "asked" : "finished it"}, {shortDay(pending._creationTime, now)}
         </Text>
         {pending.note !== "" ? <Quote text={pending.note} /> : null}
       </View>
@@ -302,45 +293,12 @@ function PendingCard({
 
       {!peer && canDecide ? (
         <View style={{ gap: 8 }}>
-          <Text style={{ ...inkLine, fontFamily: fonts.bold }}>
-            Check each acceptance criterion
-          </Text>
-          {task.acceptanceCriteria.map((criterion, i) => {
-            const on = ticks[i];
-            return (
-              <Pressable
-                key={`${i}-${criterion}`}
-                accessibilityRole="checkbox"
-                accessibilityState={{ checked: on }}
-                aria-checked={on}
-                accessibilityLabel={criterion}
-                onPress={() => decision.toggleTick(i)}
-                className="active:opacity-70"
-                style={{ flexDirection: "row", alignItems: "flex-start", gap: 10 }}
-              >
-                <View
-                  style={{
-                    width: 22,
-                    height: 22,
-                    borderRadius: 7,
-                    borderWidth: 1.5,
-                    borderColor: colors.ink,
-                    backgroundColor: on ? colors.ink : colors.tagFill,
-                    alignItems: "center",
-                    justifyContent: "center",
-                    marginTop: 1,
-                  }}
-                >
-                  {on ? (
-                    <Sym symbol={symbols.check} size={13} color={colors.white} weight="bold" />
-                  ) : null}
-                </View>
-                <Text style={{ ...inkLine, flex: 1, fontSize: 15, lineHeight: 22 }}>
-                  {criterion}
-                </Text>
-              </Pressable>
-            );
-          })}
+          <Text style={{ ...inkLine, fontFamily: fonts.bold }}>Tick what&apos;s done</Text>
+          <CriteriaTicks
+            criteria={task.acceptanceCriteria}
+            ticks={ticks}
+            onToggle={decision.toggleTick}
+          />
         </View>
       ) : null}
 
@@ -349,84 +307,80 @@ function PendingCard({
           <Text style={{ ...inkLine, fontFamily: fonts.semibold }}>{waitingLine}</Text>
           {errorLine}
           {reviews.canWithdraw ? (
-            confirmingTakeBack ? (
-              <View style={{ gap: 10 }}>
-                <Text style={inkLine}>
-                  Take it back? It returns to In progress, and{" "}
-                  {peer ? (reviewerName ?? "the peer reviewer") : "the verifier"} no longer sees it.
-                </Text>
-                <PillRow>
-                  <PillButton
-                    label="Keep it"
-                    variant="secondary"
-                    isDisabled={busy}
-                    onPress={() => setConfirmingTakeBack(false)}
-                  />
-                  <PillButton label="Take it back" isLoading={busy} onPress={decision.takeBack} />
-                </PillRow>
-              </View>
-            ) : (
+            <>
               <PillButton
                 label="Take it back"
                 variant="secondary"
                 onPress={() => setConfirmingTakeBack(true)}
               />
-            )
+              {confirmingTakeBack ? (
+                <ConfirmDialog
+                  action={{
+                    key: "take-back",
+                    label: "Take it back",
+                    confirm: {
+                      title: "Take it back?",
+                      message: `It goes back to In progress, and ${
+                        peer ? (reviewerName ?? "the reviewer") : "whoever checks it"
+                      } no longer sees it.`,
+                      label: "Take it back",
+                    },
+                    run: async () => decision.takeBack(),
+                  }}
+                  onClose={() => setConfirmingTakeBack(false)}
+                />
+              ) : null}
+            </>
           ) : null}
         </View>
       ) : mode === null ? (
         <View style={{ gap: 10 }}>
           {errorLine}
-          <PillRow>
-            <PillButton
-              label={peer ? "Send back" : "Ask for changes"}
-              variant="secondary"
-              onPress={() => setMode("changes")}
-            />
-            <PillButton
-              label={peer ? "Approve" : "Verify"}
-              isDisabled={!peer && !allTicked}
-              onPress={() => setMode("approve")}
-            />
-          </PillRow>
           {!peer && !allTicked ? (
-            <Text style={{ ...inkLine, fontSize: 13 }}>Verify once every criterion is ticked.</Text>
+            <Text style={{ ...inkLine, fontSize: 14, color: c.muted }}>
+              Tick everything that&apos;s done to approve it.
+            </Text>
           ) : null}
+          <PillButton
+            label="Approve"
+            isDisabled={!peer && !allTicked}
+            onPress={() => setMode("approve")}
+          />
+          <PillButton
+            label="Ask for changes"
+            variant="secondary"
+            onPress={() => setMode("changes")}
+          />
         </View>
       ) : (
         <View style={{ gap: 10 }}>
-          <Text style={{ fontFamily: fonts.extraBold, fontSize: 16, color: colors.ink }}>
+          <Text style={{ fontFamily: fonts.extraBold, fontSize: 16, color: c.text }}>
             {mode === "approve"
               ? peer
                 ? "Approve the code?"
-                : "Verify it?"
+                : "Approve it?"
               : `Tell ${who} what needs changing`}
           </Text>
           {mode === "changes" && !peer ? (
             <Text style={{ ...inkLine, fontSize: 13 }}>
-              Tick the criteria that are met above, so {who} sees what&apos;s left.
+              Tick what is done above, so {who} sees what&apos;s left.
             </Text>
           ) : null}
           {errorLine}
-          <TextInput
-            accessibilityLabel={mode === "approve" ? "Note (optional)" : "What needs changing"}
+          <Field
+            label={mode === "approve" ? "Note (optional)" : "What needs changing"}
             value={note}
             onChangeText={setNote}
             placeholder={
               mode === "approve"
-                ? "A note (optional)"
+                ? "Anything to add"
                 : peer
                   ? "e.g. The right code is rejected too"
-                  : "e.g. The second criterion isn't met yet"
+                  : "e.g. The second one isn't done yet"
             }
-            placeholderTextColor={c.placeholder}
-            selectionColor={c.text}
-            cursorColor={c.text}
             multiline
             maxLength={REVIEW_LIMITS.note}
-            textAlignVertical="top"
             autoFocus={mode === "changes"}
-            className="min-h-20 rounded-2xl border border-border bg-field px-4 py-3 text-base text-field-foreground focus:border-foreground"
           />
           <PillRow>
             <PillButton
@@ -436,15 +390,7 @@ function PendingCard({
               onPress={decision.cancel}
             />
             <PillButton
-              label={
-                mode === "approve"
-                  ? peer
-                    ? "Approve"
-                    : "Verify"
-                  : peer
-                    ? "Send back"
-                    : "Ask for changes"
-              }
+              label={mode === "approve" ? "Approve" : "Ask for changes"}
               isLoading={busy}
               onPress={() => decision.send(mode === "approve")}
             />
@@ -452,5 +398,40 @@ function PendingCard({
         </View>
       )}
     </Card>
+  );
+}
+
+/** Each thing that has to be true, to tick once you've checked it. */
+export function CriteriaTicks({
+  criteria,
+  ticks,
+  onToggle,
+}: {
+  criteria: readonly string[];
+  ticks: readonly boolean[];
+  onToggle: (index: number) => void;
+}): JSX.Element {
+  const inkLine = useInkLine();
+  return (
+    <View>
+      {criteria.map((criterion, i) => {
+        const on = ticks[i];
+        return (
+          <Pressable
+            key={`${i}-${criterion}`}
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: on }}
+            aria-checked={on}
+            accessibilityLabel={criterion}
+            onPress={() => onToggle(i)}
+            className="active:opacity-70"
+            style={{ minHeight: 44, flexDirection: "row", alignItems: "center", gap: 14 }}
+          >
+            <Tick isOn={on} />
+            <Text style={{ ...inkLine, flex: 1, fontSize: 15, lineHeight: 22 }}>{criterion}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
   );
 }

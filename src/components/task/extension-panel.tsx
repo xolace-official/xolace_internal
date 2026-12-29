@@ -1,11 +1,13 @@
-import type { JSX } from "react";
-import { Text, TextInput, View } from "react-native";
+import { useState, type JSX } from "react";
+import { Text, View } from "react-native";
 
 import type { Id } from "@convex/_generated/dataModel";
 import { longDay, shortDay } from "@convex/lib/dates";
 
+import { Field } from "@/components/planning/field";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { PillButton, PillRow } from "@/components/ui/pill-button";
-import { colors, fonts, usePageColors } from "@/components/ui/theme";
+import { fonts, usePageColors } from "@/components/ui/theme";
 import { EXTENSION_TYPE_LABELS } from "@/constants/labels";
 
 import { waitingFor } from "./deciders";
@@ -17,14 +19,13 @@ import {
 import type { TaskExtensions } from "./use-task-state";
 
 /**
- * A request for more time that's waiting for a decision, as a peach sticker card on the task
- * page: the date asked for, the type, the reason, what approving would do (count as late, move
+ * A request for more time that's waiting for a decision, as a plain card at the top of
+ * the task: the date asked for, the type, the reason, what approving would do (count as late, move
  * the feature) and who decides. The decider answers right here: Approve (an optional note) or
  * Decline (a reason, which the owner reads); whoever asked can withdraw it. Key it by the
  * request's id, so a new request starts clean.
  */
 export function ExtensionPanel({
-  s,
   data,
   pending,
   featureDeadline,
@@ -34,7 +35,6 @@ export function ExtensionPanel({
   alreadyLate,
   approveBlock,
 }: {
-  s: number;
   data: TaskExtensions;
   /** The request waiting for a decision. */
   pending: ExtensionRequest;
@@ -53,23 +53,24 @@ export function ExtensionPanel({
   const { late, isAsker, movesFeature, who, until, mode, setMode, note, setNote, busy, error } =
     decision;
 
-  const ink = colors.ink;
+  const [isAsking, setIsAsking] = useState(false);
+  const ink = c.text;
   const line = { fontFamily: fonts.medium, fontSize: 14, lineHeight: 20, color: ink };
-  // Ink on the peach sticker (red text there is too faint to read).
   const errorLine =
     error !== null ? (
-      <Text accessibilityRole="alert" style={{ ...line, fontFamily: fonts.extraBold }}>
-        ⚠ {error}
+      <Text accessibilityRole="alert" style={{ ...line, fontFamily: fonts.bold, color: c.danger }}>
+        {error}
       </Text>
     ) : null;
 
   return (
     <View
       style={{
-        gap: 12 * s,
-        borderRadius: 26 * s,
-        backgroundColor: colors.peach,
-        padding: 18 * s,
+        gap: 12,
+        borderRadius: 20,
+        borderCurve: "continuous",
+        backgroundColor: c.panel,
+        padding: 18,
       }}
     >
       <View
@@ -77,14 +78,14 @@ export function ExtensionPanel({
         accessibilityLabel={`${who} asked for more time, until ${longDay(pending.requestedDeadline)}. ${EXTENSION_TYPE_LABELS[pending.type]}. Reason: ${pending.reason}`}
         style={{ gap: 6 }}
       >
-        <Text style={{ fontFamily: fonts.bold, fontSize: 12, letterSpacing: 1.6, color: ink }}>
-          MORE TIME ASKED FOR
+        <Text style={{ fontFamily: fonts.bold, fontSize: 14, color: c.muted }}>
+          More time asked for
         </Text>
-        <Text style={{ fontFamily: fonts.black, fontSize: 26 * s, lineHeight: 30 * s, color: ink }}>
+        <Text style={{ fontFamily: fonts.bold, fontSize: 20, lineHeight: 26, color: ink }}>
           Until {until}
         </Text>
         <Text style={line}>
-          {who} · {EXTENSION_TYPE_LABELS[pending.type]} · asked {shortDay(pending.requestedAt, now)}
+          {who} asked, {shortDay(pending.requestedAt, now)}. {EXTENSION_TYPE_LABELS[pending.type]}
         </Text>
         <Text
           selectable
@@ -110,10 +111,25 @@ export function ExtensionPanel({
           {errorLine}
           {isAsker ? (
             <PillButton
-              label="Withdraw request"
+              label="Take it back"
               variant="secondary"
               isLoading={busy}
-              onPress={decision.withdraw}
+              onPress={() => setIsAsking(true)}
+            />
+          ) : null}
+          {isAsking ? (
+            <ConfirmDialog
+              action={{
+                key: "withdraw",
+                label: "Take it back",
+                confirm: {
+                  title: "Take it back?",
+                  message: "The deadline stays as it is. You can ask again later.",
+                  label: "Take it back",
+                },
+                run: async () => decision.withdraw(),
+              }}
+              onClose={() => setIsAsking(false)}
             />
           ) : null}
         </View>
@@ -137,21 +153,14 @@ export function ExtensionPanel({
             {mode === "approve" ? `Move it to ${until}?` : `Tell ${who} why not`}
           </Text>
           {errorLine}
-          <TextInput
-            accessibilityLabel={mode === "approve" ? "Note (optional)" : `Tell ${who} why not`}
+          <Field
+            label={mode === "approve" ? "Note (optional)" : "Your reason"}
             value={note}
             onChangeText={setNote}
-            placeholder={
-              mode === "approve" ? "A note for them (optional)" : "e.g. The launch date is fixed"
-            }
-            placeholderTextColor={c.placeholder}
-            selectionColor={c.text}
-            cursorColor={c.text}
+            placeholder={mode === "approve" ? "Anything to add" : "e.g. The launch date is fixed"}
             multiline
             maxLength={1000}
-            textAlignVertical="top"
             autoFocus={mode === "decline"}
-            className="min-h-20 rounded-2xl border border-border bg-field px-4 py-3 text-base text-field-foreground focus:border-foreground"
           />
           <PillRow>
             <PillButton

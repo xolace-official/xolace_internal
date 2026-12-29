@@ -27,6 +27,7 @@ export function useExtensionDecision({
   windowHours,
   myId,
   now,
+  onDone,
 }: {
   pending: ExtensionRequest;
   featureDeadline: number;
@@ -34,6 +35,8 @@ export function useExtensionDecision({
   /** The signed-in user: whoever asked can withdraw the request. */
   myId: Id<"users">;
   now: number;
+  /** Once it's saved (the answer card closes itself). */
+  onDone?: () => void;
 }) {
   const decide = useMutation(api.extensions.decide);
   const withdraw = useMutation(api.extensions.withdraw);
@@ -61,6 +64,7 @@ export function useExtensionDecision({
       toast(done);
       setMode(null);
       setNote("");
+      onDone?.();
     } catch (e) {
       setError(getErrorMessage(e));
     } finally {
@@ -93,7 +97,7 @@ export function useExtensionDecision({
     busy,
     error,
     send,
-    withdraw: () => void run(() => withdraw({ requestId: pending._id }), "Request withdrawn"),
+    withdraw: () => void run(() => withdraw({ requestId: pending._id }), "Taken back"),
     /** Closes the note without sending, clearing what was typed. */
     cancel: () => {
       setMode(null);
@@ -109,5 +113,5 @@ export function extensionVerdict(alreadyLate: boolean, late: boolean): string {
     ? "The task already counts as late; approving doesn't change that."
     : late
       ? "Approving it counts the task as late."
-      : "A scope change asked for early: approving keeps the task on time.";
+      : "The work grew and they asked early: approving keeps the task on time.";
 }

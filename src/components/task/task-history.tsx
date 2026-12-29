@@ -6,7 +6,9 @@ import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 
 import { ActivityRow } from "@/components/activity/activity-row";
-import { Panel } from "@/components/ui/panel";
+import { Section } from "@/components/ui/section";
+import { SeeAll } from "@/components/ui/see-all";
+import { ListSkeleton } from "@/components/ui/skeleton";
 import { Sym, symbols } from "@/components/ui/sym";
 import { fonts, usePageColors } from "@/components/ui/theme";
 import { getErrorMessage } from "@/lib/errors";
@@ -14,7 +16,7 @@ import { useToast } from "@/components/ui/toast";
 import { useAnnounce } from "@/lib/use-announce";
 import { useNow } from "@/lib/use-now";
 
-const FIRST = 8;
+const FIRST = 4;
 
 /**
  * A task's history: everything that happened to it (created, updates, extension requests and
@@ -22,11 +24,9 @@ const FIRST = 8;
  * comment, except on a declined proposal. Comments can't be edited or deleted.
  */
 export function TaskHistory({
-  s,
   taskId,
   canComment,
 }: {
-  s: number;
   taskId: Id<"tasks">;
   canComment: boolean;
 }): JSX.Element {
@@ -60,16 +60,9 @@ export function TaskHistory({
   const canSend = body.trim() !== "" && !sending;
 
   return (
-    <Panel
-      s={s}
-      title="Updates and comments"
-      aside={
-        items !== undefined && items.length > 0 ? (
-          <Text style={{ fontFamily: fonts.semibold, fontSize: 14, color: c.muted }}>
-            {items.length}
-          </Text>
-        ) : undefined
-      }
+    <Section
+      title="Comments and history"
+      aside={items !== undefined && items.length > 0 ? String(items.length) : undefined}
     >
       {canComment ? (
         <View style={{ gap: 6 }}>
@@ -78,13 +71,13 @@ export function TaskHistory({
               flexDirection: "row",
               alignItems: "flex-end",
               gap: 8,
-              borderRadius: 24,
+              borderRadius: 27,
               borderWidth: 1,
               borderColor: c.hairline,
               backgroundColor: c.field,
               paddingLeft: 16,
-              paddingRight: 6,
-              paddingVertical: 6,
+              paddingRight: 4,
+              paddingVertical: 4,
             }}
           >
             <TextInput
@@ -99,9 +92,9 @@ export function TaskHistory({
               maxLength={2000}
               style={{
                 flex: 1,
-                minHeight: 36,
+                minHeight: 44,
                 maxHeight: 140,
-                paddingVertical: 8,
+                paddingVertical: 12,
                 fontFamily: fonts.medium,
                 fontSize: 15,
                 color: c.fieldText,
@@ -114,19 +107,19 @@ export function TaskHistory({
               disabled={!canSend}
               onPress={() => void send()}
               style={({ pressed }) => ({
-                width: 36,
-                height: 36,
+                width: 44,
+                height: 44,
                 borderRadius: 999,
-                backgroundColor: c.accent,
+                backgroundColor: c.text,
                 alignItems: "center",
                 justifyContent: "center",
                 opacity: !canSend ? 0.35 : pressed ? 0.7 : 1,
               })}
             >
               {sending ? (
-                <ActivityIndicator color={c.accentText} />
+                <ActivityIndicator color={c.page} />
               ) : (
-                <Sym symbol={symbols.send} size={16} color={c.accentText} weight="bold" />
+                <Sym symbol={symbols.send} size={18} color={c.page} weight="bold" />
               )}
             </Pressable>
           </View>
@@ -142,29 +135,23 @@ export function TaskHistory({
       ) : null}
 
       {items === undefined ? (
-        <ActivityIndicator color={c.text} />
+        <ListSkeleton rows={3} />
       ) : items.length === 0 ? (
         <Text style={{ fontFamily: fonts.medium, fontSize: 14, color: c.muted }}>Nothing yet.</Text>
       ) : (
         <View>
-          {shown.map((item) => (
-            <ActivityRow key={item._id} item={item} inTask now={now} />
+          {shown.map((item, i) => (
+            <ActivityRow key={item._id} item={item} inTask isFirst={i === 0} now={now} />
           ))}
           {items.length > FIRST ? (
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => setShowAll((v) => !v)}
-              hitSlop={8}
-              className="self-start active:opacity-60"
-              style={{ paddingTop: 6 }}
-            >
-              <Text style={{ fontFamily: fonts.bold, fontSize: 14, color: c.text }}>
-                {showAll ? "Show less" : `Show all ${items.length}`}
-              </Text>
-            </Pressable>
+            <SeeAll
+              count={items.length}
+              isOpen={showAll}
+              onPress={() => setShowAll((all) => !all)}
+            />
           ) : null}
         </View>
       )}
-    </Panel>
+    </Section>
   );
 }

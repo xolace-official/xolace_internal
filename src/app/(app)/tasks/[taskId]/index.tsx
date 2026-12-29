@@ -1,28 +1,22 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useState, type JSX } from "react";
-import { Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 
 import type { Id } from "@convex/_generated/dataModel";
+import { relativeDay, shortDay } from "@convex/lib/dates";
 import { isPlanLocked } from "@convex/lib/validators";
-
 import type { UserSummary } from "@convex/lib/views";
 
-import { colors, fonts, usePageColors } from "@/components/ui/theme";
-import { CountdownCard } from "@/components/task/countdown-card";
-import {
-  DetailPage,
-  PageLoading,
-  PageNotFound,
-  useGoBack,
-  usePageSize,
-} from "@/components/ui/detail-page";
-import { HoloCard } from "@/components/task/holo-card";
-import { PeopleCards, type PersonCard } from "@/components/task/people-cards";
+import { isOverdue } from "@/components/board/board-stats";
+import { CriteriaList } from "@/components/task/criteria-list";
 import { decidedBy } from "@/components/task/deciders";
 import { ExtensionPanel } from "@/components/task/extension-panel";
 import { ExtensionSheet } from "@/components/task/extension-sheet";
-import { OwnerActions, TaskActions } from "@/components/task/task-actions";
+import { ReviewPanel } from "@/components/task/review-panel";
+import { ReviewSheet } from "@/components/task/review-sheet";
+import { OwnerActions, ProposalActions } from "@/components/task/task-actions";
 import { TaskHistory } from "@/components/task/task-history";
+import { TaskBanner } from "@/components/task/task-panels";
 import { UpdateSheet } from "@/components/task/update-sheet";
 import {
   lockedNote,
@@ -31,169 +25,136 @@ import {
   taskFacts,
   useTaskData,
 } from "@/components/task/use-task-state";
-import { ReviewPanel } from "@/components/task/review-panel";
-import { ReviewSheet } from "@/components/task/review-sheet";
 import { verifiedBy } from "@/components/task/verifiers";
-import { WebTaskPanel } from "@/components/web/task/web-task";
-import { PageHeader } from "@/components/ui/page-header";
-import { CriteriaCard, DescriptionCard, TaskBanner } from "@/components/task/task-panels";
-import { STATUS_WORDS } from "@/components/task/task-theme";
+import { DetailPage, PageLoading, PageNotFound } from "@/components/ui/detail-page";
+import { clampPercent, ProgressBar } from "@/components/ui/progress-bar";
+import { RoundButton } from "@/components/ui/round-button";
+import { Fact, LongText, Section } from "@/components/ui/section";
+import { symbols } from "@/components/ui/sym";
+import { fonts, usePageColors } from "@/components/ui/theme";
 import { TASK_KIND_LABELS, TASK_PRIORITY_LABELS, TASK_STATUS_LABELS } from "@/constants/labels";
 import { useSignedInUser } from "@/lib/use-current-user";
-import { useIsDesktop } from "@/lib/use-desktop";
 import { useNow } from "@/lib/use-now";
 
 /**
- * A task, in the app's black/off-white style: back button, its title (and a link to its feature), a
- * holographic card spelling its status (after Native Cook's "Holo Cash Card"), a lavender
- * countdown to the task's own deadline (with the feature's beside it), its description, the people
- * on it as pastel cards (after the team's fitness-app reference), its acceptance criteria, the
- * admin's pill buttons, and its history with comments. While it's in the owner's hands, the
- * owner posts updates (status, progress, a note) and asks for more time from buttons under the
- * countdown; a request waiting for a decision shows above it, where the decider answers it.
- * Black or off-white, following the phone's theme. On a wide browser window the task opens as the
- * website layout's side panel instead (src/components/web/task/).
+ * A task: anything waiting for a decision first, then the facts (owner, due, status, progress),
+ * when it's done, what it is, and its comments and history. The owner's next step is the button
+ * at the bottom; an admin edits it from the top right. The rarer facts wait behind "More details".
  */
 export default function TaskScreen(): JSX.Element {
   const { taskId } = useLocalSearchParams<{ taskId: Id<"tasks"> }>();
-  return useIsDesktop() ? <WebTaskPanel taskId={taskId} /> : <PhoneTask taskId={taskId} />;
-}
-
-/** The phone's task page (described above the default export). */
-function PhoneTask({ taskId }: { taskId: Id<"tasks"> }): JSX.Element {
   const { data, extensions, reviews, windowHours } = useTaskData(taskId);
   const user = useSignedInUser();
   const router = useRouter();
-  const goBack = useGoBack();
-  const { s, content } = usePageSize();
   const isAdmin = user.role === "admin";
   const c = usePageColors();
   const now = useNow();
   const [open, setOpen] = useState<"update" | "extend" | "peer" | "submit" | null>(null);
+  const [showMore, setShowMore] = useState(false);
 
-  let body: JSX.Element;
-  if (data === undefined) {
-    body = <PageLoading s={s} onBack={goBack} />;
-  } else if (data === null) {
-    body = <PageNotFound s={s} message="This task doesn't exist." onBack={goBack} />;
-  } else {
-    const { task, feature } = data;
-    const {
-      isProposal,
-      isDeclined,
-      isLive,
-      canUpdate,
-      pending,
-      hasPending,
-      cantAsk,
-      approveBlock,
-    } = taskFacts(task, feature, extensions, user._id);
-    const step = nextReviewStep(reviews);
-    // No review button right now (blocked, no reviewer or verifier…): say why in its place.
-    const cantSubmit = reviewBlocker(task, reviews, canUpdate);
-    const edit = () =>
-      router.push({ pathname: "/tasks/[taskId]/edit", params: { taskId: task._id } });
-    // Owner and reviewer cards open that person's work on this feature.
-    const openPerson = (person: UserSummary | null) =>
-      person === null
-        ? undefined
-        : () =>
-            router.push({
-              pathname: "/features/[featureId]/people/[userId]",
-              params: { featureId: feature._id, userId: person._id },
-            });
+  // Everything at once: a panel or a button that comes in late moves the page under your thumb.
+  if (!data || extensions === undefined || reviews === undefined) {
+    return (
+      <DetailPage>
+        {data === null ? (
+          <PageNotFound message="This task doesn't exist." />
+        ) : (
+          <PageLoading shape="detail" />
+        )}
+      </DetailPage>
+    );
+  }
 
-    const people: PersonCard[] = [];
-    if (isLive) {
-      people.push({
-        role: "Owner",
-        user: task.owner,
-        fallback: "Unassigned",
-        color: colors.peach,
-        tag: TASK_PRIORITY_LABELS[task.priority],
-        onPress: openPerson(task.owner),
-        hint: "Shows their work on this feature",
-      });
-      if (task.kind === "code") {
-        people.push({
-          role: "Peer reviewer",
-          user: task.peerReviewer,
-          fallback: "Not set",
-          color: colors.sky,
-          tag: TASK_KIND_LABELS.code,
-          onPress: openPerson(task.peerReviewer),
-          hint: "Shows their work on this feature",
-        });
+  const { task, feature } = data;
+  const { isProposal, isDeclined, isLive, canUpdate, pending, hasPending, cantAsk, approveBlock } =
+    taskFacts(task, feature, extensions, user._id);
+  const step = nextReviewStep(reviews);
+  // No review button right now (blocked, no reviewer or verifier…): say why.
+  const notes = [
+    canUpdate && !hasPending ? cantAsk : null,
+    reviewBlocker(task, reviews, canUpdate),
+    isAdmin && isPlanLocked(task.status) ? lockedNote(task.status) : null,
+  ].filter((note) => note !== null);
+  const edit = () =>
+    router.push({ pathname: "/tasks/[taskId]/edit", params: { taskId: task._id } });
+  const openPerson = (person: UserSummary | null) =>
+    person === null
+      ? undefined
+      : () =>
+          router.push({
+            pathname: "/features/[featureId]/people/[userId]",
+            params: { featureId: feature._id, userId: person._id },
+          });
+
+  const isVerified = task.status === "verified";
+  const isLate = isOverdue(task, now);
+  const percent = isVerified ? 100 : clampPercent(task.progress);
+  const due =
+    task.deadline === undefined
+      ? "Set once it's approved"
+      : isVerified
+        ? shortDay(task.deadline, now)
+        : `${shortDay(task.deadline, now)}, ${relativeDay(task.deadline, now)}`;
+  const movedFrom =
+    task.originalDeadline !== undefined && task.originalDeadline !== task.deadline
+      ? task.originalDeadline
+      : undefined;
+
+  return (
+    <DetailPage
+      title={task.title}
+      subtitle={feature.title}
+      onSubtitlePress={() =>
+        router.push({ pathname: "/features/[featureId]", params: { featureId: feature._id } })
       }
-    }
-    if (task.proposer !== null) {
-      people.push({
-        role: "Proposed by",
-        user: task.proposer,
-        fallback: "Someone",
-        color: colors.pink,
-      });
-    }
-
-    const holder = isLive
-      ? ["OWNED BY", task.owner?.name ?? "Unassigned"]
-      : ["PROPOSED BY", task.proposer?.name ?? "Someone"];
-
-    body = (
-      <View style={{ gap: 22 * s }}>
-        <PageHeader
-          s={s}
-          title={task.title}
-          subtitle={`${isLive ? "Part of" : "Proposed for"} ${feature.title}`}
-          onSubtitlePress={() =>
-            router.push({ pathname: "/features/[featureId]", params: { featureId: feature._id } })
-          }
-          subtitleHint="Opens the feature"
-          onBack={goBack}
-        />
-
-        <HoloCard
-          width={content}
-          word={STATUS_WORDS[task.status]}
-          footer={[holder[0], holder[1].toUpperCase()]}
-          corner={TASK_KIND_LABELS[task.kind].toUpperCase()}
-          glow={task.status === "verified" ? 1 : 0}
-          accessibilityLabel={`Status: ${TASK_STATUS_LABELS[task.status]}. ${TASK_KIND_LABELS[task.kind]} task.`}
-        />
-
+      subtitleHint="Opens the feature"
+      action={
+        isAdmin && isLive && !isPlanLocked(task.status) ? (
+          <RoundButton symbol={symbols.write} label="Edit task" onPress={edit} />
+        ) : undefined
+      }
+      footer={
+        canUpdate ? (
+          <OwnerActions
+            canExtend={!hasPending && cantAsk === null && task.deadline !== undefined}
+            onUpdate={() => setOpen("update")}
+            onExtend={() => setOpen("extend")}
+            review={
+              step === null
+                ? null
+                : {
+                    label: step === "peer" ? "Get it reviewed" : "Send to be checked",
+                    // The next step is the main one once the work is done, or its code approved.
+                    isMain: task.progress >= 100 || (step === "submit" && task.kind === "code"),
+                    onPress: () => setOpen(step),
+                  }
+            }
+          />
+        ) : undefined
+      }
+    >
+      <View style={{ gap: 28 }}>
         {isDeclined ? (
           <TaskBanner
-            s={s}
-            tone="declined"
-            title="Proposal declined"
+            isDanger
+            title="Idea declined"
             body={task.declineReason ?? "No reason given."}
           />
         ) : null}
         {isProposal ? (
           <TaskBanner
-            s={s}
-            tone="waiting"
-            title={isAdmin ? "Waiting for your review" : "Waiting for an admin"}
+            title={isAdmin ? "Waiting for your answer" : "Waiting for an admin"}
             body={
               isAdmin
-                ? "Approve it to set the owner, deadline and final acceptance criteria, or decline it with a reason."
-                : "The owner, deadline and final acceptance criteria are set when an admin approves it."
+                ? "Approve it to choose the owner and deadline, or decline it with a reason."
+                : "An admin chooses the owner and deadline when they approve it."
             }
           />
         ) : null}
-
-        {isLive && task.countsAsLate ? (
-          <TaskBanner
-            s={s}
-            tone="late"
-            title="Counts as late"
-            body="Its deadline was pushed back close to when it was due, or not for a scope change. It stays on the record."
-          />
-        ) : null}
+        {isAdmin && isProposal ? <ProposalActions taskId={task._id} onApprove={edit} /> : null}
         {isLive && extensions !== undefined && pending !== undefined ? (
           <ExtensionPanel
             key={pending._id}
-            s={s}
             data={extensions}
             pending={pending}
             featureDeadline={feature.deadline}
@@ -207,111 +168,143 @@ function PhoneTask({ taskId }: { taskId: Id<"tasks"> }): JSX.Element {
         {isLive && reviews !== undefined ? (
           <ReviewPanel
             key={reviews.pending?._id ?? "none"}
-            s={s}
             task={task}
             reviews={reviews}
             now={now}
           />
         ) : null}
 
-        {!isDeclined ? (
-          <CountdownCard
-            s={s}
-            subject="Task"
-            deadline={task.deadline}
-            originalDeadline={task.originalDeadline}
-            finished={
-              task.status === "verified" ? { verb: "Verified", at: task.verifiedAt } : undefined
-            }
-            tag={{
-              text: TASK_PRIORITY_LABELS[task.priority].toUpperCase(),
-              spoken: `Priority ${TASK_PRIORITY_LABELS[task.priority]}`,
-            }}
-            urgent={task.priority === "urgent"}
-            progress={task.progress}
-            alsoDue={{ label: "feature", at: feature.deadline }}
-            noDeadlineNote="Set when an admin approves it"
-          />
-        ) : null}
-        {canUpdate ? (
-          <View style={{ gap: 10 }}>
-            <OwnerActions
-              canExtend={!hasPending && cantAsk === null && task.deadline !== undefined}
-              onUpdate={() => setOpen("update")}
-              onExtend={() => setOpen("extend")}
-              review={
-                step === null
-                  ? null
-                  : {
-                      label: step === "peer" ? "Ask for a peer review" : "Submit for verification",
-                      onPress: () => setOpen(step),
-                    }
-              }
+        <View>
+          {isLive ? (
+            <Fact
+              isFirst
+              person={task.owner !== null}
+              label="Owner"
+              value={task.owner?.name ?? "Nobody yet"}
+              onPress={openPerson(task.owner)}
+              hint="Shows their work on this feature"
             />
-            {!hasPending && cantAsk !== null ? (
-              <Text
-                style={{ fontFamily: fonts.medium, fontSize: 13, lineHeight: 19, color: c.muted }}
-              >
-                {cantAsk}
+          ) : (
+            <Fact
+              isFirst
+              person={task.proposer !== null}
+              label="Suggested by"
+              value={task.proposer?.name ?? "Someone"}
+            />
+          )}
+          {isLive && task.kind === "code" ? (
+            <Fact
+              person={task.peerReviewer !== null}
+              label="Reviewer"
+              value={task.peerReviewer?.name ?? "Not set"}
+              onPress={openPerson(task.peerReviewer)}
+              hint="Shows their work on this feature"
+            />
+          ) : null}
+          {isDeclined ? null : <Fact label="Due" value={due} isLate={isLate} />}
+          <Fact label="Status" value={TASK_STATUS_LABELS[task.status]} />
+          {isLive ? (
+            <Fact label="Progress" value={`${percent} percent`}>
+              <ProgressBar
+                percent={percent}
+                height={8}
+                track={c.panelHigh}
+                fill={c.text}
+                style={{ width: 110 }}
+              />
+              <Text style={{ fontFamily: fonts.bold, fontSize: 16, color: c.text }}>
+                {percent}%
               </Text>
-            ) : null}
-            {cantSubmit !== null ? (
-              <Text
-                style={{ fontFamily: fonts.medium, fontSize: 13, lineHeight: 19, color: c.muted }}
-              >
-                {cantSubmit}
-              </Text>
-            ) : null}
-          </View>
-        ) : null}
-        {task.description !== "" ? <DescriptionCard s={s} text={task.description} /> : null}
-        {people.length > 0 ? <PeopleCards width={content} s={s} people={people} /> : null}
-        <CriteriaCard
-          s={s}
-          criteria={task.acceptanceCriteria}
-          suggested={!isLive}
-          verified={task.status === "verified"}
-        />
-        <TaskActions
-          taskId={task._id}
-          isAdmin={isAdmin}
-          isProposal={isProposal}
-          isDeclined={isDeclined}
-          lockedNote={isPlanLocked(task.status) ? lockedNote(task.status) : null}
-          onEdit={edit}
-        />
-        <TaskHistory s={s} taskId={task._id} canComment={!isDeclined} />
+            </Fact>
+          ) : null}
+          {showMore ? (
+            <>
+              <Fact label="Priority" value={TASK_PRIORITY_LABELS[task.priority]} />
+              <Fact label="Type" value={TASK_KIND_LABELS[task.kind]} />
+              {movedFrom !== undefined ? (
+                <Fact label="First due" value={shortDay(movedFrom, now)} />
+              ) : null}
+              <Fact label="Feature due" value={shortDay(feature.deadline, now)} />
+              {isVerified && task.verifiedAt !== undefined ? (
+                <Fact label="Done" value={shortDay(task.verifiedAt, now)} />
+              ) : null}
+              {isLive && task.proposer !== null ? (
+                <Fact person label="Suggested by" value={task.proposer.name} />
+              ) : null}
+            </>
+          ) : null}
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => setShowMore((more) => !more)}
+            className="self-start active:opacity-60"
+            style={{ minHeight: 44, justifyContent: "center" }}
+          >
+            <Text style={{ fontFamily: fonts.bold, fontSize: 15, color: c.text }}>
+              {showMore ? "Fewer details" : "More details"}
+            </Text>
+          </Pressable>
+          {isLive && task.countsAsLate ? (
+            <Text
+              style={{ fontFamily: fonts.medium, fontSize: 14, lineHeight: 20, color: c.muted }}
+            >
+              Counts as late: its deadline was moved close to when it was due, or not for a scope
+              change.
+            </Text>
+          ) : null}
+        </View>
 
-        {open === "update" ? <UpdateSheet task={task} onClose={() => setOpen(null)} /> : null}
-        {open === "peer" || open === "submit" ? (
-          <ReviewSheet
-            mode={open}
-            taskId={task._id}
-            reviewerName={task.peerReviewer?.name}
-            verifierWords={reviews !== undefined ? verifiedBy(reviews.verifier) : undefined}
-            onClose={() => setOpen(null)}
-          />
+        <Section
+          title={isLive ? "Done when" : "Done when (suggested)"}
+          aside={isVerified ? "All met" : undefined}
+        >
+          {task.acceptanceCriteria.length === 0 ? (
+            <Text style={{ fontFamily: fonts.medium, fontSize: 15, color: c.muted }}>
+              Nothing set yet.
+            </Text>
+          ) : (
+            <CriteriaList criteria={task.acceptanceCriteria} verified={isVerified} />
+          )}
+        </Section>
+
+        {task.description !== "" ? (
+          <Section title="What is it?">
+            <LongText text={task.description} />
+          </Section>
         ) : null}
-        {open === "extend" && task.deadline !== undefined ? (
-          <ExtensionSheet
-            taskId={task._id}
-            deadline={task.deadline}
-            featureDeadline={feature.deadline}
-            windowHours={windowHours}
-            decidedBy={
-              extensions !== undefined ? decidedBy(extensions.decider) : "An admin decides."
-            }
-            alreadyLate={task.countsAsLate}
-            onClose={() => setOpen(null)}
-          />
-        ) : null}
+
+        {notes.map((note) => (
+          <Text
+            key={note}
+            style={{ fontFamily: fonts.medium, fontSize: 14, lineHeight: 20, color: c.muted }}
+          >
+            {note}
+          </Text>
+        ))}
+
+        <TaskHistory taskId={task._id} canComment={!isDeclined} />
       </View>
-    );
-  }
 
-  return (
-    <DetailPage title={data?.task.status === "proposed" ? "Proposal" : "Task"} content={content}>
-      {body}
+      {open === "update" ? <UpdateSheet task={task} onClose={() => setOpen(null)} /> : null}
+      {open === "peer" || open === "submit" ? (
+        <ReviewSheet
+          mode={open}
+          taskId={task._id}
+          reviewerName={task.peerReviewer?.name}
+          verifierWords={reviews !== undefined ? verifiedBy(reviews.verifier) : undefined}
+          onClose={() => setOpen(null)}
+        />
+      ) : null}
+      {open === "extend" && task.deadline !== undefined ? (
+        <ExtensionSheet
+          taskId={task._id}
+          deadline={task.deadline}
+          featureDeadline={feature.deadline}
+          windowHours={windowHours}
+          decidedBy={extensions !== undefined ? decidedBy(extensions.decider) : "An admin decides."}
+          alreadyLate={task.countsAsLate}
+          onClose={() => setOpen(null)}
+        />
+      ) : null}
     </DetailPage>
   );
 }

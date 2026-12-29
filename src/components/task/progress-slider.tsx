@@ -1,6 +1,6 @@
 import * as Haptics from "expo-haptics";
 import { useEffect, type JSX } from "react";
-import { Platform, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
   useAnimatedStyle,
@@ -52,7 +52,7 @@ export function ProgressSlider({
 
   function emit(next: number) {
     onChange(next);
-    if (Platform.OS !== "web") void Haptics.selectionAsync();
+    void Haptics.selectionAsync();
   }
 
   const toFraction = (x: number) => {
@@ -169,7 +169,7 @@ export function ProgressSlider({
                   top: 0,
                   bottom: 0,
                   borderRadius: 999,
-                  backgroundColor: colors.lavender,
+                  backgroundColor: c.text,
                   alignItems: "flex-end",
                   justifyContent: "center",
                   paddingRight: (TRACK - KNOB) / 2,

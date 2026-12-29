@@ -1,62 +1,21 @@
 import { useMutation } from "convex/react";
 import { useState, type JSX } from "react";
-import { Text, TextInput, View } from "react-native";
+import { Text, View } from "react-native";
 
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 
-import { PillButton, PillRow } from "@/components/ui/pill-button";
+import { Field } from "@/components/planning/field";
+import { LinkButton, PillButton, PillRow } from "@/components/ui/pill-button";
 import { fonts, usePageColors } from "@/components/ui/theme";
 import { getErrorMessage } from "@/lib/errors";
 import { useAnnounce } from "@/lib/use-announce";
 import { useToast } from "@/components/ui/toast";
 
 /**
- * The admin's buttons, as the sign-in screens' big pills: edit a live task, or approve (opens the
- * plan form) or decline a proposal, with a reason. Members get none here (an owner's own buttons
- * are OwnerActions), so this renders nothing for them.
- */
-export function TaskActions({
-  taskId,
-  isAdmin,
-  isProposal,
-  isDeclined,
-  lockedNote,
-  onEdit,
-}: {
-  taskId: Id<"tasks">;
-  isAdmin: boolean;
-  isProposal: boolean;
-  isDeclined: boolean;
-  /**
-   * Why the plan can't change, while it's in review, submitted or verified (the server refuses
-   * too); null when it can (`lockedNote` in use-task-state.ts).
-   */
-  lockedNote: string | null;
-  onEdit: () => void;
-}): JSX.Element | null {
-  const c = usePageColors();
-  if (!isAdmin || isDeclined) return null;
-  if (isProposal) return <ProposalActions taskId={taskId} onApprove={onEdit} />;
-  if (lockedNote !== null) {
-    return (
-      <Text style={{ fontFamily: fonts.medium, fontSize: 14, lineHeight: 20, color: c.muted }}>
-        {lockedNote}
-      </Text>
-    );
-  }
-  return (
-    <PillRow>
-      <PillButton label="Edit task" onPress={onEdit} />
-    </PillRow>
-  );
-}
-
-/**
- * The owner's buttons while the task is in their hands: post an update (status, progress, a
- * note) and ask for more time (hidden while a request is already waiting). When it's ready for
- * the next step (`review`: "Ask for a peer review" on a code task, then "Submit for verification")
- * that's the main button, above the others.
+ * The owner's buttons, pinned under the task while it's in their hands: one main one, then the
+ * rest as quiet words. Posting an update is the main one until the work is ready for its next
+ * step (`review`: ask for a peer review, or submit it for verification).
  */
 export function OwnerActions({
   canExtend,
@@ -67,32 +26,30 @@ export function OwnerActions({
   canExtend: boolean;
   onUpdate: () => void;
   onExtend: () => void;
-  review?: { label: string; onPress: () => void } | null;
+  review: { label: string; isMain: boolean; onPress: () => void } | null;
 }): JSX.Element {
-  const main = review !== undefined && review !== null;
-  const update = (
-    <PillButton
-      label="Post an update"
-      variant={main ? "secondary" : "primary"}
-      onPress={onUpdate}
-    />
-  );
+  const update = { label: "Update", onPress: onUpdate };
+  const main = review?.isMain === true ? review : update;
+  const rest = [
+    review?.isMain === true ? update : review,
+    canExtend ? { label: "Ask for more time", onPress: onExtend } : null,
+  ].filter((action) => action !== null);
   return (
-    <View style={{ gap: 12 }}>
-      {main ? <PillButton label={review.label} onPress={review.onPress} /> : null}
-      {canExtend ? (
+    <View style={{ gap: 4 }}>
+      <PillButton label={main.label} onPress={main.onPress} />
+      {rest.length > 0 ? (
         <PillRow>
-          <PillButton label="Ask for more time" variant="secondary" onPress={onExtend} />
-          {update}
+          {rest.map((action) => (
+            <LinkButton key={action.label} label={action.label} onPress={action.onPress} />
+          ))}
         </PillRow>
-      ) : (
-        <PillRow>{update}</PillRow>
-      )}
+      ) : null}
     </View>
   );
 }
 
-function ProposalActions({
+/** An admin's answer to a proposal: approve it (opens the plan) or decline it, with a reason. */
+export function ProposalActions({
   taskId,
   onApprove,
 }: {
@@ -117,7 +74,7 @@ function ProposalActions({
     setIsSubmitting(true);
     try {
       await declineProposal({ taskId, reason });
-      toast("Proposal declined");
+      toast("Idea declined");
       setIsDeclining(false);
     } catch (e) {
       setError(getErrorMessage(e));
@@ -130,7 +87,7 @@ function ProposalActions({
     return (
       <PillRow>
         <PillButton label="Decline" variant="secondary" onPress={() => setIsDeclining(true)} />
-        <PillButton label="Review & approve" onPress={onApprove} />
+        <PillButton label="Approve" onPress={onApprove} />
       </PillRow>
     );
   }
@@ -157,27 +114,17 @@ function ProposalActions({
           {error}
         </Text>
       ) : null}
-      <TextInput
-        accessibilityLabel="Why are you declining it?"
+      <Field
+        label="Your reason"
         value={reason}
         onChangeText={setReason}
         placeholder="e.g. Out of scope for v1"
-        placeholderTextColor={c.placeholder}
-        selectionColor={c.text}
-        cursorColor={c.text}
         multiline
-        numberOfLines={3}
-        textAlignVertical="top"
         autoFocus
-        className="min-h-24 rounded-2xl border border-border bg-field px-5 py-4 text-base text-field-foreground focus:border-foreground"
       />
       <PillRow>
         <PillButton label="Cancel" variant="secondary" onPress={() => setIsDeclining(false)} />
-        <PillButton
-          label={isSubmitting ? "Declining…" : "Decline"}
-          onPress={decline}
-          isLoading={isSubmitting}
-        />
+        <PillButton label="Decline" onPress={decline} isLoading={isSubmitting} />
       </PillRow>
     </View>
   );

@@ -10,12 +10,12 @@ import type { Decider } from "@convex/lib/extensions";
 export function nobodyDecides(decider: Decider, isMine: boolean): string | null {
   if (decider.kind === "admins") return null;
   if (decider.name === null) {
-    return "Nobody can decide requests for more time on an admin's task yet: an admin needs to choose the admin task reviewer in Team rules.";
+    return "Nobody can decide requests for more time on an admin's task yet: an admin needs to choose who checks an admin's work, in Team rules.";
   }
   if (decider.isOwner) {
     return isMine
-      ? "You're the admin task reviewer, so nobody can decide your requests for more time. An admin can choose someone else in Team rules."
-      : `Nobody can decide it: ${decider.name} is the admin task reviewer and owns this task. An admin can choose someone else in Team rules.`;
+      ? "You check admins' work, so nobody else can decide your requests for more time. An admin can choose someone else in Team rules."
+      : `Nobody can decide it: ${decider.name} checks admins' work and this task is theirs. An admin can choose someone else in Team rules.`;
   }
   return null;
 }
@@ -23,14 +23,11 @@ export function nobodyDecides(decider: Decider, isMine: boolean): string | null 
 /** "An admin decides." / "Ama, the admin task reviewer, decides." */
 export function decidedBy(decider: Decider): string {
   if (decider.kind === "admins") return "An admin decides.";
-  return nobodyDecides(decider, true) ?? `${decider.name}, the admin task reviewer, decides.`;
+  return nobodyDecides(decider, true) ?? `${decider.name} decides.`;
 }
 
 /** "Waiting for an admin to decide." / "Waiting for Ama, the admin task reviewer, to decide." */
 export function waitingFor(decider: Decider): string {
   if (decider.kind === "admins") return "Waiting for an admin to decide.";
-  return (
-    nobodyDecides(decider, false) ??
-    `Waiting for ${decider.name}, the admin task reviewer, to decide.`
-  );
+  return nobodyDecides(decider, false) ?? `Waiting for ${decider.name} to decide.`;
 }

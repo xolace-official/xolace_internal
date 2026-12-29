@@ -48,10 +48,10 @@ export function reviewOutcome(
   }
   if (last.decision === "changes_requested" && isOwnerWorking(task.status)) {
     const next = reviews.needsPeerReview
-      ? "it goes through peer review again"
+      ? "The code gets reviewed again."
       : isOwner
-        ? "fix it, then submit it again"
-        : `${ownerName} fixes it, then submits it again`;
+        ? "Fix it, then send it again."
+        : `${ownerName} fixes it, then sends it again.`;
     return { kind: "changes", review: last, next };
   }
   if (
@@ -63,9 +63,7 @@ export function reviewOutcome(
     return {
       kind: "approved",
       review: last,
-      next: isOwner
-        ? "Next: submit it for verification."
-        : `Next: ${ownerName} submits it for verification.`,
+      next: isOwner ? "Next: send it to be checked." : `Next: ${ownerName} sends it to be checked.`,
     };
   }
   return null;
@@ -120,12 +118,15 @@ export function useReviewDecision({
   reviews,
   pending,
   isOwner,
+  onDone,
 }: {
   task: TaskView;
   reviews: TaskReviews;
   pending: Review;
   /** The signed-in user owns the task. */
   isOwner: boolean;
+  /** Once it's saved (the answer card closes itself). */
+  onDone?: () => void;
 }) {
   const decidePeerReview = useMutation(api.reviews.decidePeerReview);
   const verify = useMutation(api.reviews.verify);
@@ -150,21 +151,21 @@ export function useReviewDecision({
   const title = canDecide
     ? peer
       ? "Yours to review"
-      : "Yours to verify"
+      : "Yours to check"
     : peer
       ? reviewerName !== undefined
         ? `Waiting on ${reviewerName.split(" ")[0]}`
-        : "Waiting for its peer reviewer"
-      : "Waiting to be verified";
-  const gone = `${reviewerName ?? "The peer reviewer"} has been deactivated, so nobody can review it.`;
+        : "Waiting for its reviewer"
+      : "Waiting to be checked";
+  const gone = `${reviewerName ?? "The reviewer"} has been deactivated, so nobody can review it.`;
   const waitingLine = reviewerGone
     ? isOwner
-      ? `${gone} Take it back, then ask an admin to choose another peer reviewer.`
+      ? `${gone} Take it back, then ask an admin to choose another reviewer.`
       : reviews.canWithdraw
-        ? `${gone} Take it back, then choose another peer reviewer (Edit task).`
+        ? `${gone} Take it back, then choose another reviewer (Edit task).`
         : `${gone} ${who} or an admin can take it back.`
     : peer
-      ? `Waiting for ${reviewerName ?? "the peer reviewer"} to review the code.`
+      ? `Waiting for ${reviewerName ?? "the reviewer"} to review the code.`
       : waitingToVerify(reviews.verifier);
 
   async function run(work: () => Promise<unknown>, done: string) {
@@ -175,6 +176,7 @@ export function useReviewDecision({
       toast(done);
       setMode(null);
       setNote("");
+      onDone?.();
     } catch (e) {
       setError(getErrorMessage(e));
     } finally {
@@ -201,7 +203,7 @@ export function useReviewDecision({
       return;
     }
     if (approve && !allTicked) {
-      setError("Tick every acceptance criterion to verify it, or ask for changes.");
+      setError("Tick everything it needs to approve it, or ask for changes.");
       return;
     }
     void run(
@@ -212,7 +214,7 @@ export function useReviewDecision({
           criteriaMet: ticks,
           note,
         }),
-      approve ? "Task verified" : "Changes asked for"
+      approve ? "Approved. The task is done" : "Changes asked for"
     );
   }
 

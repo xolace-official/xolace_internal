@@ -13,30 +13,27 @@ import type { Decider } from "@convex/lib/extensions";
 function nobodyVerifies(decider: Decider, isMine: boolean): string | null {
   if (decider.kind === "admins") return null;
   if (decider.name === null) {
-    return "Nobody can verify an admin's task yet: an admin needs to choose the admin task reviewer in Team rules.";
+    return "Nobody can check an admin's task yet: an admin needs to choose who checks an admin's work, in Team rules.";
   }
   if (decider.isOwner) {
     return isMine
-      ? "You're the admin task reviewer, so nobody can verify your own task. An admin can choose someone else in Team rules."
-      : `Nobody can verify it: ${decider.name} is the admin task reviewer and owns this task. An admin can choose someone else in Team rules.`;
+      ? "You check admins' work, so nobody else can check yours. An admin can choose someone else in Team rules."
+      : `Nobody can check it: ${decider.name} checks admins' work and this task is theirs. An admin can choose someone else in Team rules.`;
   }
   return null;
 }
 
 /**
- * To the task's owner: "An admin verifies it." / "Ama, the admin task reviewer, verifies it." (or
+ * To the task's owner: "An admin checks it." / "Ama, the admin task reviewer, checks it." (or
  * why nobody can).
  */
 export function verifiedBy(decider: Decider): string {
-  if (decider.kind === "admins") return "An admin verifies it.";
-  return nobodyVerifies(decider, true) ?? `${decider.name}, the admin task reviewer, verifies it.`;
+  if (decider.kind === "admins") return "An admin checks it.";
+  return nobodyVerifies(decider, true) ?? `${decider.name} checks it.`;
 }
 
-/** "Waiting for an admin to verify it." / "Waiting for Ama, the admin task reviewer, …". */
+/** "Waiting for an admin to check it." / "Waiting for Ama, the admin task reviewer, …". */
 export function waitingToVerify(decider: Decider): string {
-  if (decider.kind === "admins") return "Waiting for an admin to verify it.";
-  return (
-    nobodyVerifies(decider, false) ??
-    `Waiting for ${decider.name}, the admin task reviewer, to verify it.`
-  );
+  if (decider.kind === "admins") return "Waiting for an admin to check it.";
+  return nobodyVerifies(decider, false) ?? `Waiting for ${decider.name} to check it.`;
 }
