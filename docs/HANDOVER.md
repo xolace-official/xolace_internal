@@ -47,21 +47,20 @@ reads the same for a person.
 
 ## Repos and branches
 
-- **`origin`** is the GitHub repo that holds all of Cadence: `main`, every phase branch and
-  everything since. Work here. It sits under the project lead's own GitHub account, so **decide
-  where it should live before they step away**: transfer it to the team's GitHub organisation,
-  or move Cadence into `upstream`.
-- **`upstream`** is the Technical team's repo. It holds only the starter template; none of
-  Cadence's work has gone there. Don't push to it unless the team decides to move Cadence there.
+- **The team's repo is `github.com/xolace-official/xolace_internal`.** Work and push here (the
+  team's call, 29 Dec 2026). Clone it fresh and it is your `origin`.
+- **The old repo** is under the project lead's own GitHub account and keeps the earlier phase
+  branches as history. Don't push to it. If your clone came from it, `origin` still means the old
+  repo: add the team's with `git remote add xolace https://github.com/xolace-official/xolace_internal.git`
+  and push there. `git remote -v` shows which is which.
 - **The repos are public.** Never commit secrets, real email addresses, or Convex deployment
   names and URLs. `.env.local` (git-ignored) holds your own.
 
-| Branch                                                                                                | What's on it                                                                                                                   |
-| ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `main`                                                                                                | Phases 1 to 6 (`c0209e9`)                                                                                                      |
-| `cadence-phase-7`                                                                                     | Phase 7 so far, on top of `main`. **Continue here.**                                                                           |
-| `cadence-phase-7-taskcardsscreen` … `cadence-phase-7-logsscreen` (6)                                  | The last website screens, one branch each. All of it is already in `cadence-phase-7`, so they can be deleted                   |
-| Older branches (`cadence-phase-1` to `-6`, `cadence-web-*`, `cadence-phase-2-*`, `cadence-phase-3-*`) | History. All of it is in `main` (`cadence-phase-3-audit` was brought in as a copy, `60cfa7e`, so git doesn't see it as merged) |
+| Branch                                     | Where        | What's on it                                                                         |
+| ------------------------------------------ | ------------ | ------------------------------------------------------------------------------------ |
+| `cadence-mobile-only`                      | Team's repo  | All of Cadence so far: every phase, then the phone-only redesign. **Continue here.** |
+| `main`                                     | Team's repo  | The starter template, until `cadence-mobile-only` is merged in                       |
+| `main`, `cadence-phase-*`, `cadence-web-*` | The old repo | History. `cadence-mobile-only` already contains Phases 1 to 7                        |
 
 ## Convex deployments
 
@@ -84,7 +83,7 @@ reads the same for a person.
 
 The new owner needs these from the project lead (none of it belongs in the repo):
 
-- [ ] Write access to the `origin` GitHub repo (or the repo moved, see above).
+- [ ] Write access to the team's GitHub repo (see above).
 - [ ] A seat on the Convex team that owns the Cadence project.
 - [ ] The Expo account or organisation that will own the EAS project (builds, pushes, hosting).
 - [ ] The team's Apple Developer account, for TestFlight.
@@ -119,8 +118,7 @@ In this order. The commands are in CLAUDE.md → How to run → Production.
    the app, navigation and UX, and security. Write it up like the earlier phases'.
 8. **Walk through it** with the team on iPhone and web. Then tick Phase 7 in CLAUDE.md, and
    update FEATURES.md (its status line and "Coming next"), the README's status line and this page.
-9. **Merge `cadence-phase-7` into `main`** (a pull request on `origin`), and delete the stacked
-   screen branches.
+9. **Merge `cadence-mobile-only` into `main`** with a pull request on the team's repo.
 
 ## Known gaps and parked items
 
@@ -152,7 +150,7 @@ The detail is in CLAUDE.md → Workflow and Definition of done. In short:
   production exports (iOS and web), `bun audit`, a secrets scan, and a clean merge with `main`.
 - **bun**, with `bunx expo install` for Expo and React Native packages. No new package without
   the team agreeing to it.
-- **Push to `origin` only**, never force. Claude Code was told to push only when asked.
+- **Push to the team's repo only**, never force. Claude Code was told to push only when asked.
 - **Ask, don't guess:** anything that changes what people see or how the rules work goes to the
   team first.
 - **Website screens** were designed from references (Pinterest pins, clips) the project lead

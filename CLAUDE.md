@@ -397,7 +397,8 @@ Workflow).
    accessibility labels kept.
 6. **Docs in step:** `docs/FEATURES.md` and this file; until version 1 is out, also
    `docs/HANDOVER.md` and the README's status line when what's left changes.
-7. **No conflicts:** `git merge-tree --write-tree origin/main HEAD` exits 0 (merges cleanly).
+7. **No conflicts:** `git merge-tree --write-tree <remote>/main HEAD` exits 0 (merges cleanly),
+   where `<remote>` is the team's repo (Workflow → Repos).
 8. **Report honestly:** what was verified, and what only an iPhone can confirm.
 
 At the end of a phase, also run a full audit (backend, app code, navigation and UX, security) and
@@ -406,10 +407,11 @@ lead's "System audit" doc).
 
 ## Workflow
 
-- **Repos:** `origin` holds all of Cadence (`main`, every phase branch). `upstream` is the
-  Technical team's repo and holds only the starter template. Push to `origin` only, never force
-  (Claude Code: only when asked). The repos are public (see Definition of done, step 3). Where
-  `origin` should live long-term is open (docs/HANDOVER.md → Repos and branches).
+- **Repos:** Cadence lives in the team's repo, `github.com/xolace-official/xolace_internal` (the
+  team's call, 29 Dec 2026). Push there only, never force (Claude Code: only when asked). In a fresh
+  clone it is `origin`; in a clone of the project lead's old repo it has to be added as another
+  remote, so check `git remote -v` before pushing. The old repo keeps the earlier phase branches
+  as history. The repos are public (see Definition of done, step 3).
 - **Convex:** each person gets their own dev deployment; the team's shared data so far is on the
   project lead's (docs/HANDOVER.md → Convex deployments). Production doesn't exist yet.
 - **Branches:** one per phase, `cadence-phase-N`, cut from `main`. A screen or a batch of fixes
@@ -620,7 +622,7 @@ organisation>` (creates the project under that account, not whoever is logged in
     except for its search, filter and side card. Enter on every website link: `08c8d44`.
     Each screen was built on its own branch, stacked, and `cadence-phase-7` was fast-forwarded
     to hold them all (1 Dec, then 4 Dec at `08c8d44`). The last six screen branches
-    (`cadence-phase-7-taskcardsscreen` to `-logsscreen`) are still on `origin` and hold nothing
+    (`cadence-phase-7-taskcardsscreen` to `-logsscreen`) are still on the old repo and hold nothing
     `cadence-phase-7` doesn't, so they can be deleted.
   - _Password reset:_ an **admin-issued one-time reset code**: an admin taps Reset password on
     a person's People card and gets a code to hand over, like invite codes. No email (Resend
