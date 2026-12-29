@@ -1,0 +1,284 @@
+import { useIsFocused, useScrollToTop } from "expo-router";
+import { StatusBar } from "expo-status-bar";
+import { useRef, useState, type JSX, type ReactNode } from "react";
+import {
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  Text,
+  useWindowDimensions,
+  View,
+} from "react-native";
+import Animated, {
+  Extrapolation,
+  interpolate,
+  useAnimatedScrollHandler,
+  useAnimatedStyle,
+  useDerivedValue,
+  useReducedMotion,
+  useSharedValue,
+} from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+import { MAX_BOARD_WIDTH } from "@/components/board/board-theme";
+import { useKeyboardShown } from "@/lib/use-keyboard-shown";
+
+import { PullToRefresh } from "./pull-to-refresh";
+import { Sym, symbols } from "./sym";
+import { fonts, usePageColors } from "./theme";
+
+/** The space either side of a page's column. */
+export const PAGE_GUTTER = 20;
+const BAR_HEIGHT = 52;
+/** The big title's space above it, inside the scrolling part. */
+const TITLE_TOP = 4;
+/** How much of the hairline colour the line under the bar takes: faint. */
+const LINE_STRENGTH = 0.6;
+
+export type PageProps = {
+  /** The big title. As it scrolls away, a small one takes its place in the bar. */
+  title?: string;
+  /** A grey line under the title; a link with `onSubtitlePress`. */
+  subtitle?: string;
+  onSubtitlePress?: () => void;
+  /** What tapping the subtitle does, for screen readers. */
+  subtitleHint?: string;
+  /** Shown instead of the big title, with its own words (e.g. a person's picture and name). */
+  hero?: ReactNode;
+  /** Top left: back (a pushed page), an ✕ (a form), or nothing (a tab). */
+  leading?: { kind: "back" | "close"; onPress: () => void };
+  /** Top right, e.g. a round edit button. */
+  action?: ReactNode;
+  /** Pinned under the page: its main button. */
+  footer?: ReactNode;
+  /** false: nothing on it can change by itself (help, about), so it can't be pulled to refresh. */
+  canRefresh?: boolean;
+  /** A form: it makes room for the keyboard and keeps its button above it. A modal, unless it has a back button. */
+  isForm?: boolean;
+  children: ReactNode;
+};
+
+/**
+ * Every page's frame: a big title that scrolls with the page under an empty bar. Once the title
+ * has gone, a small one takes its place in the bar, over a faint line: in the middle on a page
+ * with a back button (WhatsApp), at the top left on a tab (Airbnb).
+ */
+export function Page({
+  title,
+  subtitle,
+  onSubtitlePress,
+  subtitleHint,
+  hero,
+  leading,
+  action,
+  footer,
+  canRefresh = true,
+  isForm = false,
+  children,
+}: PageProps): JSX.Element {
+  const c = usePageColors();
+  const insets = useSafeAreaInsets();
+  const isFocused = useIsFocused();
+  const reduceMotion = useReducedMotion();
+  const keyboardShown = useKeyboardShown();
+  const { height: windowHeight } = useWindowDimensions();
+  // An iOS form is a sheet that starts below the status bar, so the keyboard's place has to be
+  // counted from the sheet's own top.
+  const [height, setHeight] = useState(windowHeight);
+  // Over the tab bar, which already leaves room for the phone's own bar.
+  const isTab = !isForm && leading === undefined;
+  const isModal = isForm && leading?.kind !== "back";
+  const isSheet = isModal && Platform.OS === "ios";
+
+  // Tapping the open tab again goes back to the top.
+  const scroller = useRef<Animated.ScrollView>(null);
+  useScrollToTop(scroller);
+
+  const scrollY = useSharedValue(0);
+  const titleHeight = useSharedValue(40);
+  const onScroll = useAnimatedScrollHandler((event) => {
+    scrollY.set(event.contentOffset.y);
+  });
+  // 0 while the big title shows, 1 once it has gone under the bar.
+  const docked = useDerivedValue(() => {
+    const gone = TITLE_TOP + titleHeight.get();
+    return interpolate(scrollY.get(), [gone - 18, gone], [0, 1], Extrapolation.CLAMP);
+  });
+  const barTitle = useAnimatedStyle(() => ({
+    opacity: docked.get(),
+    transform: [{ translateY: reduceMotion ? 0 : (1 - docked.get()) * 8 }],
+  }));
+  const barLine = useAnimatedStyle(() => ({ opacity: docked.get() * LINE_STRENGTH }));
+  // With a back button the small title sits in the middle; a tab's goes to the top left.
+  const isCentred = leading !== undefined;
+
+  const subtitleStyle = { fontFamily: fonts.medium, fontSize: 15, lineHeight: 21, color: c.muted };
+  const hasTitle = title !== undefined && title !== "";
+
+  const page = (
+    <>
+      {!isModal && isFocused ? <StatusBar style={c.statusBar} /> : null}
+      <View style={{ paddingTop: isSheet ? 8 : insets.top }}>
+        <View
+          style={{
+            height: BAR_HEIGHT,
+            flexDirection: "row",
+            alignItems: "center",
+            paddingLeft: 8,
+            paddingRight: PAGE_GUTTER,
+          }}
+        >
+          {hasTitle ? (
+            <Animated.View
+              // The big title is the one a screen reader reads.
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+              style={[
+                {
+                  position: "absolute",
+                  left: isCentred ? 72 : PAGE_GUTTER,
+                  right: 72,
+                  alignItems: isCentred ? "center" : "flex-start",
+                  pointerEvents: "none",
+                },
+                barTitle,
+              ]}
+            >
+              <Text
+                numberOfLines={1}
+                maxFontSizeMultiplier={1.2}
+                style={{
+                  fontFamily: fonts.bold,
+                  fontSize: isCentred ? 17 : 21,
+                  letterSpacing: isCentred ? 0 : -0.4,
+                  color: c.text,
+                }}
+              >
+                {title}
+              </Text>
+            </Animated.View>
+          ) : null}
+          {leading !== undefined ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={leading.kind === "back" ? "Back" : "Close"}
+              onPress={leading.onPress}
+              style={({ pressed }) => ({
+                width: 44,
+                height: 44,
+                alignItems: "center",
+                justifyContent: "center",
+                opacity: pressed ? 0.5 : 1,
+              })}
+            >
+              <Sym
+                symbol={leading.kind === "back" ? symbols.back : symbols.close}
+                size={leading.kind === "back" ? 22 : 20}
+                color={c.text}
+                weight="semibold"
+              />
+            </Pressable>
+          ) : null}
+          <View style={{ flex: 1 }} />
+          {action}
+        </View>
+        <Animated.View style={[{ height: 1, backgroundColor: c.hairline }, barLine]} />
+      </View>
+
+      <Animated.ScrollView
+        ref={scroller}
+        style={{ flex: 1 }}
+        onScroll={onScroll}
+        scrollEventThrottle={16}
+        refreshControl={canRefresh && !isForm ? <PullToRefresh /> : undefined}
+        keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets={!isForm}
+        contentContainerStyle={{
+          alignItems: "center",
+          paddingHorizontal: PAGE_GUTTER,
+          paddingBottom: footer !== undefined ? 32 : insets.bottom + 40,
+        }}
+      >
+        <View style={{ width: "100%", maxWidth: MAX_BOARD_WIDTH - PAGE_GUTTER * 2 }}>
+          {hero !== undefined ? (
+            <View
+              style={{ paddingTop: TITLE_TOP }}
+              onLayout={(event) => titleHeight.set(event.nativeEvent.layout.height)}
+            >
+              {hero}
+            </View>
+          ) : hasTitle ? (
+            <View style={{ paddingTop: TITLE_TOP, paddingBottom: 18, gap: 4 }}>
+              <Text
+                accessibilityRole="header"
+                maxFontSizeMultiplier={1.4}
+                onLayout={(event) => titleHeight.set(event.nativeEvent.layout.height)}
+                style={{
+                  fontFamily: fonts.extraBold,
+                  fontSize: 30,
+                  lineHeight: 36,
+                  letterSpacing: -0.9,
+                  color: c.text,
+                }}
+              >
+                {title}
+              </Text>
+              {subtitle === undefined ? null : onSubtitlePress !== undefined ? (
+                <Pressable
+                  accessibilityRole="link"
+                  accessibilityHint={subtitleHint}
+                  hitSlop={8}
+                  onPress={onSubtitlePress}
+                  className="self-start active:opacity-60"
+                >
+                  <Text style={subtitleStyle}>
+                    {subtitle}
+                    <Text style={{ fontFamily: fonts.bold, color: c.text }}>{" ›"}</Text>
+                  </Text>
+                </Pressable>
+              ) : (
+                <Text style={subtitleStyle}>{subtitle}</Text>
+              )}
+            </View>
+          ) : null}
+          {children}
+        </View>
+      </Animated.ScrollView>
+
+      {/* While someone types on a page, its button steps aside; a form's rises with the keyboard. */}
+      {footer !== undefined && (isForm || !keyboardShown) ? (
+        <View
+          style={{
+            alignItems: "center",
+            paddingHorizontal: PAGE_GUTTER,
+            paddingTop: 12,
+            paddingBottom: keyboardShown || isTab ? 12 : insets.bottom + 12,
+            borderTopWidth: 1,
+            borderTopColor: c.hairline,
+            backgroundColor: c.page,
+          }}
+        >
+          <View style={{ width: "100%", maxWidth: MAX_BOARD_WIDTH - PAGE_GUTTER * 2 }}>
+            {footer}
+          </View>
+        </View>
+      ) : null}
+    </>
+  );
+
+  if (!isForm) return <View style={{ flex: 1, backgroundColor: c.page }}>{page}</View>;
+  return (
+    <View
+      style={{ flex: 1, backgroundColor: c.page }}
+      onLayout={(event) => setHeight(event.nativeEvent.layout.height)}
+    >
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior="padding"
+        keyboardVerticalOffset={isSheet ? Math.max(0, windowHeight - height) : 0}
+      >
+        {page}
+      </KeyboardAvoidingView>
+    </View>
+  );
+}
