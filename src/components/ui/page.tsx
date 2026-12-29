@@ -120,7 +120,8 @@ export function Page({
 
   const page = (
     <>
-      {!isModal && isFocused ? <StatusBar style={c.statusBar} /> : null}
+      {/* Behind an iOS form's sheet the screen goes dark, in both themes: white time and battery. */}
+      {isFocused ? <StatusBar style={isSheet ? "light" : c.statusBar} /> : null}
       <View style={{ paddingTop: isSheet ? 8 : insets.top }}>
         <View
           style={{
