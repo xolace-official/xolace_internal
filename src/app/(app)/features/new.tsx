@@ -17,8 +17,8 @@ export default function NewFeatureScreen(): JSX.Element {
     <AdminOnly>
       <FeatureForm
         initial={EMPTY_FEATURE}
+        title="New feature"
         submitLabel="Create feature"
-        dialogTitle="New feature"
         onSubmit={async (values) => {
           const featureId = await createFeature(values);
           toast("Feature created");

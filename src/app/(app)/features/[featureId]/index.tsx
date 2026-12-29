@@ -5,74 +5,48 @@ import { Text, View } from "react-native";
 
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
+import { formatDeadline } from "@convex/lib/dates";
 
-import { PillButton, PillRow } from "@/components/ui/pill-button";
 import { featureProgress, plural } from "@/components/board/board-stats";
-import { TaskRow } from "@/components/ui/task-row";
+import { featureTaskLines, firstName } from "@/components/board/task-lines";
 import { featureTeam, teamRole } from "@/components/feature/feature-team";
 import { ShipSheet } from "@/components/feature/ship-sheet";
-import { CountdownCard } from "@/components/task/countdown-card";
-import {
-  DetailPage,
-  PageLoading,
-  PageNotFound,
-  useGoBack,
-  usePageSize,
-} from "@/components/ui/detail-page";
-import { HoloCard } from "@/components/task/holo-card";
-import { PeopleCards } from "@/components/task/people-cards";
-import { PageHeader } from "@/components/ui/page-header";
-import { SectionTitle } from "@/components/ui/panel";
-import { DescriptionCard } from "@/components/task/task-panels";
-import { FEATURE_STATUS_WORDS } from "@/components/task/task-theme";
+import { DetailPage, PageLoading, PageNotFound } from "@/components/ui/detail-page";
+import { LineList } from "@/components/ui/line-list";
+import { PeopleStack } from "@/components/ui/people-stack";
+import { LinkButton, PillButton } from "@/components/ui/pill-button";
+import { ProgressBar } from "@/components/ui/progress-bar";
+import { RoundButton } from "@/components/ui/round-button";
+import { Fact, LongText, Section } from "@/components/ui/section";
+import { symbols } from "@/components/ui/sym";
+import { fonts, usePageColors } from "@/components/ui/theme";
 import { FEATURE_STATUS_LABELS } from "@/constants/labels";
-import { WebFeature } from "@/components/web/feature/web-feature";
 import { useSignedInUser } from "@/lib/use-current-user";
-import { useIsDesktop } from "@/lib/use-desktop";
-import { colors, fonts, usePageColors } from "@/components/ui/theme";
 import { useNow } from "@/lib/use-now";
 
 /**
- * A feature. On a wide browser window it's the website layout's page (src/components/web/feature/);
- * everywhere else, the phone's.
+ * A feature: when it's due and how far it's got, its tasks, ideas waiting for approval, who's on
+ * it, then what it is. The main button adds a task (a member proposes one), or marks the feature
+ * live once everything is verified.
  */
 export default function FeatureScreen(): JSX.Element {
   const { featureId } = useLocalSearchParams<{ featureId: Id<"features"> }>();
-  return useIsDesktop() ? (
-    <WebFeature featureId={featureId} />
-  ) : (
-    <PhoneFeature featureId={featureId} />
-  );
-}
-
-/**
- * A feature, in the app's black/off-white style (the Board's "next up" tile and feature cards open it):
- * back button, the feature's title, a holographic card spelling its stage, a lavender countdown to
- * its deadline with its progress, the description and expected result, Who's on it (tap a person
- * for their work on it), every task with its progress, proposals waiting, and pill buttons.
- */
-function PhoneFeature({ featureId }: { featureId: Id<"features"> }): JSX.Element {
   const data = useQuery(api.features.get, { featureId });
   const user = useSignedInUser();
   const router = useRouter();
-  const goBack = useGoBack();
   const now = useNow();
-  const { s, content } = usePageSize();
   const c = usePageColors();
   const isAdmin = user.role === "admin";
   const [shipping, setShipping] = useState(false);
 
-  if (data === undefined) {
+  if (data === undefined || data === null) {
     return (
-      <DetailPage title="Feature" content={content}>
-        <PageLoading s={s} onBack={goBack} />
-      </DetailPage>
-    );
-  }
-  if (data === null) {
-    return (
-      <DetailPage title="Feature" content={content}>
-        <PageNotFound s={s} message="This feature doesn't exist." onBack={goBack} />
+      <DetailPage>
+        {data === null ? (
+          <PageNotFound message="This feature doesn't exist." />
+        ) : (
+          <PageLoading shape="detail" />
+        )}
       </DetailPage>
     );
   }
@@ -80,146 +54,133 @@ function PhoneFeature({ featureId }: { featureId: Id<"features"> }): JSX.Element
   const { feature, createdBy, tasks, proposals } = data;
   const progress = featureProgress(tasks);
   const team = featureTeam(tasks);
-  const canAddWork = feature.status !== "shipped";
-  const planner = createdBy?.name ?? "an admin";
+  const isShipped = feature.status === "shipped";
+  const isLate = !isShipped && feature.deadline <= now;
   const openTask = (taskId: string) =>
     router.push({ pathname: "/tasks/[taskId]", params: { taskId } });
   const newTask = () => router.push({ pathname: "/tasks/new", params: { featureId: feature._id } });
-  const edit = () =>
-    router.push({ pathname: "/features/[featureId]/edit", params: { featureId: feature._id } });
+  const addLabel = isAdmin ? "Add a task" : "Suggest a task";
+  const canShip = isAdmin && feature.status === "internal_testing";
 
   return (
-    <DetailPage title={feature.title} content={content}>
-      <View style={{ gap: 22 * s }}>
-        <PageHeader
-          s={s}
-          title={feature.title}
-          subtitle={
-            feature.sourceNote !== ""
-              ? `Agreed at ${feature.sourceNote} · planned by ${planner}`
-              : `Planned by ${planner}`
-          }
-          onBack={goBack}
-        />
+    <DetailPage
+      title={feature.title}
+      action={
+        isAdmin ? (
+          <RoundButton
+            symbol={symbols.write}
+            label="Edit feature"
+            onPress={() =>
+              router.push({
+                pathname: "/features/[featureId]/edit",
+                params: { featureId: feature._id },
+              })
+            }
+          />
+        ) : undefined
+      }
+      footer={
+        isShipped ? undefined : canShip ? (
+          <View style={{ gap: 4 }}>
+            <PillButton label="Mark as live" onPress={() => setShipping(true)} />
+            <LinkButton label={addLabel} onPress={newTask} />
+          </View>
+        ) : (
+          <PillButton label={addLabel} onPress={newTask} />
+        )
+      }
+    >
+      <View style={{ gap: 30 }}>
+        <View style={{ gap: 14, marginTop: -10 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 32 }}>
+            <Text style={{ flex: 1, fontFamily: fonts.medium, fontSize: 15, color: c.muted }}>
+              <Text style={{ color: isLate ? c.danger : c.muted }}>
+                {isShipped ? "Live" : `Due ${formatDeadline(feature.deadline, now)}`}
+              </Text>
+              {progress.total === 0 ? "" : `, ${progress.verified} of ${progress.total} done`}
+            </Text>
+            <PeopleStack
+              size={32}
+              people={team.map(({ user: person }) => ({ id: person._id, name: person.name }))}
+            />
+          </View>
+          <View accessible accessibilityLabel={`${progress.percent} percent done`}>
+            <ProgressBar percent={progress.percent} height={8} track={c.panelHigh} fill={c.text} />
+          </View>
+        </View>
 
-        <HoloCard
-          width={content}
-          word={FEATURE_STATUS_WORDS[feature.status]}
-          footer={[plural(progress.total, "TASK", "TASKS"), `${progress.verified} VERIFIED`]}
-          corner="FEATURE"
-          glow={feature.status === "shipped" ? 1 : 0}
-          accessibilityLabel={`Stage: ${FEATURE_STATUS_LABELS[feature.status]}. ${plural(progress.total, "task")}, ${progress.verified} verified.`}
-        />
+        <Section title="Tasks" aside={tasks.length > 0 ? String(tasks.length) : undefined}>
+          <LineList
+            lines={featureTaskLines(tasks, now, openTask)}
+            shown={4}
+            empty={isShipped ? "No tasks." : `No tasks yet. Use “${addLabel}” below.`}
+          />
+        </Section>
 
-        <CountdownCard
-          s={s}
-          subject="Feature"
-          deadline={feature.deadline}
-          finished={feature.status === "shipped" ? { verb: "Shipped" } : undefined}
-          progress={progress.percent}
-          progressNote={
-            progress.total === 0
-              ? "No tasks yet"
-              : `${progress.verified} of ${plural(progress.total, "task")} verified`
-          }
-        />
-
-        {feature.description !== "" ? <DescriptionCard s={s} text={feature.description} /> : null}
-        {feature.expectedResult !== "" ? (
-          <DescriptionCard s={s} title="Expected result" text={feature.expectedResult} />
+        {proposals.length > 0 ? (
+          <Section title="Waiting for approval" aside={String(proposals.length)}>
+            <LineList
+              lines={proposals.map((task) => ({
+                key: task._id,
+                name: task.proposer?.name ?? "?",
+                title: task.title,
+                detail: `${firstName(task.proposer?.name)}, new task idea`,
+                onPress: () => openTask(task._id),
+              }))}
+              shown={3}
+              empty=""
+            />
+          </Section>
         ) : null}
 
         {team.length > 0 ? (
-          <PeopleCards
-            width={content}
-            s={s}
-            people={team.map((member) => ({
-              id: member.user._id,
-              role: teamRole(member),
-              user: member.user,
-              fallback: member.user.name,
-              color: member.owns.length > 0 ? colors.peach : colors.sky,
-              tag:
-                member.owns.length > 0
-                  ? plural(member.owns.length, "task")
-                  : `Reviews ${member.reviews.length}`,
-              progress: member.owns.length > 0 ? member.progress.percent : undefined,
-              hint: "Shows their work on this feature",
-              onPress: () =>
-                router.push({
-                  pathname: "/features/[featureId]/people/[userId]",
-                  params: { featureId: feature._id, userId: member.user._id },
-                }),
-            }))}
-          />
+          <Section title="People" aside={String(team.length)}>
+            <LineList
+              lines={team.map((member) => ({
+                key: member.user._id,
+                name: member.user.name,
+                title: member.user.name,
+                detail: teamRole(member),
+                aside:
+                  member.owns.length > 0
+                    ? plural(member.owns.length, "task")
+                    : plural(member.reviews.length, "review"),
+                onPress: () =>
+                  router.push({
+                    pathname: "/features/[featureId]/people/[userId]",
+                    params: { featureId: feature._id, userId: member.user._id },
+                  }),
+              }))}
+              shown={3}
+              empty=""
+            />
+          </Section>
         ) : null}
 
-        <View style={{ gap: 12 * s }}>
-          <SectionTitle s={s} title="Tasks" count={tasks.length} />
-          {tasks.length === 0 ? (
-            <Text
-              style={{
-                fontFamily: fonts.medium,
-                fontSize: 15,
-                color: c.muted,
-                paddingHorizontal: 4,
-              }}
-            >
-              {feature.status === "shipped"
-                ? "No tasks."
-                : isAdmin
-                  ? "No tasks yet. Add the first with “Add task”."
-                  : "No tasks yet. Suggest one with “Propose a task”."}
-            </Text>
-          ) : (
-            tasks.map((task) => (
-              <TaskRow
-                key={task._id}
-                task={task}
-                now={now}
-                showProgress
-                onPress={() => openTask(task._id)}
-              />
-            ))
-          )}
-        </View>
-
-        {proposals.length > 0 ? (
-          <View style={{ gap: 12 * s }}>
-            <SectionTitle s={s} title="Waiting for approval" count={proposals.length} />
-            {proposals.map((task) => (
-              <TaskRow key={task._id} task={task} now={now} onPress={() => openTask(task._id)} />
-            ))}
-          </View>
+        {feature.description !== "" ? (
+          <Section title="What is it?">
+            <LongText text={feature.description} />
+          </Section>
+        ) : null}
+        {feature.expectedResult !== "" ? (
+          <Section title="Done when">
+            <LongText text={feature.expectedResult} />
+          </Section>
         ) : null}
 
-        {isAdmin && feature.status === "internal_testing" ? (
-          <PillButton label="Mark as live" onPress={() => setShipping(true)} />
-        ) : null}
-        {shipping ? (
-          <ShipSheet
-            featureId={feature._id}
-            title={feature.title}
-            onClose={() => setShipping(false)}
-          />
-        ) : null}
-        {isAdmin ? (
-          canAddWork ? (
-            <PillRow>
-              <PillButton label="Edit feature" variant="secondary" onPress={edit} />
-              <PillButton label="Add task" onPress={newTask} />
-            </PillRow>
-          ) : (
-            <PillRow>
-              <PillButton label="Edit feature" variant="secondary" onPress={edit} />
-            </PillRow>
-          )
-        ) : canAddWork ? (
-          <PillRow>
-            <PillButton label="Propose a task" onPress={newTask} />
-          </PillRow>
-        ) : null}
+        <Section title="Details">
+          <Fact label="Stage" value={FEATURE_STATUS_LABELS[feature.status]} isFirst />
+          <Fact label="Planned by" value={createdBy?.name ?? "An admin"} />
+          {feature.sourceNote !== "" ? <Fact label="Agreed at" value={feature.sourceNote} /> : null}
+        </Section>
       </View>
+      {shipping ? (
+        <ShipSheet
+          featureId={feature._id}
+          title={feature.title}
+          onClose={() => setShipping(false)}
+        />
+      ) : null}
     </DetailPage>
   );
 }

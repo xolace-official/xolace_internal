@@ -46,8 +46,8 @@ export function featureTeam(tasks: readonly TaskView[]): TeamMember[] {
     );
 }
 
-/** "Owner", "Peer reviewer" or "Owner · Reviewer". */
+/** "Owner", "Reviewer" or "Owner, reviewer". */
 export function teamRole(member: TeamMember): string {
-  if (member.owns.length > 0 && member.reviews.length > 0) return "Owner · Reviewer";
-  return member.owns.length > 0 ? "Owner" : "Peer reviewer";
+  if (member.owns.length > 0 && member.reviews.length > 0) return "Owner, reviewer";
+  return member.owns.length > 0 ? "Owner" : "Reviewer";
 }

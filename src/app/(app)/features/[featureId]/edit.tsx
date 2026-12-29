@@ -1,6 +1,5 @@
 import { useMutation, useQuery } from "convex/react";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { Spinner } from "heroui-native";
 import type { JSX } from "react";
 
 import { api } from "@convex/_generated/api";
@@ -12,6 +11,7 @@ import { AdminOnly } from "@/components/planning/admin-only";
 import { useToast } from "@/components/ui/toast";
 import { FeatureForm } from "@/components/planning/feature-form";
 import { NotFound } from "@/components/planning/not-found";
+import { FormSkeleton } from "@/components/ui/skeleton";
 
 export default function EditFeatureScreen(): JSX.Element {
   const { featureId } = useLocalSearchParams<{ featureId: Id<"features"> }>();
@@ -22,8 +22,8 @@ export default function EditFeatureScreen(): JSX.Element {
 
   if (data === undefined) {
     return (
-      <Screen withHeader dialogTitle="Edit feature">
-        <Spinner />
+      <Screen isForm title="Edit feature">
+        <FormSkeleton />
       </Screen>
     );
   }
@@ -33,7 +33,7 @@ export default function EditFeatureScreen(): JSX.Element {
   return (
     <AdminOnly>
       <FeatureForm
-        dialogTitle="Edit feature"
+        title="Edit feature"
         initial={{
           title: feature.title,
           description: feature.description,
