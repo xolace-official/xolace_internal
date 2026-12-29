@@ -19,7 +19,7 @@ export const add = mutation({
     const user = await requireUser(ctx);
     const task = await requireTask(ctx, taskId);
     if (task.status === "declined") {
-      throw appError("INVALID_ARGUMENT", "This proposal was declined, so it's closed.");
+      throw appError("INVALID_ARGUMENT", "This idea was declined, so it's closed.");
     }
     const text = cleanText(body, "Comment", { required: true, max: LIMITS.comment });
     const commentId = await ctx.db.insert("comments", { taskId, authorId: user._id, body: text });

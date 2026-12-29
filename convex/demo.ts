@@ -9,6 +9,7 @@ import { DAY_MS, endOfDayGmt, isWeekendDate, toDateOnly } from "./lib/dates";
 import { appError } from "./lib/errors";
 import { rollUpFeature } from "./lib/reviews";
 import { getUserSetting } from "./lib/settings";
+import { movePointsOfTask } from "./lib/talks";
 import {
   roleValidator,
   type FeatureStatus,
@@ -703,6 +704,8 @@ export const clear = internalMutation({
           .withIndex("by_taskId", (q) => q.eq("taskId", task._id))
           .take(500);
         for (const review of reviews) await ctx.db.delete("verifications", review._id);
+        // A point from a talk isn't lost with the task it became: it's open again.
+        await movePointsOfTask(ctx, task._id, "open");
         await ctx.db.delete("tasks", task._id);
       }
       await ctx.db.delete("features", feature._id);

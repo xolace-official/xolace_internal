@@ -176,7 +176,7 @@ export const markShipped = mutation({
         "INVALID_ARGUMENT",
         feature.status === "shipped"
           ? "This feature has already shipped."
-          : "A feature goes live once every task in it is verified (Internal testing)."
+          : "A feature goes live once every task in it is done."
       );
     }
     const proposals = await ctx.db
@@ -188,7 +188,7 @@ export const markShipped = mutation({
     if (proposals.length > 0) {
       throw appError(
         "INVALID_ARGUMENT",
-        `Decide the ${proposals.length === 1 ? "proposal" : `${proposals.length} proposals`} waiting on this feature first: a shipped feature takes no new work.`
+        `Decide the ${proposals.length === 1 ? "idea" : `${proposals.length} ideas`} waiting on this feature first: a shipped feature takes no new work.`
       );
     }
     await ctx.db.patch("features", featureId, { status: "shipped" });

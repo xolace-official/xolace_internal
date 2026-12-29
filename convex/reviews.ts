@@ -17,6 +17,7 @@ import {
   rollUpFeature,
 } from "./lib/reviews";
 import { REVIEW_LIMITS } from "./lib/constants";
+import { movePointsOfTask } from "./lib/talks";
 import { cleanText, isLiveTask, requireFeature, requireTask } from "./lib/tasks";
 import { verificationDecisionValidator } from "./lib/validators";
 import {
@@ -101,7 +102,7 @@ async function closeExtensionRequests(
     .withIndex("by_taskId_and_status", (q) => q.eq("taskId", task._id).eq("status", "pending"))
     .take(10);
   for (const request of open) {
-    const note = "The task was verified.";
+    const note = "The task is done.";
     await ctx.db.patch("extensionRequests", request._id, {
       status: "withdrawn",
       reviewerId: verifierId,
@@ -128,14 +129,14 @@ export const requestPeerReview = mutation({
     const user = await requireUser(ctx);
     const task = await requireOwnersLiveTask(ctx, args.taskId, user._id);
     if (task.kind !== "code" || task.peerReviewerId === undefined) {
-      throw appError("INVALID_ARGUMENT", "Only code tasks go to a peer reviewer.");
+      throw appError("INVALID_ARGUMENT", "Only code tasks get a code review.");
     }
     if (!isReady(task.status)) {
       throw appError(
         "INVALID_ARGUMENT",
         task.status === "blocked"
           ? "Unblock the task before asking for a review."
-          : "This task is already with its reviewer, or verified."
+          : "This task is being checked or already done."
       );
     }
     await requireOpenFeature(ctx, task);
@@ -143,7 +144,7 @@ export const requestPeerReview = mutation({
     if (reviewer === null || !reviewer.isActive) {
       throw appError(
         "INVALID_ARGUMENT",
-        "The peer reviewer has been deactivated. Ask an admin to choose another."
+        "The person reviewing the code has been deactivated. Ask an admin to choose someone else."
       );
     }
     const rows = await loadReviews(ctx, task._id);
@@ -173,6 +174,7 @@ export const requestPeerReview = mutation({
       ctx,
       [task.peerReviewerId],
       {
+        kind: "to_check",
         title: "Review requested",
         body: `${firstName(user)} asked you to review ${clip(task.title)}.`,
         url: taskUrl(task._id),
@@ -201,10 +203,10 @@ export const decidePeerReview = mutation({
       (row) => row.stage === "peer_review" && isPending(row)
     );
     if (pending === undefined || task.status !== "in_peer_review") {
-      throw appError("INVALID_ARGUMENT", "There's no peer review waiting on this task.");
+      throw appError("INVALID_ARGUMENT", "There's no code review waiting on this task.");
     }
     if (task.peerReviewerId !== user._id || task.ownerId === user._id) {
-      throw appError("FORBIDDEN", "Only the task's peer reviewer can decide this.");
+      throw appError("FORBIDDEN", "Only the person reviewing the code can decide this.");
     }
     const changes = args.decision === "changes_requested";
     const note = cleanNote(args.note, changes ? "What needs changing" : "Note", changes);
@@ -232,13 +234,15 @@ export const decidePeerReview = mutation({
       [task.ownerId],
       changes
         ? {
+            kind: "tasks",
             title: "Changes asked for",
             body: `${firstName(user)} sent ${clip(task.title)} back: ${clip(note, 100)}`,
             url: taskUrl(task._id),
           }
         : {
+            kind: "tasks",
             title: "Code approved",
-            body: `${firstName(user)} approved ${clip(task.title)}. Submit it for verification.`,
+            body: `${firstName(user)} approved ${clip(task.title)}. Send it to be checked.`,
             url: taskUrl(task._id),
           },
       { except: user._id }
@@ -263,8 +267,8 @@ export const submit = mutation({
       throw appError(
         "INVALID_ARGUMENT",
         task.status === "blocked"
-          ? "Unblock the task before submitting it."
-          : "This task is already with its reviewer, or verified."
+          ? "Unblock the task before you send it to be checked."
+          : "This task is being checked or already done."
       );
     }
     await requireOpenFeature(ctx, task);
@@ -273,13 +277,13 @@ export const submit = mutation({
     if (task.kind === "code" && !hasCurrentPeerApproval(rows, task)) {
       throw appError(
         "INVALID_ARGUMENT",
-        "A code task needs its peer reviewer's approval before it's submitted."
+        "Get the code reviewed before you send this to be checked."
       );
     }
     if (!(await (await loadDeciders(ctx)).hasDecider(task))) {
       throw appError(
         "INVALID_ARGUMENT",
-        "Nobody can verify this task yet: set the admin task reviewer in Team rules, or add another admin."
+        "Nobody can check this task yet: an admin needs to choose who checks an admin's work in Team rules, or add another admin."
       );
     }
     const note = cleanNote(args.note, "Note", true);
@@ -307,8 +311,9 @@ export const submit = mutation({
       ctx,
       await (await loadDeciders(ctx)).decidersOf(task),
       {
-        title: "Ready to verify",
-        body: `${firstName(user)} submitted ${clip(task.title)}.`,
+        kind: "to_check",
+        title: "Ready to check",
+        body: `${firstName(user)} finished ${clip(task.title)}. Check it.`,
         url: taskUrl(task._id),
       },
       { except: user._id }
@@ -336,22 +341,22 @@ export const verify = mutation({
       (row) => row.stage === "verification" && isPending(row)
     );
     if (pending === undefined || task.status !== "submitted") {
-      throw appError("INVALID_ARGUMENT", "This task isn't waiting to be verified.");
+      throw appError("INVALID_ARGUMENT", "This task isn't waiting to be checked.");
     }
     if (!(await (await loadDeciders(ctx)).canDecide(user, task))) {
       throw appError(
         "FORBIDDEN",
-        "Only an admin verifies this (for an admin's own task, the admin task reviewer), and never their own work."
+        "Only an admin can check this (or whoever checks an admin's work), and never their own task."
       );
     }
     if (args.criteriaMet.length !== task.acceptanceCriteria.length) {
-      throw appError("INVALID_ARGUMENT", "Check each acceptance criterion.");
+      throw appError("INVALID_ARGUMENT", "Say for each line whether it's done.");
     }
     const changes = args.decision === "changes_requested";
     if (!changes && args.criteriaMet.some((met) => !met)) {
       throw appError(
         "INVALID_ARGUMENT",
-        "Every acceptance criterion has to be met to verify it. Otherwise, ask for changes."
+        "Everything it needs has to be done to approve it. Otherwise, ask for changes."
       );
     }
     const note = cleanNote(args.note, changes ? "What needs changing" : "Note", changes);
@@ -370,6 +375,7 @@ export const verify = mutation({
     else {
       await setStatus(ctx, task, { status: "verified", verifiedAt: now, progress: 100 });
       await closeExtensionRequests(ctx, task, user._id);
+      await movePointsOfTask(ctx, task._id, "done");
     }
     await logActivity(ctx, {
       actorId: user._id,
@@ -390,13 +396,15 @@ export const verify = mutation({
       [task.ownerId],
       changes
         ? {
+            kind: "tasks",
             title: "Changes asked for",
             body: `${firstName(user)} asked for changes on ${clip(task.title)}: ${clip(note, 100)}`,
             url: taskUrl(task._id),
           }
         : {
-            title: "Task verified",
-            body: `${firstName(user)} verified ${clip(task.title)}. It's done.`,
+            kind: "tasks",
+            title: "Task done",
+            body: `${firstName(user)} checked ${clip(task.title)}. It's done.`,
             url: taskUrl(task._id),
           },
       { except: user._id }
@@ -446,7 +454,7 @@ export const withdraw = mutation({
         task.ownerId === user._id ? "INVALID_ARGUMENT" : "FORBIDDEN",
         task.ownerId === user._id
           ? `This task's requests have been taken back ${REVIEW_LIMITS.takeBacksPerTask} times, the most there can be: this one waits for its reviewer's decision.`
-          : "Only the task's owner can take it back (or an admin, when the peer reviewer has left)."
+          : "Only the task's owner can take it back (or an admin, when the reviewer has left)."
       );
     }
     await ctx.db.patch("verifications", pending._id, { withdrawnAt: Date.now() });
@@ -533,7 +541,7 @@ const waitingItemValidator = v.object({
 
 /**
  * What's waiting on the signed-in user: peer reviews of tasks they review, and submissions they
- * can verify (My Tasks, the Admin tab). Oldest first.
+ * can verify (Tasks, To check). Oldest first.
  */
 export const waiting = query({
   args: {},

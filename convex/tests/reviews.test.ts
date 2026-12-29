@@ -512,7 +512,7 @@ describe("peer review, submission and verification", () => {
       coo.asUser.mutation(api.features.markShipped, { featureId }),
       "INVALID_ARGUMENT"
     );
-    expect(refused?.message).toContain("proposal");
+    expect(refused?.message).toContain("idea");
     await coo.asUser.mutation(api.tasks.declineProposal, { taskId: proposal, reason: "Later." });
     await coo.asUser.mutation(api.features.markShipped, { featureId });
     expect(await featureStatus(t, featureId)).toBe("shipped");
@@ -640,7 +640,7 @@ describe("peer review, submission and verification", () => {
     expect(closed).toMatchObject({
       actorId: coo.userId,
       taskId,
-      after: { status: "withdrawn", note: "The task was verified." },
+      after: { status: "withdrawn", note: "The task is done." },
     });
   });
 

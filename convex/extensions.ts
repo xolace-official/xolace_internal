@@ -54,7 +54,7 @@ export const request = mutation({
     if (!isOwnerWorking(task.status)) {
       throw appError(
         "INVALID_ARGUMENT",
-        "This task is with its reviewer or already verified, so its deadline can't be extended."
+        "This task is being checked or already done, so its deadline can't move."
       );
     }
     const feature = await requireFeature(ctx, task.featureId);
@@ -72,7 +72,7 @@ export const request = mutation({
     if (!(await deciders.hasDecider(task))) {
       throw appError(
         "INVALID_ARGUMENT",
-        "Nobody can decide this yet: an admin needs to choose an admin task reviewer (someone other than you) in Team rules."
+        "Nobody can decide this yet: an admin needs to choose who checks an admin's work (someone other than you) in Team rules."
       );
     }
     const windowValue = await getSettingValue(ctx, "extensionLateWindowHours");
@@ -116,6 +116,7 @@ export const request = mutation({
       ctx,
       await deciders.decidersOf(task),
       {
+        kind: "to_check",
         title: "More time asked for",
         body: `${firstName(user)} asked for more time on ${clip(task.title)}: until ${formatDeadline(requestedDeadline, now)}.`,
         url: taskUrl(taskId),
@@ -150,8 +151,8 @@ export const decide = mutation({
       throw appError(
         "FORBIDDEN",
         task.ownerId === user._id
-          ? "You can't decide on your own extension."
-          : "Only the person who decides this task's extensions can do this."
+          ? "You can't decide on your own request."
+          : "Only the person who decides this task's requests for more time can do this."
       );
     }
     const decisionNote = cleanText(note ?? "", "Reason", {
@@ -180,6 +181,7 @@ export const decide = mutation({
         ctx,
         [request.requestedBy],
         {
+          kind: "tasks",
           title: "More time declined",
           body: `${clip(task.title)}: ${clip(decisionNote, 100)}`,
           url: taskUrl(task._id),
@@ -198,7 +200,7 @@ export const decide = mutation({
     if (!isOwnerWorking(task.status)) {
       throw appError(
         "INVALID_ARGUMENT",
-        "This task is with its reviewer or already verified, so its deadline is fixed. Decline the request instead."
+        "This task is being checked or already done, so its deadline is fixed. Decline the request instead."
       );
     }
     const feature = await requireFeature(ctx, task.featureId);
@@ -276,6 +278,7 @@ export const decide = mutation({
       ctx,
       [request.requestedBy],
       {
+        kind: "tasks",
         title: "More time approved",
         body: `${clip(task.title)} is now due ${formatDeadline(request.requestedDeadline, now)}${late ? " (it counts as late)" : ""}.`,
         url: taskUrl(task._id),
@@ -295,7 +298,7 @@ export const withdraw = mutation({
     const request = await ctx.db.get("extensionRequests", requestId);
     if (request === null) throw appError("NOT_FOUND", "That request doesn't exist.");
     if (request.requestedBy !== user._id) {
-      throw appError("FORBIDDEN", "Only the person who asked can withdraw a request.");
+      throw appError("FORBIDDEN", "Only the person who asked can take a request back.");
     }
     if (request.status !== "pending") {
       throw appError("CONFLICT", "This request has already been decided.");
@@ -349,7 +352,7 @@ export const forTask = query({
 
 /**
  * Every request waiting for a decision (everyone sees everything), oldest first, with its task
- * and feature, and whether the caller is the one to decide it (the Admin tab and My Tasks list
+ * and feature, and whether the caller is the one to decide it (Tasks, To check, lists
  * those; the Board's waiting page lists them all).
  */
 export const pending = query({

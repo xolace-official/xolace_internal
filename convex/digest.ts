@@ -15,7 +15,7 @@ import { isOwnerWorking } from "./lib/validators";
  * something to say: their tasks due in the next 48 hours and their overdue ones (only those still
  * in their hands), everything waiting on them (peer reviews, tasks to verify, requests for more
  * time they decide, and proposals for admins), and whether their last weekday's log is missing
- * (Monday checks Friday). The reminder goes on weekdays to anyone whose log for today isn't in.
+ * (Monday checks Friday). It also counts what a talk left for them that nobody has dealt with. The reminder goes on weekdays to anyone whose log for today isn't in.
  * Neither changes data, so neither writes an activity entry.
  */
 
@@ -106,10 +106,18 @@ async function digestLines(
   }
   const waitingParts = [
     reviews.length + toVerify > 0 ? plural(reviews.length + toVerify, "review") : null,
-    requests > 0 ? plural(requests, "request") : null,
-    isAdmin(user) && waiting.proposals > 0 ? plural(waiting.proposals, "proposal") : null,
+    requests > 0 ? plural(requests, "time request") : null,
+    isAdmin(user) && waiting.proposals > 0 ? plural(waiting.proposals, "idea") : null,
   ].filter((part) => part !== null);
   if (waitingParts.length > 0) lines.push(`waiting on you: ${waitingParts.join(", ")}`);
+
+  const fromTalks = (
+    await ctx.db
+      .query("talkPoints")
+      .withIndex("by_forUserId_and_status", (q) => q.eq("forUserId", user._id).eq("status", "open"))
+      .take(100)
+  ).length;
+  if (fromTalks > 0) lines.push(`${plural(fromTalks, "thing")} from talks for you`);
 
   // On weekdays: the last weekday's log, from the day after they joined (their join day never
   // counts).
@@ -159,6 +167,7 @@ export const hourly = internalMutation({
         if (lines.length === 0) continue;
         const body = lines.join(" · ");
         await queuePush(ctx, [user], {
+          kind: "summary",
           title: "Your day on Cadence",
           body: body.charAt(0).toUpperCase() + body.slice(1),
           url: "/my-tasks",
@@ -175,6 +184,7 @@ export const hourly = internalMutation({
         // Not on the day they joined (it never counts), nor once today's log is in.
         if (toDateOnly(user._creationTime) >= today || (await hasLog(ctx, user, today))) continue;
         await queuePush(ctx, [user], {
+          kind: "log_reminder",
           title: "Daily log",
           body: "Your log for today isn't in yet. It locks at midnight.",
           url: "/logs/write",

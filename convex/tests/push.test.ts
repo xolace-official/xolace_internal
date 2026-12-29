@@ -152,8 +152,8 @@ describe("who gets a push", () => {
       [token("ceo"), "Review requested"],
       [token("cto"), "Code approved"],
       // A member's task: the admins verify.
-      [token("coo"), "Ready to verify"],
-      [token("cmo"), "Ready to verify"],
+      [token("coo"), "Ready to check"],
+      [token("cmo"), "Ready to check"],
       [token("cto"), "Changes asked for"],
     ]);
   });
@@ -174,7 +174,7 @@ describe("who gets a push", () => {
     expect(await queued(t)).toEqual([]);
     await coo.asUser.mutation(api.reviews.submit, { taskId, note: "Done." });
     expect((await queued(t)).map((m) => [m.to, m.title])).toEqual([
-      [token("ceo"), "Ready to verify"],
+      [token("ceo"), "Ready to check"],
     ]);
     expect(cmo.userId).toBeDefined();
   });
@@ -190,13 +190,13 @@ describe("who gets a push", () => {
       priority: "low",
     });
     expect((await queued(t)).map((m) => [m.to, m.title])).toEqual([
-      [token("coo"), "New proposal"],
-      [token("cmo"), "New proposal"],
+      [token("coo"), "New idea"],
+      [token("cmo"), "New idea"],
     ]);
     await coo.asUser.mutation(api.tasks.declineProposal, { taskId: proposal, reason: "Later." });
     expect((await queued(t)).at(-1)).toMatchObject({
       to: token("cto"),
-      title: "Proposal declined",
+      title: "Idea declined",
     });
 
     const taskId = await coo.asUser.mutation(api.tasks.create, {
