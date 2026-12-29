@@ -19,14 +19,12 @@ stand until the team changes them.
 ## Stack
 
 - **App:** Expo SDK 58 (React Native 0.88, React 19.3), TypeScript strict, Expo Router (routes in
-  `src/app`). One codebase for iOS and web.
-- **UI:** HeroUI Native components + Uniwind (Tailwind v4 classes via `className`). HeroUI Native
-  is officially "not recommended for web"; check every new screen on web too. **Two themes:**
-  black and a warm off-white (`#FEFAF3`), following the phone's dark/light setting
-  (`src/global.css`). Bespoke screens (sign-in, Board, detail pages) use RN primitives + the
-  shared kit in `src/components/ui/`.
-- **Graphics:** `@shopify/react-native-skia` for the welcome dot animation on iOS (Skia is in Expo
-  Go); the web build uses a plain 2D canvas instead (`*.web.tsx`) to avoid Skia's WebAssembly.
+  `src/app`). **Phones only: iOS and Android, no website** (the team's call, Dec 2026). It has to run in
+  **Expo Go**, so no package with native code that Expo Go doesn't already have.
+- **UI:** the shared kit in `src/components/ui/` on React Native primitives, with Uniwind (Tailwind v4
+  classes via `className`) and HeroUI Native's theme. **Two themes:** black and a warm off-white
+  (`#FEFAF3`), System, Light or Dark (`src/global.css`).
+- **Graphics:** `@shopify/react-native-skia` for the welcome dot animation (Skia is in Expo Go).
 - **Backend:** Convex (database, functions, auth, crons). Convex Auth 0.0.101 with the
   Password provider. Never go below 0.0.99 (earlier versions have critical advisories). Stay on
   0.0.x: 2.0 is out, but moving to it is a migration for the team to decide on.
@@ -38,184 +36,22 @@ stand until the team changes them.
 ```
 src/app/                 Expo Router routes
   _layout.tsx            Providers, offline banner, auth gate (Stack.Protected)
-  (auth)/                welcome → sign-in / sign-up / reset-password (Forgot password?: email,
-                         an admin's reset code, a new password) (signed-out only)
-  (app)/_layout.tsx      Stack: loads the user, then (tabs) + pages + modal forms
-  (app)/(tabs)/          Tabs: Board (index), My Tasks, Logs, Settings, Admin (admins only)
-  (app)/settings/        Pages under Settings: account (profile + sign out), people/index (the
-                         team grid, invites waiting, deactivated; person cards), people/invite
-                         (modal: invite with a live ticket, then the code to share), team-rules
-                         (the team's settings; admins change each in a SaveSheet)
-  (app)/features/        new (modal), [featureId]/index (page), [featureId]/edit (modal),
-                         [featureId]/people/[userId] (one person's work on the feature)
-  (app)/tasks/           new (modal: admin creates / member proposes), [taskId]/index (page),
-                         [taskId]/edit (modal: edit a live task, or approve a proposal)
-  (app)/board/[view].tsx The Board's tile pages: due-this-week, overdue, waiting
-  (app)/activity.tsx     The team's activity (from the Board's red hero tile), by day, by person
-  (app)/logs/            write (modal: today's log, write or edit), [userId] (a person's logs);
-                         the Logs tab itself is (tabs)/logs.tsx
-src/components/          Shared UI (Screen, OfflineBanner, ErrorScreen (the signed-in
-                         area's error boundary), ...)
-  ui/                    The shared kit, used across screens: theme.ts (usePageColors: the
-                         theme's page colours; `colors`: sticker palette; fonts, FONT_FILES,
-                         STATUS_COLORS), pill-button.tsx (PillButton, PillRow), page-header.tsx
-                         (PageHeader with an optional action, RoundButton), detail-page.tsx
-                         (DetailPage, usePageSize, useGoBack), panel.tsx (Panel, SectionTitle),
-                         task-row.tsx (TaskRow,
-                         StatusPill, FeatureStatusPill), progress-bar.tsx, sym.tsx (SF Symbol /
-                         Material icon), sheet.tsx (Sheet: every overlay card; SheetScrollView,
-                         SheetNoSwipe, useSheet), toast.tsx (ToastProvider in the root layout,
-                         useToast: "it worked" after a save), save-sheet.tsx (SaveSheet: fields,
-                         then Save),
-                         action-sheet.tsx (ActionSheet), use-sheet-actions.ts
-                         (confirm-in-sheet), role-pill.tsx (RolePill), save-button.tsx
-                         (SaveButton, after the project lead's "Download buttons" video: words roll Save
-                         → Saving → Saved, the arrow collapses, liquid fills the disc, a check
-                         draws; Skia + Reanimated; .web.tsx = SVG + GSAP; shapes in
-                         save-button-shapes.ts; onDone at the latest 2.5 s after the save)
-  settings/              The Settings tab: ClayRelightSettings.tsx (Native Cook's "Clay Relight
-                         Settings": a Skia ray-marched clay scene relit from noon to night by the
-                         Dark mode switch, crs-hero-shader.ts / crs-icon-shader.ts / crs-motion.ts /
-                         crs-theme.ts; .web.tsx = flat version without Skia), use-settings-rows.ts,
-                         use-sign-out.ts (signing out; phone and website)
-  people/                The People page (use-people-page.tsx: its data, actions and sheets, shared
-                         by the phone's page and the website's): team-grid.tsx, list-row.tsx, avatar.tsx (pastel
-                         initials), person-card.tsx (the editorial card, in a Sheet),
-                         stickers.tsx (SVG stickers + pen marks), person-actions.ts /
-                         invite-actions.ts (what an admin can do, mirroring the server's rules),
-                         invite-form.tsx + invite-ticket.tsx, reset-code-sheet.tsx (a reset code
-                         just issued, shown once, with Share / Copy)
-  team-rules/            Team rules: rules.ts (labels, "HH:mm" ↔ Date, who the reviewer is),
-                         use-team-rules.tsx (the rules, the reviewer in words, the sheet that
-                         changes one; phone and website),
-                         rule-row.tsx,
-                         rule-sheets.tsx (TimeRuleSheet, ReviewerSheet, LateWindowSheet; the time
-                         sheet is also opened from the Settings rows), hour-picker.tsx (a team
-                         time on the hour: a grid of the 24 hours, phone and web alike)
-  auth/                  Signed-out UI: DotField (dots that spell "cadence"; dot-field.tsx = Skia,
-                         dot-field.web.tsx = canvas, math in dot-formations.ts), DotWordmark,
-                         AuthTextField, AuthFormScreen
-  planning/              Forms: OptionPicker (a select in a Sheet), ChoiceChips, CriteriaEditor,
-                         DateField (iOS: calendar in a Sheet with Done; .web.tsx = browser date
-                         input), FeatureForm, TaskForm, useUnsavedGuard ("Discard changes?"),
-                         HeaderCancel, AdminOnly, FormError, NotFound
-  board/                 The Board's bento (after Native Cook's "Paddock Widget Bento"):
-                         board-theme.ts (sizes in points on a 402-wide screen, ×s), pit-stop.ts
-                         (the fling-out/slam-back motion, worklets), bento.tsx, bento-tile.tsx,
-                         board-stats.ts, board-lists.ts (the tile pages' data), feature-feed.tsx
-  feature/               The feature and person pages: feature-team.ts (who's on a feature),
-                         person-work.tsx (summary card, task card with criteria), ship-sheet.tsx
-                         (Mark as live: asks first, then features.markShipped)
-  task/                  The task page's parts: holo-card.tsx (Skia: the tilting status card, after Native
-                         Cook's "Holo Cash Card"; .web.tsx = still SVG; holo-shared.ts),
-                         countdown-card.tsx + odometer.tsx (rolling digits), people-cards.tsx,
-                         task-panels.tsx, criteria-list.tsx, task-actions.tsx (admin's +
-                         OwnerActions), update-sheet.tsx + progress-slider.tsx (the owner's
-                         update; the drag bar), extension-sheet.tsx (ask for more time),
-                         extension-panel.tsx (a waiting request; the decider's buttons,
-                         Withdraw for the asker), use-extension-decision.ts and
-                         use-review-decision.ts (the decisions' logic, shared with the website's
-                         cards so they can't drift), deciders.ts (who decides, in words),
-                         review-sheet.tsx (the owner's Ask for a peer review / Submit for
-                         verification: note + link), review-panel.tsx (the review card: a
-                         waiting review with the reviewer's or verifier's buttons and criteria
-                         to tick, Take it back (asks first); changes asked for; code approved;
-                         verified, with the proof accepted),
-                         verifiers.ts (who verifies, in words),
-                         task-history.tsx (the task's history + comment box),
-                         task-dates.ts (countdown maths), task-theme.ts (holo words),
-                         task-symbols.ts, use-task-state.ts (useTaskData + taskFacts: what a
-                         task page loads and what the user can do; shared by the phone page
-                         and the website's panel)
-  logs/                  Daily logs (Phase 5), shared by phone and website: log-days.ts (today,
-                         the week's dates, useTeamWeek (7 `day` queries), markFor: logged /
-                         missed / open / future / off), mark-colors.ts, use-history.ts (a
-                         person's history in 4-week windows), log-form.tsx (the form modal);
-                         the phone's: phone-logs.tsx (the tab), phone-person-logs.tsx,
-                         phone-parts.tsx (LogBody, WeekPills, MarkPill, PersonDayRow)
-  activity/              describe.ts (an activity entry as a sentence; timeAgo), activity-row.tsx
-                         (one entry: avatar, sentence, comment bubble or quote),
-                         use-activity-seen.ts (useActivitySince: when you last looked, frozen as the
-                         page opens; moves the bookmark on open and close); the task folder's
-                         extension-row.tsx lists waiting requests (Admin, My Tasks, waiting page)
-  web/                   The website layout (a browser window ≥ 1000 px wide: `useIsDesktop`,
-                         src/lib/use-desktop.ts): web-theme.ts (type sizes, sidebar widths, sticky),
-                         sidebar.web.tsx (replaces the tab bar; an icon strip that slides open
-                         over the page on hover or focus, GSAP; sidebar.tsx is the app's empty
-                         stub), liquid-button.web.tsx
-                         (the "liquid arrow" Open button: SVG goo filter + GSAP; .tsx = plain
-                         fallback), motion.web.ts (useHoverLift, useTweenTo, useGrowIn,
-                         usePressScale, useEnterFrom, usePulse, useShake, useInert, playOut, useWebReducedMotion; motion.ts
-                         = no-ops), page.tsx (WebPage, Breadcrumb, ActionButton, SlidingTabs: one
-                         segmented capsule (`stretch` fills the row), separate `pills`, or an
-                         `underline` row with icons),
-                         task-table.tsx (TaskTable), feature/web-feature.tsx (the computer's
-                         feature page), person/ (one person's work on a feature, after the
-                         Crextio, Polysure and AIZCRM pins: web-person.tsx, person-data.ts (the
-                         work split, deadlines in order, the ring's countdown, the timeline's
-                         span, what's left to deliver, how a review stands, the week of logs),
-                         person-header.tsx (name, pills, big numbers, the glow), person-card.tsx,
-                         person-parts.tsx (PanelCard, CardTitle, RoundButton), progress-card.tsx
-                         (ProgressCard, NextDeadlineCard: the ring), task-cards.tsx,
-                         deadlines-card.tsx (the timeline), deliver-card.tsx, reviewing-cards.tsx,
-                         week-card.tsx), task/ (the task's side panel: web-task.tsx; its cards,
-                         after the Task Management and GetDone pins: card-parts.tsx (TaskCard,
-                         CardHead, QuoteBox, ProofChip, CriteriaRows, CriteriaProgress,
-                         WideButton, NoteField…), task-notice.tsx, review-card.tsx,
-                         extension-card.tsx, history-card.tsx (the progress chart, comments)),
-                         logs/ (the computer's Logs page and a person's logs, after the
-                         Tasktally pin: web-logs.tsx, web-person-logs.tsx (the same design for
-                         one person), logs-data.ts (the member column, the feed's days for the
-                         team or one person, tab counts), logs-controls.tsx (SearchField,
-                         FilterMenu, WeekSwitch, FeedBar), logs-team-card.tsx (the "Daily
-                         logs" column: tick people, or switch person), logs-feed.tsx
-                         (YourDayCard, FeedDayGroup), person-logs-data.ts (week names, search
-                         matching), log-parts.tsx (a log's card, task tiles)), my-tasks/ (the computer's My
-                         Tasks, after the Filko, VOXIE and calendar.me pins: web-my-tasks.tsx,
-                         my-tasks-data.ts (the headline, up next, waiting items, filters, calendar
-                         maths), my-tasks-hero.tsx, waiting-cards.tsx, assigned-list.tsx,
-                         deadline-calendar.tsx, my-proposals.tsx, working-on-bar.tsx), admin/
-                         (the computer's Admin, after the PulseTrack, Crextio and Salesforce pins:
-                         web-admin.tsx, admin-data.ts (the queue, work in flight, stages, going
-                         live), admin-header.tsx (title, numbers, the glow), work-in-flight.tsx,
-                         decision-queue.tsx, stage-funnel.tsx, going-live-card.tsx,
-                         admin-cards.tsx (your card, team rules)), activity/ (the computer's
-                         Activity, after the Tasktally and Activity Log pins: web-activity.tsx,
-                         activity-data.ts (markers, bursts, days, tags, what's new, what waits on
-                         you, people's load), people-column.tsx (PeopleColumn, PeopleChips),
-                         timeline.tsx (DayBlock, TimelineEntry, SinceLine)), board-lists/ (the
-                         computer's Board lists, from the Board's own Learnify pin:
-                         web-board-list.tsx, lists-data.ts (urgency order, how late, the next 7
-                         days, the spotlight, who has what), feature-group.tsx (a pastel card
-                         of task rows), side-cards.tsx (SpotlightCard, HowLateCard,
-                         NextDaysCard, WaitingKindsCard), list-cards.tsx (RequestCard,
-                         EmptyCard)), settings/ (the computer's Settings, People, Team rules and
-                         Account, from the phone's Clay Relight and People designs:
-                         settings-frame.tsx (WebSettingsFrame: the relit Dark mode card and the
-                         sections, or pills under 1180 px), relight-card.tsx, settings-parts.tsx,
-                         web-reminders.tsx, web-people.tsx, web-team-rules.tsx, web-account.tsx),
-                         use-hover.ts, board/ (the computer's Board, after the
-                         "Learnify" Pinterest dashboard: web-board.tsx, board-header.tsx (search),
-                         feature-card.tsx, coming-up-table.tsx, next-up-card.tsx, glance-card.tsx,
-                         board-filter.ts (owner/status/search filters, in the browser)), auth/
-                         (the signed-out pages on a computer, after the "Stated" login clip:
-                         web-auth.tsx (WebAuthScreen: the mark, the form, the entrance order, the
-                         loader while signing in), auth-parts.tsx (AuthField, GreenButton,
-                         PlainButton, SmallLink, TypedTitle), auth-mark.web.tsx (the dot "c" on a
-                         canvas: flies in once per tab, spins as the loader; auth-mark.tsx = the
-                         app's empty stand-in), auth-mark-shape.ts), not-found/ (any
-                         address that doesn't exist, after the "404 in space" picture:
-                         web-not-found.tsx (the words, the countdown back, Stay here),
-                         space.web.tsx (the sky: stars, the dotted planet, the lost dot) and
-                         dots-404.web.tsx (the dotted 404), each with an empty .tsx twin for the
-                         app, not-found-shape.ts)
-src/constants/           theme.ts (spacing/layout/type tokens), labels.ts (enum display labels)
-src/lib/                 Convex client, auth token storage, theme-preference (the Dark mode
-                         switch's choice, remembered per device), error messages, hooks (useNow, useDeviceFlag for
-                         per-device yes/no settings, useReduceTransparency, useAnnounce
-                         (read an error out with VoiceOver), useKeyboardShown, ...), push.tsx
-                         (PushRegistration: the phone's push token and opening a tapped push;
-                         forgetThisPhone on sign-out; .web.tsx = nothing)
+  (auth)/                welcome, sign-in → password; sign-up (email + code) → about-you (name +
+                         password); reset-password. What was typed is kept in auth/auth-draft.tsx
+  (app)/(tabs)/          Board (index), Tasks (my-tasks), Talks, Logs, Profile
+  (app)/features/ tasks/ talks/ logs/ board/ activity.tsx settings/   Pages and modal forms
+src/components/
+  ui/                    The kit. Pages: page, detail-page, section, line-list, see-all, tabs.
+                         Rows: list-row, tick, people-stack, progress-ring, progress-bar. Cards:
+                         sheet + sheet-header, save-sheet, action-sheet, confirm-dialog (yes or no),
+                         popup-menu, select-list. Loading: skeleton, pull-to-refresh, spinner.
+                         Buttons: pill-button (PillButton, PillRow, LinkButton), round-button.
+                         Also toast, note, sym (icons), theme.ts (usePageColors)
+  board/ task/ feature/ talks/ logs/ activity/ people/ team-rules/ settings/ auth/   Each screen's parts
+  planning/              Forms: field, option-picker, date-field, criteria-editor, password-field,
+                         task-form, feature-form, use-unsaved-guard, form-error, admin-only, not-found
+src/constants/           theme.ts (spacing, type and button tokens), labels.ts (the words for each enum)
+src/lib/                 Convex client, theme choice, errors, push, use-refresh, initials, hooks
 convex/                  Backend (deployed by `bunx convex dev`)
   schema.ts              All tables + indexes
   convex.config.ts       App config: typed deployment env vars (CADENCE_DEMO), read via `env`
@@ -347,6 +183,20 @@ Aliases: `@/…` → `src/…`, `@convex/…` → `convex/…` (e.g. `@convex/_g
   window saved on the request (`convex/lib/lateRule.ts`; `countsAsLate` never goes back to
   false). A change of owner closes any waiting request (status `withdrawn`). Members never see
   the email of a person a setting names before they joined (`hidePendingEmail`).
+- **Talks:** `convex/talks.ts` (`talks`, `talkPoints`, `talkMentions`). Anyone writes a talk down (today or
+  earlier) and settles a point; each point is for one person or everyone (`forUserId` unset). Status: `open`,
+  `task` (made with `tasks.create` / `tasks.propose` and `talkPointId`), `done` (that task was verified),
+  `decided` or `dropped` (both need a note; `reopen` brings them back). `movePointsOfTask` keeps points in
+  step with their task: verified → done, proposal declined → open again. `talkMentions` holds every talk a
+  point came up in. Nothing is deleted. A person named in a talk gets one push, and their open points count
+  in the morning digest. Later features (a transcript, a summary) should add points to these same tables.
+- **Your account** (`convex/account.ts`): everything acts on the caller. `update` (name, title, a line about
+  you; never the email), `setPicture` / `removePicture` (Convex file storage, `users.pictureId`: JPEG, PNG or
+  WebP up to 8 MB; the old file is deleted), `setPush`, `myData`, `reportProblem` (an activity entry and a push
+  to the admins). `passwords.change` checks the current password (with sign-in's limit on wrong tries) and, like
+  `passwords.signOutElsewhere`, ends every session but this one; only admins see those entries. Every push names
+  its `kind` (`pushKindValidator`) and `queuePush` skips people who turned that kind off (`users.mutedPushes`);
+  the choice is personal, so it writes no activity entry.
 - **Daily logs (Phase 5):** one per person per GMT day (`dailyLogs`), written for **today only**
   (the app sends the date it shows; an ended day is refused as locked) and only your own. Edits
   until the day ends (at most `DAILY_LOG_LIMITS.edits` = 50 edits: each is an activity entry),
@@ -414,18 +264,56 @@ Aliases: `@/…` → `src/…`, `@convex/…` → `convex/…` (e.g. `@convex/_g
 
 **App**
 
-- **Theme switch:** Settings → Dark mode overrides the phone and is remembered on the device
-  (`src/lib/theme-preference.ts`: `chooseTheme`, `applySavedTheme` at start-up, `useIsDarkTheme`).
+- **Theme:** Settings → Theme is System (the phone's), Light or Dark, remembered on the device
+  (`src/lib/theme-preference.ts`: `chooseTheme`, `applySavedTheme` at start-up, `useThemeChoice`).
   It goes through Uniwind (`Uniwind.setTheme`), so read the current theme with `useUniwind()` /
   `usePageColors().scheme`, never React Native's `useColorScheme` (that's the phone, and on web it
   ignores the switch).
+- **One colour scheme, by role** (the team's call, 28 Dec, after Airbnb): the app is black, grey and
+  the page's colour. The brand blue `#3221FC` (`primary`) is only for the Board's "due" top (the week), the
+  open tab, your own picture on Profile and a page's one main button (`PillButton`). Chips, rings, bars,
+  ticks, counts and people's circles are `c.text` / `c.panelHigh`; `danger` is only for late, blocked,
+  errors and the "something new" dot. Roles are defined once, in `src/global.css` (`usePageColors()` in
+  code); ESLint refuses a hex outside the theme files. Traps: HeroUI calls our primary `accent` and our
+  secondary `default` (mapped in global.css), so our own accent is the class `highlight`;
+  `colors.primary` (theme.ts), for places outside React, must match `--primary`.
+- **Every page is a `Page`** (`ui/page.tsx`; `DetailPage` for a pushed page, `Screen` for a tab or, with
+  `isForm`, a modal form): an empty bar, then a big title that scrolls with the page. Once it's gone, a
+  small one takes its place in the bar over a faint line: centred beside a back button (WhatsApp), top
+  left on a tab (Airbnb). The main button is the `footer`; an edit or filter button is the `action`.
+  Pages are built from `Section`, `Fact`, `LineList` (a few rows, then "See all") and `LongText`; forms
+  from `Field` (a question, the answer, a line). Never draw a page's own header.
+- **Notifications:** the bell on Profile opens Activity. While there's something you haven't seen
+  (`useUnseen`), it and the Profile tab carry a red dot (`NewDot`). Nowhere else has a bell. The Tasks tab carries the
+  same dot while something waits for your answer (`useToCheck`).
+- **One place for each thing:** a page is reached from one menu, not several (People and Team rules
+  from Profile). A day on the
+  Board's week opens that day (`board/<YYYY-MM-DD>`), its title the whole week. Tasks has three parts
+  (`ui/tabs.tsx`): Mine (Late, This week, Later, Done), To check, Ideas. Someone on the team is a page
+  (`settings/people/[userId]`), inviting is a `Sheet` (`invite-sheet.tsx`), and an admin's + on the
+  Board asks: a task or a feature. To open a form from a `PopupMenu`, pass it to `close(...)`.
+- **Answers live in Tasks, To check** (`useToCheck`): there is no Admin tab. A row opens the
+  `AnswerSheet` (yes, or no with a reason) over the list, with the same decision hooks as the task's
+  page. Admins also get new ideas and features ready to go live there. Logs: pick a day (`DayStrip`),
+  a row opens the whole log (`LogSheet`).
+- **Talks** (the third tab, `components/talks/`): what the team talked about, point by point, and what became of each. Points
+  not done come first ("Bring up next time"), then the talks. A point opens the `PointSheet`: make it a
+  task, write down what was decided, or drop it with a reason; one that is a task opens the task.
+- **Tabs:** Board, Tasks, Talks, Logs, Profile (last). Settings is a row on Profile
+  (`settings/index.tsx`). A choice from a list is a `PopupMenu` (`ui/popup-menu.tsx`); rows are `ListRow`.
+- **Settings** is a list of topics (`settings/index.tsx`), after WhatsApp: you, Notifications, Theme, Privacy and
+  security, Data and storage, Help, About. Rows are `SettingRow` / `SwitchRow`
+  (`components/settings/setting-row.tsx`). Account: tap a line to change it (`account-sheets.tsx`).
+- **Pictures:** `Avatar` finds its person's picture itself (`people/pictures.tsx`, by name; two people with the
+  same name keep initials), so a list never has to carry one. Photos are chosen with `expo-image-picker` and sent
+  by `lib/upload-file.ts`.
 - **Themes:** every colour that changes with the theme is a HeroUI variable in `src/global.css`
   (light `#FEFAF3` page / black text; dark black page / `#FEFAF3` text; plain hex only). Use
   classes (`bg-background`, `text-muted`, `bg-surface`) or, for inline styles,
   `usePageColors()` (`src/components/ui/theme.ts`). Never hard-code page black/white. Sticker
   colours (Board tiles, status pills, pastel cards, the holo card) stay the same in both themes,
   with ink that passes 4.5:1 on them.
-- Tab screens use `Screen` (safe area, scroll, max width for web) and HeroUI components; lists of
+- Tab screens use `Screen` (safe area, scroll, max width); lists of
   tasks use the shared `TaskRow`; section headings `SectionTitle`; buttons on bespoke screens
   `PillButton` (`primary` / `secondary`).
 - Never import `convex/auth.ts`, `@convex-dev/auth/server` or other server-only modules into
@@ -434,7 +322,7 @@ Aliases: `@/…` → `src/…`, `@convex/…` → `convex/…` (e.g. `@convex/_g
 - **Worklets** (`"worklet"` functions for Reanimated/Skia): define each one _before_ any worklet
   that calls it. The worklets Babel plugin turns them into `const`s that capture dependencies
   when defined, so a forward reference crashes at load ("Cannot access … before
-  initialization") — on iOS and web alike.
+  initialization").
 - Animations must respect Reduce Motion (`useReducedMotion()` on native,
   `prefers-reduced-motion` on web).
 - Don't call `Date.now()` during render (React Compiler lint rule): use `useNow()`
@@ -447,25 +335,26 @@ Aliases: `@/…` → `src/…`, `@convex/…` → `convex/…` (e.g. `@convex/_g
   Route types live in `.expo/types/router.d.ts`; **on Windows the dev server's watcher writes
   them wrong for files added while it runs** — `bun run typegen` (or a dev-server restart) fixes
   them, and `bun run typecheck` runs it first.
-- Selects use `OptionPicker` (a `Sheet`), not HeroUI's Select, so they work on web too.
-- **Overlays:** every overlay card is a `Sheet` (`src/components/ui/sheet.tsx`). Mount it to open
-  it; it rises over the page, which blurs (expo-blur) and dims; swipe down, a tap outside or back
-  closes it with the same exit, then `onClose` unmounts it. Scrolling content goes in
-  `SheetScrollView` (a swipe scrolls first, then moves the card); a control that is dragged
-  itself (a wheel picker) goes in `SheetNoSwipe`; content closes it with
-  `useSheet().close` and locks it with `setLocked(busy)` while saving. Ask "are you sure?"
-  inside the sheet (`useSheetActions`), never with an `Alert` over it (iOS won't show an alert
-  over a closing modal). Reduce Motion: fade; Reduce Transparency: plain dim.
+- **Choosing** in a form is a select list, never pills: `OptionPicker` (one) or `MultiPicker` (several),
+  a field that opens `SelectList` rows in a `Sheet`. Inside a Sheet, put the `SelectList` straight in it.
+- **Buttons** have two heights (`button`, constants/theme.ts): 52 full width (`PillButton`, `SaveButton`,
+  `SeeAll`), 44 round or small (`RoundButton`, `LinkButton`, the filter). Never HeroUI's `Button`.
+- **Pop-ups are of two kinds** (the team's call, 29 Dec). **A yes or no** ("Log out?", "Take it back?",
+  "Deactivate?") is a `ConfirmDialog`: a small card in the middle, with "Not now". **Choosing or filling
+  in** is a `Sheet` from the bottom, always headed by `SheetHeader`. Mount either to open it.
+  Never both at once, and iOS won't open one in the moment another closes: act in `onClose`, after
+  `setTimeout(…, 60)` (see `ActionSheet`). In a Sheet, scrolling content goes in `SheetScrollView`, a
+  dragged control in `SheetNoSwipe`; close with `useSheet().close`, lock with `setLocked(busy)`.
+- **Loading:** a page keeps its title and shows bones in the shape of what's coming (`ListSkeleton`,
+  `DetailSkeleton`, `FormSkeleton`, `PageLoading`), never a bare spinner. Every `Page` pulls to refresh;
+  one with nothing from the server passes `canRefresh={false}`.
+- **Words:** idea (not proposal), checked / done (not verified), code review (not peer review), "Done
+  when" (not acceptance criteria), "Send to be checked" (not submit), "Take it back" (not withdraw),
+  morning summary (not digest). The code keeps its old names; people never see them.
 - **Navigation motion:** pushed pages keep the native push and swipe back (from anywhere on iOS
   26); form modals are native iOS sheets (swipe down; `useUnsavedGuard` blocks the swipe and
   asks when there are changes); signing in/out cross-fades (root stack `animation: "fade"`);
   tabs shift (`animation: "shift"`, none with Reduce Motion). Web stacks don't animate.
-- On web, inline `pointerEvents: "box-none"` is ignored (not CSS): put it in a `StyleSheet`.
-- **Keys on web Pressables** (`src/components/web/web-theme.ts`): React Native Web presses only a
-  role "button" on Space, so a checkbox, radio or tab spreads `pressOnSpace(press)`; a
-  role "link" Pressable is a `<div>` that Enter never clicks, so it spreads `pressOnEnter(press)`
-  (every link on the website does, only while it is live where it can be disabled; the phone
-  layout's links, also shown in a narrow browser window, don't yet).
 - **Forms** (modals): `HeaderCancel` (an ✕, the project lead's choice 14 Nov) top left; `useUnsavedGuard(initial, values)` asks before
   discarding changes (Expo Router's `usePreventRemove`; call `markSaving()` before saving);
   errors show above the save button.
@@ -483,44 +372,8 @@ Aliases: `@/…` → `src/…`, `@convex/…` → `convex/…` (e.g. `@convex/_g
   state, and a page with several queries waits for all of them (no sections popping in).
 - **Errors read aloud:** a form or card that shows an error also calls `useAnnounce(error)`
   (VoiceOver; `accessibilityLiveRegion` is Android-only), the auth screens included.
-- **The Board**: Montserrat stickers on the theme's page (`src/components/board/`). Bento tile
-  sizes are reference points
-  multiplied by `s = width / 402` (capped at 520 wide). Read Reanimated shared values with
-  `.get()` / `.set()` (React Compiler friendly). The pit stop plays once when the Board first
-  loads and when the feed is pulled past its top (iOS overscroll); Reduce Motion turns it off.
-- **The website layout** (`useIsDesktop()`: web and ≥ 1000 px; phones and the iPhone app are
-  unchanged): `(app)/_layout.tsx` puts the `Sidebar` beside the stack and hides the tab bar; form
-  screens open as dialogs (`Screen`'s `dialogTitle`; `transparentModal` keeps the page visible);
-  a `Sheet` becomes a centred dialog; the Board route renders `WebBoard`, the My Tasks route
-  `WebMyTasks`, the Admin route `WebAdmin`, the Activity route `WebActivity`, the Board lists route (`board/[view]`) `WebBoardList`, the Settings tab `WebReminders` and
-  its pages `WebPeople`, `WebTeamRules`, `WebAccount` (one frame, `WebSettingsFrame`), the feature route `WebFeature`, its person route (`features/[featureId]/people/[userId]`) `WebPerson`, and the task route (also a `transparentModal`
-  there) `WebTaskPanel`, a side panel over the page it was opened from. The signed-out routes
-  render `WebAuthScreen` (each keeps its own sign-in logic and passes its fields in), and
-  `+not-found` renders `WebNotFound`. A list of many small
-  pieces (a calendar's days, table rows) reads `usePageColors()` once and passes the colours down:
-  the hook reads 16 CSS variables, which adds up across 40 cells. The sidebar keeps a 64 px strip in the layout and slides open
-  **over** the page while hovered or focused (the project lead's choice, 14 Nov), so the page never
-  reflows. Layout breakpoints read the **window** width, never the sidebar's, and sizes are
-  percentages/flex. Don't drive layout from `onLayout` (it re-renders React on every frame of a
-  slide). **Web motion uses GSAP** (`gsap`, the project lead's choice), only in
-  `*.web.ts(x)` files with a plain `.ts(x)` twin for the app, so GSAP never reaches the iPhone
-  bundle (check the iOS export). On the web a React Native view's ref is its DOM node, which GSAP
-  animates; once GSAP owns a style (a width, a transform, a shadow), React's style gives only its
-  starting value and must not change it. One `gsap.context()` per component, reverted on
-  unmount; start motion in the event handler, not after React re-renders; prefer ease-outs (an
-  ease-in-out's slow start reads as lag). Every web screen must feel interactive: hover, focus
-  and press states that ease in, never snap. Reduce Motion: read it with `useWebReducedMotion()`
-  (`./motion`), never Reanimated's hook directly, and set the end state at once when it's true.
-  `RESPECT_REDUCE_MOTION_ON_WEB` (motion.web.ts) can switch that off to review the motion in full;
-  it must be `true` in a release.
-- **The feature, person, task and tile pages** hide the stack header and use `DetailPage` +
-  `PageHeader` (back button, then the title; the task and person pages' grey line links to the
-  feature). A feature's progress is
-  `featureProgress` (`board-stats.ts`): the average of its live tasks' progress (verified = 100)
-  plus the verified count. The Board's "next up" is the unshipped feature with the nearest
-  deadline (else the most overdue) and opens the feature page. Countdowns tick with
-  `useNow(1000)` inside `CountdownCard` only, so the rest of the page (and the Skia holo card)
-  doesn't re-render every second.
+- **A feature's progress** is `featureProgress` (`board-stats.ts`): the average of its live tasks'
+  progress (checked = 100), shown as at most 99% until every one is checked.
 - Prettier formats; ESLint (Expo + Convex + Prettier rules) must pass.
 
 ## Definition of done (before every commit)
@@ -532,7 +385,7 @@ Workflow).
 
 1. **Checks:** `bun run typecheck` (route types, app, backend), `bun run lint`,
    `bunx prettier --check .`, `bun run test`, `bunx expo-doctor`, and production builds:
-   `bunx expo export --platform ios` and `--platform web` (to a temp folder). When
+   `bunx expo export --platform ios` and `--platform android` (to a temp folder). When
    `expo-doctor` only reports newly published package versions, agree the update with the team;
    that alone doesn't block a commit (docs/HANDOVER.md → Package health).
 2. **Dependencies:** `bun audit`: no new critical/high advisories in what ships in the app.
@@ -541,7 +394,7 @@ Workflow).
 4. **Shaders:** if a Skia shader changed, compile it with CanvasKit (`node_modules/canvaskit-wasm`).
 5. **Review the diff:** every public Convex function checks the caller first; data changes call
    `logActivity`; no page colours hard-coded (theme tokens / `usePageColors`); Reduce Motion and
-   accessibility labels kept; web still works without Skia (`.web.tsx`).
+   accessibility labels kept.
 6. **Docs in step:** `docs/FEATURES.md` and this file; until version 1 is out, also
    `docs/HANDOVER.md` and the README's status line when what's left changes.
 7. **No conflicts:** `git merge-tree --write-tree origin/main HEAD` exits 0 (merges cleanly).
@@ -566,10 +419,9 @@ lead's "System audit" doc).
   without the team agreeing to it: new work fits the packages already in use.
 - **Ask, don't guess:** anything that changes what people see or how the rules work goes to the
   team first. Plan a phase and agree it before building.
-- **Website screens:** each was designed from references the project lead picked (Pinterest pins,
-  clips), turned into a clickable HTML mockup, approved, then built. A new screen goes the same
-  way. Layouts work from 1,000 to 1,920 px wide; motion uses GSAP (see The website layout).
-- **Phases end with a walkthrough** on iPhone and the web by an admin and a member; then the phase
+- **New screens:** show the team clickable options (an artifact, never picture files), build the one
+  they pick, and keep it like the rest of the kit.
+- **Phases end with a walkthrough** on a phone by an admin and a member; then the phase
   is ticked below and in FEATURES.md.
 
 ## How to run
@@ -612,7 +464,7 @@ lead's "System audit" doc).
 **Daily**
 
 - `bun run convex` — Convex dev server (pushes `convex/` on save, regenerates `_generated`).
-- `bun start` — Expo dev server; `w` for web. `bun run web` opens web directly.
+- `bun start` — Expo dev server.
 - iOS: Cadence was built on Windows, with no iOS Simulator. Use Expo Go (App Store, SDK 58) on
   an iPhone on the same Wi-Fi: sign in to the **same Expo account** in Expo Go and in the CLI.
   On Windows, `expo login`'s browser flow crashes (its `start` command splits the URL at `&`),
@@ -648,12 +500,6 @@ organisation>` (creates the project under that account, not whoever is logged in
    account), then `bunx eas-cli submit --platform ios` sends it to TestFlight. The App Store
    Connect record needs a name no other app uses; if "Cadence" is taken, use another there (the
    name on the phone stays Cadence).
-4. **Website (EAS Hosting):** export with the production URL set in a **fresh** terminal, e.g. in
-   PowerShell `$env:EXPO_PUBLIC_CONVEX_URL = "<production URL>"; bunx expo export --platform web`,
-   then `bunx eas-cli deploy` (a preview address) and `bunx eas-cli deploy --prod`. Close that
-   terminal afterwards: the variable stays set in it, and `bun start` there would point the dev
-   app at production. EAS Hosting should serve every path to the app (`web.output: "single"`);
-   check by refreshing on a deep link.
 
 ## Phases
 
@@ -734,19 +580,6 @@ organisation>` (creates the project under that account, not whoever is logged in
   it isn't in expo-blur 58.0.7, the version the app uses. Revisit when an
   expo-blur release has it; a TestFlight build on 58.0.7 will most likely look the same. Web is
   fine.
-- **Enter on the phone layout's links:** every link in the website layout opens on Enter
-  (`pressOnEnter`), but the phone layout's links, also shown in a browser window under 1,000 px,
-  don't yet.
-- **Hints screen readers don't hear on the web:** React Native Web drops `accessibilityHint`, so
-  no hint reaches a screen reader in a browser: in the website's own `web/activity/timeline.tsx`,
-  `web/person/person-header.tsx` and `web/settings/relight-card.tsx`, and in shared parts the
-  website shows too (People's cards and rows in `components/people/`, `ui/action-sheet.tsx`,
-  `ui/page-header.tsx`, `task/people-cards.tsx`, and the phone layout in a narrow window). Put the
-  words in the label instead, as `web/not-found/web-not-found.tsx` does.
-- **Known HeroUI-on-web issue:** in the web dev build, HeroUI's `Button` logs
-  `[colorKit.RGB] … default color "black" will be used` (its JS colour parser can't read the
-  `lab()`/`color-mix()` values theme variables resolve to on web), so the press highlight is
-  black. Cosmetic, web-only; iOS is unaffected. Revisit if HeroUI adds web support.
 - **Proof is links only** (the project lead's call, 14 Nov): no screenshot or file upload yet, though
   REQUIREMENTS.md still lists them. `verifications.proofStorageId` is kept, unused, for when
   uploads come.
@@ -796,16 +629,23 @@ organisation>` (creates the project under that account, not whoever is logged in
   phase of its own (3 here), so its 3 to 6 are this file's 4 to 7, and its "v1 launches after
   phase 6" means Phase 7 here. This file's numbering is the one in use.
 
-<!-- convex-ai-start -->
+<!-- BEGIN:convex-agent-rules -->
 
-This project uses [Convex](https://convex.dev) as its backend.
+## This is NOT the Convex you know
 
-When working on Convex code, **always read
-`convex/_generated/ai/guidelines.md` first** for important guidelines on
-how to correctly use Convex APIs and patterns. The file contains rules that
-override what you may have learned about Convex from training data.
+<!-- prettier-ignore -->
+This version of Convex may differ from your training data: APIs, conventions and
+recommended components may all have changed. Before writing any Convex code,
+read `node_modules/convex/docs/what-to-use-when.md` first, then the relevant
+guide in `node_modules/convex/docs/`. They match the installed version.
 
-Convex agent skills for common tasks can be installed by running
-`npx convex ai-files install`.
+<!-- prettier-ignore -->
+If your user has no Convex account, `npx convex dev` runs a backend on this
+machine only. To put the app online without an account, follow
+`node_modules/convex/docs/auth.md`.
 
-<!-- convex-ai-end -->
+`npx convex dev` adds this block back if it's removed, so commit it with your
+work.
+
+<!-- To turn this off, run npx convex ai-files disable. -->
+<!-- END:convex-agent-rules -->
