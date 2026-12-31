@@ -68,14 +68,15 @@ export function taskFacts(
   task: TaskView,
   feature: Doc<"features">,
   extensions: TaskExtensions | undefined,
-  userId: Id<"users">
+  userId: Id<"users">,
+  now: number
 ): TaskFacts {
   const isProposal = task.status === "proposed";
   const isDeclined = task.status === "declined";
   const isLive = !isProposal && !isDeclined;
   const pending = extensions?.requests.find((r) => r.status === "pending");
   // The server only approves while the task is in its owner's hands, its feature hasn't
-  // shipped, and the request came from its current owner.
+  // shipped, the request came from its current owner, and the date asked for is still a later one.
   const approveBlock =
     pending === undefined
       ? null
@@ -85,7 +86,11 @@ export function taskFacts(
           ? "The task is being checked or done now, so it can only be declined."
           : feature.status === "shipped"
             ? "The feature has shipped, so it can only be declined."
-            : null;
+            : pending.requestedDeadline < now
+              ? "The date they asked for has passed, so it can only be declined."
+              : task.deadline !== undefined && pending.requestedDeadline <= task.deadline
+                ? "The deadline is already that late, so it can only be declined."
+                : null;
   return {
     isProposal,
     isDeclined,

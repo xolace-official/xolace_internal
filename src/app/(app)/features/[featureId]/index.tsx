@@ -16,6 +16,7 @@ import { LineList } from "@/components/ui/line-list";
 import { PeopleStack } from "@/components/ui/people-stack";
 import { LinkButton, PillButton } from "@/components/ui/pill-button";
 import { ProgressBar } from "@/components/ui/progress-bar";
+import { Note } from "@/components/ui/note";
 import { RoundButton } from "@/components/ui/round-button";
 import { Fact, LongText, Section } from "@/components/ui/section";
 import { symbols } from "@/components/ui/sym";
@@ -60,7 +61,9 @@ export default function FeatureScreen(): JSX.Element {
     router.push({ pathname: "/tasks/[taskId]", params: { taskId } });
   const newTask = () => router.push({ pathname: "/tasks/new", params: { featureId: feature._id } });
   const addLabel = canMake ? "Add a task" : "Suggest a task";
-  const canShip = canEdit && feature.status === "internal_testing";
+  const isAllDone = canEdit && feature.status === "internal_testing";
+  // The server refuses while an idea is waiting: a live feature takes no new work.
+  const canShip = isAllDone && proposals.length === 0;
 
   return (
     <DetailPage
@@ -130,6 +133,7 @@ export default function FeatureScreen(): JSX.Element {
               shown={3}
               empty=""
             />
+            {isAllDone ? <Note>Answer these first, then the feature can go live.</Note> : null}
           </Section>
         ) : null}
 

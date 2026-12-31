@@ -70,7 +70,7 @@ export default function TaskScreen(): JSX.Element {
 
   const { task, feature } = data;
   const { isProposal, isDeclined, isLive, canUpdate, pending, hasPending, cantAsk, approveBlock } =
-    taskFacts(task, feature, extensions, user._id);
+    taskFacts(task, feature, extensions, user._id, now);
   const step = nextReviewStep(reviews);
   // No review button right now (blocked, no reviewer or verifier…): say why.
   const notes = [

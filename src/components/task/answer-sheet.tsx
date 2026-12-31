@@ -180,7 +180,7 @@ function ExtensionAnswer({
     onDone: close,
   });
   const { who, until, late, movesFeature, busy, error, note, setNote } = decision;
-  const { approveBlock } = taskFacts(task, feature, extensions, myId);
+  const { approveBlock } = taskFacts(task, feature, extensions, myId, now);
   const quiet = { fontFamily: fonts.medium, fontSize: 14, lineHeight: 20, color: c.muted } as const;
   return (
     <Frame

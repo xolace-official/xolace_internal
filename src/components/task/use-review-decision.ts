@@ -7,7 +7,9 @@ import { isOwnerWorking } from "@convex/lib/validators";
 import type { TaskView } from "@convex/lib/views";
 
 import { reviewerWords } from "@/components/task/use-task-state";
+import { useIsOffline } from "@/components/offline-banner";
 import { useToast } from "@/components/ui/toast";
+import { OFFLINE_SAVE_MESSAGE } from "@/components/ui/use-sheet-actions";
 import { getErrorMessage } from "@/lib/errors";
 import { useAnnounce } from "@/lib/use-announce";
 
@@ -133,6 +135,7 @@ export function useReviewDecision({
   const verify = useMutation(api.reviews.verify);
   const withdraw = useMutation(api.reviews.withdraw);
   const toast = useToast();
+  const isOffline = useIsOffline();
   const [mode, setMode] = useState<"approve" | "changes" | null>(null);
   // Taking it back asks first: the reviewer loses the request, and take-backs are limited.
   const [confirmingTakeBack, setConfirmingTakeBack] = useState(false);
@@ -170,6 +173,10 @@ export function useReviewDecision({
       : waitingToVerify(reviews.verifier);
 
   async function run(work: () => Promise<unknown>, done: string) {
+    if (isOffline) {
+      setError(OFFLINE_SAVE_MESSAGE);
+      return;
+    }
     setError(null);
     setBusy(true);
     try {

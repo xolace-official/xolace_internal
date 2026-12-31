@@ -82,7 +82,12 @@ export function useToCheck(now: number): ToCheckItem[] | undefined {
       answer: { kind: row.kind, taskId: row.task._id },
     })),
     ...(features ?? [])
-      .filter((feature) => feature.status === "internal_testing")
+      // An idea still waiting on it comes first (it's in this list too): then it can go live.
+      .filter(
+        (feature) =>
+          feature.status === "internal_testing" &&
+          ideas?.proposals.some((idea) => idea.featureId === feature._id) !== true
+      )
       .map((feature) => ({
         key: feature._id,
         name: feature.title,

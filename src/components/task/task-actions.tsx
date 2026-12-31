@@ -5,9 +5,11 @@ import { Text, View } from "react-native";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 
+import { useIsOffline } from "@/components/offline-banner";
 import { Field } from "@/components/planning/field";
 import { LinkButton, PillButton, PillRow } from "@/components/ui/pill-button";
 import { fonts, usePageColors } from "@/components/ui/theme";
+import { OFFLINE_SAVE_MESSAGE } from "@/components/ui/use-sheet-actions";
 import { getErrorMessage } from "@/lib/errors";
 import { useAnnounce } from "@/lib/use-announce";
 import { useToast } from "@/components/ui/toast";
@@ -64,10 +66,15 @@ export function ProposalActions({
   useAnnounce(error);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const c = usePageColors();
+  const isOffline = useIsOffline();
 
   async function decline() {
     if (reason.trim() === "") {
       setError("Give a reason so the proposer knows why.");
+      return;
+    }
+    if (isOffline) {
+      setError(OFFLINE_SAVE_MESSAGE);
       return;
     }
     setError(null);

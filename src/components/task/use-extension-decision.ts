@@ -6,7 +6,9 @@ import type { Id } from "@convex/_generated/dataModel";
 import { shortDay } from "@convex/lib/dates";
 import { isLateExtension } from "@convex/lib/lateRule";
 
+import { useIsOffline } from "@/components/offline-banner";
 import { useToast } from "@/components/ui/toast";
+import { OFFLINE_SAVE_MESSAGE } from "@/components/ui/use-sheet-actions";
 import { getErrorMessage } from "@/lib/errors";
 import { useAnnounce } from "@/lib/use-announce";
 
@@ -41,6 +43,7 @@ export function useExtensionDecision({
   const decide = useMutation(api.extensions.decide);
   const withdraw = useMutation(api.extensions.withdraw);
   const toast = useToast();
+  const isOffline = useIsOffline();
   const [mode, setMode] = useState<"approve" | "decline" | null>(null);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
@@ -57,6 +60,10 @@ export function useExtensionDecision({
   const who = pending.requester?.name.split(" ")[0] ?? "The owner";
 
   async function run(work: () => Promise<unknown>, done: string) {
+    if (isOffline) {
+      setError(OFFLINE_SAVE_MESSAGE);
+      return;
+    }
     setError(null);
     setBusy(true);
     try {

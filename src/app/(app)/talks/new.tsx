@@ -13,6 +13,7 @@ import { DateField } from "@/components/planning/date-field";
 import { Field } from "@/components/planning/field";
 import { FormError } from "@/components/planning/form-error";
 import { MultiPicker } from "@/components/planning/option-picker";
+import { useIsOffline } from "@/components/offline-banner";
 import { useUnsavedGuard } from "@/components/planning/use-unsaved-guard";
 import { Screen } from "@/components/screen";
 import {
@@ -26,6 +27,7 @@ import { Section } from "@/components/ui/section";
 import { Sym, symbols } from "@/components/ui/sym";
 import { fonts, usePageColors } from "@/components/ui/theme";
 import { useToast } from "@/components/ui/toast";
+import { OFFLINE_SAVE_MESSAGE } from "@/components/ui/use-sheet-actions";
 import { getErrorMessage } from "@/lib/errors";
 import { useNow } from "@/lib/use-now";
 
@@ -50,21 +52,28 @@ export default function NewTalkScreen(): JSX.Element {
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const guard = useUnsavedGuard(initial, values);
+  const isOffline = useIsOffline();
+  // One settled since it was chosen isn't waiting any more, and has no row to untick.
+  const again = values.again.filter((id) => open.some((point) => point._id === id));
 
   async function save() {
     if (values.title.trim() === "") {
       setError("Say what it was, e.g. Monday meeting.");
       return;
     }
-    if (values.points.length + values.again.length === 0) {
+    if (values.points.length + again.length === 0) {
       setError("Add at least one thing you talked about.");
+      return;
+    }
+    if (isOffline) {
+      setError(OFFLINE_SAVE_MESSAGE);
       return;
     }
     setError(null);
     setIsSaving(true);
     guard.markSaving();
     try {
-      const talkId = await create(values);
+      const talkId = await create({ ...values, again });
       toast("Talk saved");
       if (router.canGoBack()) router.back();
       else router.replace({ pathname: "/talks/[talkId]", params: { talkId } });
@@ -172,9 +181,9 @@ export default function NewTalkScreen(): JSX.Element {
       {open.length > 0 ? (
         <MultiPicker
           label="Did anything from before come up again?"
-          value={values.again}
+          value={again}
           options={open.map((point) => ({ value: point._id, label: point.text }))}
-          onChange={(again) => setValues((v) => ({ ...v, again }))}
+          onChange={(chosen) => setValues((v) => ({ ...v, again: chosen }))}
           placeholder="Choose (optional)"
         />
       ) : null}

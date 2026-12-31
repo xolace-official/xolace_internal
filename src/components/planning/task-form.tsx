@@ -11,6 +11,7 @@ import { MAX_REVIEWERS, MAX_TASK_PEOPLE } from "@convex/lib/constants";
 import type { ExtensionType, TaskKind, TaskPriority } from "@convex/lib/validators";
 
 import { firstName } from "@/components/board/task-lines";
+import { useIsOffline } from "@/components/offline-banner";
 import { Avatar } from "@/components/people/avatar";
 import { Screen } from "@/components/screen";
 import { hoursLabel } from "@/components/team-rules/rules";
@@ -18,6 +19,7 @@ import { Note } from "@/components/ui/note";
 import { PillButton } from "@/components/ui/pill-button";
 import { WarningNote } from "@/components/ui/save-sheet";
 import { symbols } from "@/components/ui/sym";
+import { OFFLINE_SAVE_MESSAGE } from "@/components/ui/use-sheet-actions";
 import {
   KIND_ORDER,
   PRIORITY_ORDER,
@@ -186,8 +188,14 @@ export function TaskForm({
   const canBeForMany = mode === "create" || mode === "approve";
   const count = isPlanning ? values.ownerIds.length : 0;
   const guard = useUnsavedGuard(initial, values);
+  const isOffline = useIsOffline();
 
   const feature = features?.find((f) => f._id === values.featureId);
+  // No day is left to choose. (A task that has a deadline already can keep it.)
+  const noDaysLeft =
+    feature !== undefined && canBeForMany && toDateOnly(feature.deadline) < today
+      ? `This feature's own deadline (${formatDeadline(feature.deadline, now)}) has passed. Move that first, then come back to this.`
+      : null;
   const openFeatures = (features ?? []).filter(
     (f) => f.status !== "shipped" || f._id === values.featureId
   );
@@ -239,6 +247,7 @@ export function TaskForm({
       ) {
         return `Choose who reviews ${reviewerName}'s code: nobody reviews their own.`;
       }
+      if (noDaysLeft !== null) return noDaysLeft;
       if (values.deadline === "") return "Pick a deadline.";
       if (movingLater && moveType === null) {
         return "Say why the deadline moves: the work grew, or something else.";
@@ -251,6 +260,10 @@ export function TaskForm({
     const problem = validate();
     if (problem !== null) {
       setError(problem);
+      return;
+    }
+    if (isOffline) {
+      setError(OFFLINE_SAVE_MESSAGE);
       return;
     }
     setError(null);
@@ -401,20 +414,24 @@ export function TaskForm({
               hint="Nobody reviews their own."
             />
           ) : null}
-          <DateField
-            label="Deadline"
-            value={values.deadline}
-            onChange={(date) => set("deadline", date)}
-            minimumDate={today}
-            maximumDate={feature !== undefined ? toDateOnly(feature.deadline) : undefined}
-            isDisabled={deadlineLockedReason !== undefined}
-            hint={
-              deadlineLockedReason ??
-              (feature !== undefined
-                ? `On or before the feature's deadline (${formatDeadline(feature.deadline)}).`
-                : undefined)
-            }
-          />
+          {noDaysLeft !== null ? (
+            <Note>{noDaysLeft}</Note>
+          ) : (
+            <DateField
+              label="Deadline"
+              value={values.deadline}
+              onChange={(date) => set("deadline", date)}
+              minimumDate={today}
+              maximumDate={feature !== undefined ? toDateOnly(feature.deadline) : undefined}
+              isDisabled={deadlineLockedReason !== undefined}
+              hint={
+                deadlineLockedReason ??
+                (feature !== undefined
+                  ? `On or before the feature's deadline (${formatDeadline(feature.deadline)}).`
+                  : undefined)
+              }
+            />
+          )}
           {movingLater && deadlineMove !== undefined ? (
             <View className="gap-3">
               <OptionPicker

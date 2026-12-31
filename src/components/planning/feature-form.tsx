@@ -3,7 +3,9 @@ import { View } from "react-native";
 
 import { toDateOnly } from "@convex/lib/dates";
 
+import { useIsOffline } from "@/components/offline-banner";
 import { Screen } from "@/components/screen";
+import { OFFLINE_SAVE_MESSAGE } from "@/components/ui/use-sheet-actions";
 import { getErrorMessage } from "@/lib/errors";
 import { useNow } from "@/lib/use-now";
 
@@ -47,6 +49,7 @@ export function FeatureForm({
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const guard = useUnsavedGuard(initial, values);
+  const isOffline = useIsOffline();
   const set = (field: keyof FeatureFormValues) => (text: string) =>
     setValues((v) => ({ ...v, [field]: text }));
 
@@ -61,6 +64,10 @@ export function FeatureForm({
     }
     if (values.deadline === "") {
       setError("Pick the feature's deadline.");
+      return;
+    }
+    if (isOffline) {
+      setError(OFFLINE_SAVE_MESSAGE);
       return;
     }
     setError(null);

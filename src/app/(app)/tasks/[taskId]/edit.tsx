@@ -1,6 +1,7 @@
 import { useMutation, useQuery } from "convex/react";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import type { JSX } from "react";
+import type { FunctionReturnType } from "convex/server";
+import { useState, type JSX } from "react";
 import { Text } from "react-native";
 
 import { api } from "@convex/_generated/api";
@@ -24,14 +25,6 @@ export default function EditTaskScreen(): JSX.Element {
   const { taskId } = useLocalSearchParams<{ taskId: Id<"tasks"> }>();
   const data = useQuery(api.tasks.get, { taskId });
   const users = useQuery(api.users.list);
-  const rules = useQuery(api.settings.list);
-  const now = useNow();
-  const updateTask = useMutation(api.tasks.update);
-  const approveProposal = useMutation(api.tasks.approveProposal);
-  const router = useRouter();
-  const toast = useToast();
-  const user = useSignedInUser();
-  const c = usePageColors();
 
   if (data === undefined || users === undefined) {
     return (
@@ -41,7 +34,43 @@ export default function EditTaskScreen(): JSX.Element {
     );
   }
   if (data === null) return <NotFound what="task" />;
-  const { task } = data;
+  return <EditTask opened={data.task} users={users} />;
+}
+
+type Opened = NonNullable<FunctionReturnType<typeof api.tasks.get>>["task"];
+
+/**
+ * The form for the task as it was when it opened. Someone else approving the idea, or sending the task
+ * to be checked, meanwhile neither takes away what's typed nor turns one form into the other: the
+ * server refuses the save, and says why.
+ */
+function EditTask({
+  opened,
+  users,
+}: {
+  opened: Opened;
+  users: FunctionReturnType<typeof api.users.list>;
+}): JSX.Element {
+  const [task] = useState(opened);
+  const taskId = task._id;
+  const rules = useQuery(api.settings.list);
+  const now = useNow();
+  const updateTask = useMutation(api.tasks.update);
+  const approveProposal = useMutation(api.tasks.approveProposal);
+  const router = useRouter();
+  const toast = useToast();
+  const user = useSignedInUser();
+  const c = usePageColors();
+  // Whoever has left can't be given work, and isn't in the lists: start without them.
+  const [initial] = useState(() => {
+    const isHere = (id: Id<"users">) => users.some((one) => one._id === id && one.isActive);
+    const values = taskToFormValues(task);
+    return {
+      ...values,
+      ownerIds: values.ownerIds.filter(isHere),
+      reviewerIds: values.reviewerIds.filter(isHere),
+    };
+  });
   const isProposal = task.status === "proposed";
   if (isPlanLocked(task.status)) {
     return (
@@ -80,7 +109,7 @@ export default function EditTaskScreen(): JSX.Element {
     <OnlyIf area="work" level={isProposal ? "do" : "edit"}>
       <TaskForm
         mode={isProposal ? "approve" : "edit"}
-        initial={taskToFormValues(task)}
+        initial={initial}
         lockFeature
         deadlineLockedReason={deadlineLockedReason}
         deadlineMove={deadlineMove}
