@@ -2,6 +2,7 @@ import { Stack, type ErrorBoundaryProps } from "expo-router";
 import { useThemeColor } from "heroui-native";
 import type { JSX } from "react";
 
+import { AccountLeaving } from "@/components/account-leaving";
 import { AccountUnavailable } from "@/components/account-unavailable";
 import { ErrorScreen } from "@/components/error-screen";
 import { LoadingScreen } from "@/components/loading-screen";
@@ -39,6 +40,8 @@ export default function AppLayout(): JSX.Element {
   const form = { presentation: "modal" as const, ...ownHeader };
 
   if (user === undefined) return <LoadingScreen />;
+  if (user !== null && user.deletesAt !== null)
+    return <AccountLeaving deletesAt={user.deletesAt} />;
   if (user === null || !user.isActive) return <AccountUnavailable user={user} />;
 
   // Their team can't be used just now: it's paused, closing, or not set up yet. The server refuses

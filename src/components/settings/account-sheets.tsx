@@ -2,7 +2,7 @@ import { useAction, useMutation } from "convex/react";
 import { useState, type JSX } from "react";
 
 import { api } from "@convex/_generated/api";
-import { MIN_PASSWORD_LENGTH, PROFILE_LIMITS } from "@convex/lib/constants";
+import { DELETE_WORKING_DAYS, MIN_PASSWORD_LENGTH, PROFILE_LIMITS } from "@convex/lib/constants";
 
 import { Field } from "@/components/planning/field";
 import { PasswordField } from "@/components/planning/password-field";
@@ -106,42 +106,25 @@ export function PasswordSheet({ onClose }: { onClose: () => void }): JSX.Element
   );
 }
 
-/** Tells the admins something in the app isn't right. */
-export function ProblemSheet({
-  version,
-  phone,
-  onClose,
-}: {
-  version: string;
-  phone: string;
-  onClose: () => void;
-}): JSX.Element {
-  const report = useMutation(api.account.reportProblem);
-  const toast = useToast();
-  const [text, setText] = useState("");
+/** Deleting your account, which needs your password. Then AccountLeaving takes over the app. */
+export function DeleteAccountSheet({ onClose }: { onClose: () => void }): JSX.Element {
+  const start = useAction(api.accountDelete.start);
+  const [password, setPassword] = useState("");
   return (
     <SaveSheet
-      title="Report a problem"
-      note="The admins are told, and it shows on the Activity page."
-      saveLabel="Send"
+      title="Delete your account?"
+      note={`You're signed out everywhere now. Sign in within ${DELETE_WORKING_DAYS} working days to keep it. After that your name, email and picture are erased for good. Your tasks and logs stay with your team, without your name.`}
+      saveLabel="Delete account"
+      isDanger
       isChanged
-      problem={text.trim() === "" ? "Write down what went wrong." : null}
+      problem={password === "" ? "Enter your password." : null}
       onSave={async () => {
-        await report({ text, version, phone });
-        toast("Problem sent to the admins");
+        await start({ password });
       }}
       onClose={onClose}
     >
       <SheetScrollView contentContainerStyle={BODY}>
-        <Field
-          label="What went wrong?"
-          value={text}
-          onChangeText={setText}
-          placeholder="What you did, and what happened"
-          maxLength={PROFILE_LIMITS.problem}
-          multiline
-          autoFocus
-        />
+        <PasswordField label="Password" value={password} onChangeText={setPassword} />
       </SheetScrollView>
     </SaveSheet>
   );

@@ -3,22 +3,24 @@ import { useState, type JSX } from "react";
 import { View } from "react-native";
 
 import {
+  DeleteAccountSheet,
   DETAILS,
   DetailSheet,
   PasswordSheet,
   type Detail,
 } from "@/components/settings/account-sheets";
 import { AnswerRow } from "@/components/settings/answer-row";
-import { SettingNote } from "@/components/settings/setting-row";
+import { SettingNote, SettingRow } from "@/components/settings/setting-row";
 import { YourPicture } from "@/components/settings/your-picture";
 import { DetailPage } from "@/components/ui/detail-page";
+import { symbols } from "@/components/ui/sym";
 import { useSignedInUser } from "@/lib/use-current-user";
 
 /** Your account: your picture and each line about you. Tap one to change it; the email stays. */
 export default function AccountScreen(): JSX.Element {
   const user = useSignedInUser();
   const router = useRouter();
-  const [open, setOpen] = useState<Detail | "password" | null>(null);
+  const [open, setOpen] = useState<Detail | "password" | "delete" | null>(null);
 
   const detail = (key: Detail, isFirst = false) => (
     <AnswerRow
@@ -53,7 +55,19 @@ export default function AccountScreen(): JSX.Element {
       </View>
       <SettingNote>Your email can&apos;t be changed: it&apos;s how you sign in.</SettingNote>
 
-      {open === "password" ? (
+      <View style={{ marginTop: 26 }}>
+        <SettingRow
+          isFirst
+          symbol={symbols.trash}
+          title="Delete account"
+          isDanger
+          onPress={() => setOpen("delete")}
+        />
+      </View>
+
+      {open === "delete" ? (
+        <DeleteAccountSheet onClose={() => setOpen(null)} />
+      ) : open === "password" ? (
         <PasswordSheet onClose={() => setOpen(null)} />
       ) : open !== null ? (
         <DetailSheet detail={open} value={user[open]} onClose={() => setOpen(null)} />

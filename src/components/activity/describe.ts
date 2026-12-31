@@ -346,8 +346,12 @@ export function describeActivity(
       return plain(`changed what ${item.person?.name ?? "someone"} can do`, parts.join("\n"));
     }
     case "user.deactivated":
+      if (after.deletesAt !== undefined) return plain("deleted their account");
       return plain(`deactivated ${item.person?.name ?? "someone"}`);
     case "user.reactivated":
+      if (item.person !== null && item.person?._id === item.actor?._id) {
+        return plain("kept their account after all");
+      }
       return plain(`reactivated ${item.person?.name ?? "someone"}`);
     // Admins only (the feed hides these from members); never the code itself.
     case "user.password_reset_issued":
