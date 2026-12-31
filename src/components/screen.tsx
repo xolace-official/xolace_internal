@@ -14,7 +14,7 @@ export function Screen({
   canClose = true,
   children,
   ...page
-}: Pick<PageProps, "title" | "subtitle" | "action" | "footer"> & {
+}: Pick<PageProps, "title" | "subtitle" | "menu" | "action" | "footer" | "isEmpty"> & {
   isForm?: boolean;
   /** false: a form with nothing left to cancel. */
   canClose?: boolean;

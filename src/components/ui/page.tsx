@@ -21,6 +21,7 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { MAX_BOARD_WIDTH } from "@/components/board/board-theme";
+import { button } from "@/constants/theme";
 import { useKeyboardShown } from "@/lib/use-keyboard-shown";
 
 import { PullToRefresh } from "./pull-to-refresh";
@@ -49,10 +50,16 @@ export type PageProps = {
   hero?: ReactNode;
   /** Top left: back (a pushed page), an ✕ (a form), or nothing (a tab). */
   leading?: { kind: "back" | "close"; onPress: () => void };
+  /** A tab's top left: a round button that opens a menu of its parts (Talks). */
+  menu?: ReactNode;
   /** Top right, e.g. a round edit button. */
   action?: ReactNode;
   /** Pinned under the page: its main button. */
   footer?: ReactNode;
+  /** The page is empty and the footer is part of that picture: no line over it. */
+  isEmpty?: boolean;
+  /** Floats over the bottom of the page, which leaves room to scroll clear of it (SwitchAccount). */
+  floating?: ReactNode;
   /** false: nothing on it can change by itself (help, about), so it can't be pulled to refresh. */
   canRefresh?: boolean;
   /** A form: it makes room for the keyboard and keeps its button above it. A modal when it has an ✕. */
@@ -73,8 +80,11 @@ export function Page({
   step,
   hero,
   leading,
+  menu,
   action,
   footer,
+  isEmpty = false,
+  floating,
   canRefresh = true,
   isForm = false,
   children,
@@ -112,8 +122,8 @@ export function Page({
     transform: [{ translateY: reduceMotion ? 0 : (1 - docked.get()) * 8 }],
   }));
   const barLine = useAnimatedStyle(() => ({ opacity: docked.get() * LINE_STRENGTH }));
-  // With a back button the small title sits in the middle; a tab's goes to the top left.
-  const isCentred = leading !== undefined;
+  // With a button at the top left the small title sits in the middle; else it goes there itself.
+  const isCentred = leading !== undefined || menu !== undefined;
 
   const subtitleStyle = { fontFamily: fonts.medium, fontSize: 15, lineHeight: 21, color: c.muted };
   const hasTitle = title !== undefined && title !== "";
@@ -128,7 +138,7 @@ export function Page({
             height: BAR_HEIGHT,
             flexDirection: "row",
             alignItems: "center",
-            paddingLeft: 8,
+            paddingLeft: menu === undefined ? 8 : PAGE_GUTTER,
             paddingRight: PAGE_GUTTER,
           }}
         >
@@ -183,6 +193,7 @@ export function Page({
               />
             </Pressable>
           ) : null}
+          {menu}
           {step === undefined ? <View style={{ flex: 1 }} /> : <Steps {...step} />}
           {action}
         </View>
@@ -200,7 +211,9 @@ export function Page({
         contentContainerStyle={{
           alignItems: "center",
           paddingHorizontal: PAGE_GUTTER,
-          paddingBottom: footer !== undefined ? 32 : insets.bottom + 40,
+          paddingBottom:
+            (footer !== undefined ? 32 : insets.bottom + 40) +
+            (floating !== undefined ? button.large + 16 : 0),
         }}
       >
         <View style={{ width: "100%", maxWidth: MAX_BOARD_WIDTH - PAGE_GUTTER * 2 }}>
@@ -249,6 +262,14 @@ export function Page({
         </View>
       </Animated.ScrollView>
 
+      {floating !== undefined ? (
+        <View
+          style={{ position: "absolute", left: 0, right: 0, bottom: 0, pointerEvents: "box-none" }}
+        >
+          {floating}
+        </View>
+      ) : null}
+
       {/* While someone types on a page, its button steps aside; a form's rises with the keyboard. */}
       {footer !== undefined && (isForm || !keyboardShown) ? (
         <View
@@ -256,8 +277,8 @@ export function Page({
             alignItems: "center",
             paddingHorizontal: PAGE_GUTTER,
             paddingTop: 12,
-            paddingBottom: keyboardShown || isTab ? 12 : insets.bottom + 12,
-            borderTopWidth: 1,
+            paddingBottom: (keyboardShown || isTab ? 12 : insets.bottom + 12) + (isEmpty ? 10 : 0),
+            borderTopWidth: isEmpty ? 0 : 1,
             borderTopColor: c.hairline,
             backgroundColor: c.page,
           }}
