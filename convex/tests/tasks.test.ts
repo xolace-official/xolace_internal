@@ -554,3 +554,117 @@ describe("edit rules (audit batch 3)", () => {
     await expectAppError(cto.asUser.query(api.tasks.get, { taskId }), "ACCOUNT_INACTIVE");
   });
 });
+
+describe("one task for several people", () => {
+  test("each person gets a task of their own, with someone else to review it", async () => {
+    const { t, admin, ceo, cto } = await setup();
+    const featureId = await createFeature(t, admin.asUser);
+    // The CTO reviews everyone's code but their own.
+    const first = await admin.asUser.mutation(api.tasks.create, {
+      ...codeTask(featureId, ceo.userId, cto.userId),
+      alsoFor: [
+        { ownerId: cto.userId, peerReviewerId: ceo.userId },
+        { ownerId: admin.userId, peerReviewerId: cto.userId },
+      ],
+    });
+    const tasks = await t.run((ctx) => ctx.db.query("tasks").collect());
+    expect(tasks[0]._id).toBe(first);
+    expect(tasks.map((task) => [task.ownerId, task.peerReviewerId])).toEqual([
+      [ceo.userId, cto.userId],
+      [cto.userId, ceo.userId],
+      [admin.userId, cto.userId],
+    ]);
+    expect(new Set(tasks.map((task) => `${task.title} ${task.deadline} ${task.status}`)).size).toBe(
+      1
+    );
+    // One person's progress is theirs alone, and nobody can post on another's.
+    await ceo.asUser.mutation(api.tasks.postUpdate, {
+      taskId: first,
+      status: "in_progress",
+      progress: 50,
+    });
+    await expectAppError(
+      cto.asUser.mutation(api.tasks.postUpdate, {
+        taskId: first,
+        status: "in_progress",
+        progress: 60,
+      }),
+      "FORBIDDEN"
+    );
+    const after = await t.run((ctx) => ctx.db.query("tasks").collect());
+    expect(after.map((task) => task.progress)).toEqual([50, 0, 0]);
+    const log = await t.run((ctx) => ctx.db.query("activity").collect());
+    expect(log.filter((entry) => entry.action === "task.created")).toHaveLength(3);
+  });
+
+  test("if one person can't have it, nobody gets it", async () => {
+    const { t, admin, ceo, cto } = await setup();
+    const gone = await insertUser(t, { email: "x@cadence.test", role: "member", isActive: false });
+    const featureId = await createFeature(t, admin.asUser);
+    const plan = codeTask(featureId, ceo.userId, cto.userId);
+    for (const other of [
+      { ownerId: gone.userId, peerReviewerId: cto.userId }, // left
+      { ownerId: cto.userId, peerReviewerId: cto.userId }, // their own code
+      { ownerId: cto.userId }, // no reviewer
+      { ownerId: ceo.userId, peerReviewerId: cto.userId }, // twice
+    ]) {
+      await expectAppError(
+        admin.asUser.mutation(api.tasks.create, { ...plan, alsoFor: [other] }),
+        "INVALID_ARGUMENT"
+      );
+    }
+    await expectAppError(
+      ceo.asUser.mutation(api.tasks.create, {
+        ...plan,
+        alsoFor: [{ ownerId: cto.userId, peerReviewerId: ceo.userId }],
+      }),
+      "FORBIDDEN"
+    );
+    expect(await t.run((ctx) => ctx.db.query("tasks").collect())).toEqual([]);
+  });
+
+  test("someone on another team can't be added", async () => {
+    const { t, admin, ceo, cto } = await setup();
+    const teamId = await t.run((ctx) =>
+      ctx.db.insert("teams", { name: "Other", status: "active" })
+    );
+    const other = await insertUser(t, { email: "o@other.test", role: "member", teamId });
+    const featureId = await createFeature(t, admin.asUser);
+    await expectAppError(
+      admin.asUser.mutation(api.tasks.create, {
+        ...codeTask(featureId, ceo.userId, cto.userId),
+        alsoFor: [{ ownerId: other.userId, peerReviewerId: cto.userId }],
+      }),
+      "NOT_FOUND"
+    );
+    expect(await t.run((ctx) => ctx.db.query("tasks").collect())).toEqual([]);
+  });
+
+  test("an approved idea stays with whoever had it, and the others get their own", async () => {
+    const { t, admin, ceo, cto } = await setup();
+    const featureId = await createFeature(t, admin.asUser);
+    const idea = codeTask(featureId, ceo.userId, cto.userId);
+    const taskId = await cto.asUser.mutation(api.tasks.propose, {
+      featureId,
+      title: idea.title,
+      description: "Why not",
+      kind: "design",
+      acceptanceCriteria: [],
+      priority: "low",
+    });
+    const { featureId: _omit, ...plan } = idea;
+    await admin.asUser.mutation(api.tasks.approveProposal, {
+      taskId,
+      ...plan,
+      kind: "design",
+      alsoFor: [{ ownerId: cto.userId }],
+    });
+    const tasks = await t.run((ctx) => ctx.db.query("tasks").collect());
+    expect(tasks.map((task) => [task._id === taskId, task.ownerId, task.status])).toEqual([
+      [true, cto.userId, "todo"],
+      [false, ceo.userId, "todo"],
+    ]);
+    expect(tasks.every((task) => task.proposedBy === cto.userId)).toBe(true);
+    expect(tasks.every((task) => task.originalDeadline === task.deadline)).toBe(true);
+  });
+});

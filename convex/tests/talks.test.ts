@@ -215,3 +215,72 @@ test("the person a point is for gets one push, and never the author", async () =
     },
   ]);
 });
+
+/** Sends a task to be checked, and approves it. */
+async function finish(owner: Team["coo"], checker: Team["coo"], taskId: Id<"tasks">) {
+  await owner.asUser.mutation(api.reviews.submit, { taskId, note: "Sent" });
+  await checker.asUser.mutation(api.reviews.verify, {
+    taskId,
+    decision: "approved",
+    criteriaMet: [true],
+  });
+}
+
+test("a point made a task for several people is done once they all are, in any order", async () => {
+  const { t, coo, cto, featureId } = await team();
+  const cmo = await insertUser(t, { email: "cmo@cadence.test", role: "member" });
+  const ceo = await insertUser(t, { email: "ceo@cadence.test", role: "member" });
+  for (const order of [
+    [0, 1, 2],
+    [2, 0, 1],
+    [1, 2, 0],
+  ]) {
+    await talk(coo, "Meeting", today, [{ text: "Send prices" }]);
+    const [point] = (await coo.asUser.query(api.talks.home, {})).points;
+    await coo.asUser.mutation(api.tasks.create, {
+      featureId,
+      ...plan(cto.userId),
+      alsoFor: [{ ownerId: cmo.userId }, { ownerId: ceo.userId }],
+      talkPointId: point._id,
+    });
+    const { taskIds } = (await t.run((ctx) => ctx.db.get("talkPoints", point._id)))!;
+    expect(taskIds).toHaveLength(3);
+    const people = [cto, cmo, ceo];
+    for (const [done, i] of order.entries()) {
+      const [waiting] = (await coo.asUser.query(api.talks.home, {})).points;
+      expect(waiting).toMatchObject({ status: "task", shared: { done, total: 3 } });
+      expect(waiting.task?.status).not.toBe("verified");
+      await finish(people[i], coo, taskIds![i]);
+    }
+    expect((await coo.asUser.query(api.talks.home, {})).points).toEqual([]);
+  }
+});
+
+test("an idea from a point, approved for several people, waits for them all", async () => {
+  const { t, coo, cto, featureId } = await team();
+  const cmo = await insertUser(t, { email: "cmo@cadence.test", role: "member" });
+  await talk(cto, "Chat", today, [{ text: "Send prices" }]);
+  const [point] = (await cto.asUser.query(api.talks.home, {})).points;
+  const taskId = await cto.asUser.mutation(api.tasks.propose, {
+    featureId,
+    title: "Send prices",
+    description: "People ask",
+    kind: "content",
+    acceptanceCriteria: [],
+    priority: "low",
+    talkPointId: point._id,
+  });
+  await coo.asUser.mutation(api.tasks.approveProposal, {
+    taskId,
+    ...plan(cto.userId),
+    alsoFor: [{ ownerId: cmo.userId }],
+  });
+  await finish(cto, coo, taskId);
+  const [waiting] = (await coo.asUser.query(api.talks.home, {})).points;
+  expect(waiting).toMatchObject({
+    shared: { done: 1, total: 2 },
+    task: { owner: { name: "cmo" } },
+  });
+  await finish(cmo, coo, waiting.task!._id);
+  expect((await coo.asUser.query(api.talks.home, {})).points).toEqual([]);
+});

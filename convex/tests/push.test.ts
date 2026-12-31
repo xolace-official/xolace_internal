@@ -225,6 +225,62 @@ describe("who gets a push", () => {
     expect(ceo.userId).toBeDefined();
   });
 
+  test("a task for several people: each hears about their own, a reviewer once for them all", async () => {
+    const { t, coo, cmo, ceo, cto, featureId } = await team();
+    await coo.asUser.mutation(api.tasks.create, {
+      featureId,
+      title: "Security training",
+      description: "",
+      kind: "code",
+      acceptanceCriteria: ["Done"],
+      ownerId: cmo.userId,
+      peerReviewerId: ceo.userId,
+      alsoFor: [
+        { ownerId: cto.userId, peerReviewerId: ceo.userId },
+        { ownerId: ceo.userId, peerReviewerId: cto.userId },
+        { ownerId: coo.userId, peerReviewerId: ceo.userId },
+      ],
+      deadline: inDays(10),
+      priority: "medium",
+    });
+    const sent = await queued(t);
+    expect(sent.map((m) => [m.to, m.title])).toEqual([
+      [token("cmo"), "New task for you"],
+      [token("cto"), "New task for you"],
+      [token("ceo"), "New task for you"],
+      [token("ceo"), "You're reviewing 3 tasks"],
+      [token("cto"), "You're reviewing a task"],
+    ]);
+    // Each person's opens their own task.
+    expect(new Set(sent.slice(0, 3).map((m) => m.url)).size).toBe(3);
+  });
+
+  test("an idea approved for several people: whoever had it hears once", async () => {
+    const { t, coo, ceo, cto, featureId } = await team();
+    const idea = {
+      title: "Copy",
+      description: "For the web.",
+      kind: "content" as const,
+      acceptanceCriteria: ["Three screens"],
+      priority: "low" as const,
+    };
+    const taskId = await cto.asUser.mutation(api.tasks.propose, { featureId, ...idea });
+    const before = (await queued(t)).length;
+    await coo.asUser.mutation(api.tasks.approveProposal, {
+      taskId,
+      ...idea,
+      ownerId: ceo.userId,
+      alsoFor: [{ ownerId: cto.userId }],
+      deadline: inDays(10),
+    });
+    const sent = (await queued(t)).slice(before);
+    expect(sent.map((m) => [m.to, m.title])).toEqual([
+      [token("cto"), "Idea approved"],
+      [token("ceo"), "New task for you"],
+    ]);
+    expect(sent[0].url).toBe(`/tasks/${taskId}`);
+  });
+
   test("nothing for someone without a phone, or deactivated", async () => {
     const { t, coo, ceo, cto, featureId } = await team();
     await cto.asUser.mutation(api.push.clearPushToken, {});
