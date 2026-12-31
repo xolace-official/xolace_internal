@@ -51,6 +51,16 @@ async function as(t: TestConvex, email: string) {
   return { userId, client: t.withIdentity({ subject: `${userId}|${sessionId}` }) };
 }
 
+async function signUpMore(
+  t: TestConvex,
+  admin: Awaited<ReturnType<typeof as>>["client"],
+  email: string,
+  name: string
+) {
+  await admin.mutation(api.invites.create, { email, title: "COO", role: "member" });
+  await signUp(t, { email, name });
+}
+
 test("working days skip weekends", () => {
   const monday = Date.parse("2027-01-04T10:00:00Z");
   expect(new Date(addWorkingDays(monday, 14)).toISOString()).toBe("2027-01-22T23:59:59.999Z");
@@ -100,6 +110,47 @@ describe("deleting your account", () => {
     });
     await t.mutation(internal.accountDelete.eraseDue, {});
     expect((await ada.client.query(api.users.me, {}))?.name).toBe("Ada");
+  });
+
+  test("whatever else named them goes too: a rule, a group, an old invite", async () => {
+    const t = createTestConvex();
+    const { ada, coo } = await team(t);
+    const teamId = await seededTeamId(t);
+    await coo.client.mutation(api.settings.set, {
+      key: "adminTaskReviewer",
+      value: { email: ADA, userId: ada.userId },
+    });
+    await signUpMore(t, coo.client, "esi@cadence.test", "Esi");
+    const esi = await as(t, "esi@cadence.test");
+    const chatId = await coo.client.mutation(api.chats.make, {
+      name: "Launch",
+      people: [esi.userId],
+    });
+    await coo.client.mutation(api.chats.addPeople, { chatId, people: [ada.userId] });
+    await coo.client.mutation(api.chats.removePerson, { chatId, userId: ada.userId });
+    await t.run(async (ctx) => {
+      await ctx.db.insert("activity", {
+        teamId,
+        entityType: "invite",
+        entityId: "one revoked long ago",
+        action: "invite.revoked",
+        before: { email: ADA, role: "member", title: "CTO" },
+        timestamp: Date.now(),
+      });
+    });
+    await ada.client.action(api.accountDelete.start, { password: PASSWORD });
+    vi.setSystemTime(new Date("2027-01-23T00:00:00Z"));
+    expect(await t.mutation(internal.accountDelete.eraseDue, {})).toBe(1);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+
+    const { log, rule } = await t.run(async (ctx) => ({
+      log: JSON.stringify(await ctx.db.query("activity").collect()),
+      rule: (await ctx.db.query("settings").collect()).find((s) => s.key === "adminTaskReviewer"),
+    }));
+    expect(log).not.toContain(ADA);
+    expect(log).not.toContain('"Ada"');
+    expect(log).toContain('"Esi"'); // nobody else's
+    expect(rule?.value).toBeNull();
   });
 
   test("once the time is up everything about them goes, and the email can be invited again", async () => {

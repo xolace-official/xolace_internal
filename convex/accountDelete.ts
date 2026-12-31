@@ -2,7 +2,7 @@ import { paginationOptsValidator } from "convex/server";
 import { v } from "convex/values";
 
 import { internal } from "./_generated/api";
-import type { Id } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import { action, internalMutation, mutation, type MutationCtx } from "./_generated/server";
 import { DELETED_NAME, eraseOwnThings } from "./lib/accountDelete";
 import { isLeaving } from "./lib/accounts";
@@ -14,6 +14,7 @@ import { addWorkingDays } from "./lib/dates";
 import { queueAccountDeletedEmail } from "./lib/email";
 import { appError } from "./lib/errors";
 import { queuePush } from "./lib/push";
+import { getSettingDoc, isUserRef, writeSetting } from "./lib/settings";
 import { runsCadence } from "./lib/teams";
 import { endOtherSessions } from "./passwords";
 
@@ -131,8 +132,13 @@ export const eraseDue = internalMutation({
       .withIndex("by_deletesAt", (q) => q.gt("deletesAt", 0).lte("deletesAt", Date.now()))
       .take(20);
     for (const user of due) {
-      const { _id: userId, email } = user;
+      const { _id: userId, email, name, teamId } = user;
       await eraseOwnThings(ctx, user);
+      // They checked the admins' work: nobody is named for it now, so the other admins do.
+      const checker = (await getSettingDoc(ctx, teamId, "adminTaskReviewer"))?.value ?? null;
+      if (isUserRef(checker) && (checker.userId === userId || checker.email === email)) {
+        await writeSetting(ctx, teamId, "adminTaskReviewer", null);
+      }
       const invites = await ctx.db
         .query("invites")
         .withIndex("by_email", (q) => q.eq("email", email))
@@ -142,6 +148,18 @@ export const eraseDue = internalMutation({
         await ctx.db.delete("invites", invite._id);
       }
       await scrubLater(ctx, "user", userId);
+      // An entry keeps a name, not whose it is: one a teammate has too is left, as it may be theirs.
+      const namesakes = await ctx.db
+        .query("users")
+        .withIndex("by_teamId_and_isActive", (q) => q.eq("teamId", teamId))
+        .take(500);
+      const isShared = namesakes.some((other) => other._id !== userId && other.name === name);
+      await ctx.scheduler.runAfter(0, internal.accountDelete.scrubMentions, {
+        teamId,
+        email,
+        name: isShared ? undefined : name,
+        cursor: null,
+      });
       await ctx.db.patch("users", userId, {
         name: DELETED_NAME,
         email: "",
@@ -205,6 +223,61 @@ export const scrubActivity = internalMutation({
         entityType,
         entityId,
         paginationOpts: { numItems: paginationOpts.numItems, cursor: continueCursor },
+      });
+    }
+    return null;
+  },
+});
+
+type Entry = Pick<Doc<"activity">, "before" | "after">;
+
+/** An entry about something else, without the person it mentions; null when it doesn't. */
+function withoutMention(entry: Doc<"activity">, email: string, name?: string): Entry | null {
+  const { action, entityType } = entry;
+  const swap = (value: unknown): unknown => (value === name ? DELETED_NAME : value);
+  const clean = (side: unknown): unknown => {
+    if (typeof side !== "object" || side === null || Array.isArray(side)) return side;
+    const fields = side as Record<string, unknown>;
+    if (entityType === "setting") {
+      return fields.email === email ? { ...fields, email: DELETED_NAME } : side;
+    }
+    if (entityType === "invite") return fields.email === email ? withoutPersonal(side) : side;
+    if (name === undefined) return side;
+    if (action === "team.head_changed") return { ...fields, name: swap(fields.name) };
+    if (action === "chat.person_removed") return { ...fields, person: swap(fields.person) };
+    if (action === "chat.people_added" && Array.isArray(fields.people)) {
+      return { ...fields, people: fields.people.map(swap) };
+    }
+    return side;
+  };
+  const cleaned = { before: clean(entry.before), after: clean(entry.after) };
+  const isSame =
+    JSON.stringify(cleaned) === JSON.stringify({ before: entry.before, after: entry.after });
+  return isSame ? null : cleaned;
+}
+
+/** Takes someone's email and name out of the team's other entries: settings, invites, chats, heads. */
+export const scrubMentions = internalMutation({
+  args: {
+    teamId: v.optional(v.id("teams")),
+    email: v.string(),
+    name: v.optional(v.string()),
+    cursor: v.union(v.string(), v.null()),
+  },
+  returns: v.null(),
+  handler: async (ctx, { cursor, ...who }) => {
+    const { page, isDone, continueCursor } = await ctx.db
+      .query("activity")
+      .withIndex("by_teamId", (q) => q.eq("teamId", who.teamId))
+      .paginate({ numItems: 200, cursor });
+    for (const entry of page) {
+      const cleaned = withoutMention(entry, who.email, who.name);
+      if (cleaned !== null) await ctx.db.patch("activity", entry._id, cleaned);
+    }
+    if (!isDone) {
+      await ctx.scheduler.runAfter(0, internal.accountDelete.scrubMentions, {
+        ...who,
+        cursor: continueCursor,
       });
     }
     return null;
