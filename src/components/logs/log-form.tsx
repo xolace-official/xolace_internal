@@ -23,7 +23,13 @@ export type LogFormValues = {
   taskIds: string[];
 };
 
-export type LinkableTask = { _id: string; title: string; status: TaskStatus };
+export type LinkableTask = {
+  _id: string;
+  title: string;
+  status: TaskStatus;
+  /** Whose it is, when it isn't yours (you review its code). */
+  ownerName?: string;
+};
 
 /**
  * Today's log (a form modal: a sheet on the phone, a dialog on the website). On a weekday: what
@@ -142,7 +148,9 @@ export function LogForm({
               options={tasks.map((task) => ({
                 value: task._id,
                 label: task.title,
-                description: TASK_STATUS_LABELS[task.status],
+                description: [task.ownerName, TASK_STATUS_LABELS[task.status]]
+                  .filter(Boolean)
+                  .join(", "),
               }))}
               onChange={(taskIds) => setValues((v) => ({ ...v, taskIds }))}
               placeholder="Choose tasks (optional)"

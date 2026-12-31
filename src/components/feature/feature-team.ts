@@ -33,7 +33,7 @@ export function featureTeam(tasks: readonly TaskView[]): TeamMember[] {
   for (const task of tasks) {
     if (task.status === "proposed" || task.status === "declined") continue;
     if (task.owner !== null) member(task.owner).owns.push(task);
-    if (task.peerReviewer !== null) member(task.peerReviewer).reviews.push(task);
+    for (const reviewer of task.reviewers) member(reviewer).reviews.push(task);
   }
 
   return [...members.values()]

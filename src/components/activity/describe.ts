@@ -107,6 +107,7 @@ const PLAN_FIELDS: Record<string, string> = {
   acceptanceCriteria: "what done means",
   ownerId: "owner",
   peerReviewerId: "code reviewer",
+  alsoReviewerIds: "other code reviewers",
   deadline: "deadline",
   priority: "priority",
   expectedResult: "expected result",
@@ -177,7 +178,9 @@ export function describeActivity(
 
   switch (item.action) {
     case "task.created":
-      return plain(inTask ? "created this task" : `created ${it}`);
+      return plain(
+        `created ${inTask ? "this task" : it}${item.person !== null ? ` for ${item.person.name}` : ""}`
+      );
     case "task.proposed":
       return plain(inTask ? "had this idea" : `had an idea: ${it}`);
     case "task.proposal_approved":

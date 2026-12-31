@@ -19,6 +19,7 @@ import { TaskHistory } from "@/components/task/task-history";
 import { TaskBanner } from "@/components/task/task-panels";
 import { UpdateSheet } from "@/components/task/update-sheet";
 import {
+  reviewerWords,
   lockedNote,
   nextReviewStep,
   reviewBlocker,
@@ -196,10 +197,10 @@ export default function TaskScreen(): JSX.Element {
           )}
           {isLive && task.kind === "code" ? (
             <Fact
-              person={task.peerReviewer !== null}
-              label="Reviewer"
-              value={task.peerReviewer?.name ?? "Not set"}
-              onPress={openPerson(task.peerReviewer)}
+              person={task.reviewers.length > 0}
+              label={task.reviewers.length > 1 ? "Reviewers" : "Reviewer"}
+              value={task.reviewers.map((user) => user.name).join(", ") || "Not set"}
+              onPress={task.reviewers.length === 1 ? openPerson(task.reviewers[0]) : undefined}
               hint="Shows their work on this feature"
             />
           ) : null}
@@ -291,7 +292,7 @@ export default function TaskScreen(): JSX.Element {
         <ReviewSheet
           mode={open}
           taskId={task._id}
-          reviewerName={task.peerReviewer?.name}
+          reviewerName={reviewerWords(task)}
           verifierWords={reviews !== undefined ? verifiedBy(reviews.verifier) : undefined}
           onClose={() => setOpen(null)}
         />

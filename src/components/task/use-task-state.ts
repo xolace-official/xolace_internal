@@ -130,11 +130,18 @@ export function reviewBlocker(
       ? "Unblock it (Post an update) to ask for a code review."
       : "Unblock it (Post an update) to send it to be checked.";
   }
-  if (toPeer && task.peerReviewer?.isActive === false) {
-    return `${task.peerReviewer.name}, who reviews the code, has been deactivated. Ask an admin to choose someone else.`;
+  if (toPeer && task.reviewers.length > 0 && task.reviewers.every((user) => !user.isActive)) {
+    return "Whoever reviews the code has been deactivated. Ask an admin to choose someone else.";
   }
   if (!toPeer && !reviews.hasVerifier) return verifiedBy(reviews.verifier);
   return null;
+}
+
+/** Whoever reviews the code: "Ama", "Ama or Kofi", "Ama, Kofi or Yaw". */
+export function reviewerWords(task: TaskView): string | undefined {
+  const names = task.reviewers.map((user) => user.name);
+  const last = names.pop();
+  return names.length === 0 ? last : `${names.join(", ")} or ${last}`;
 }
 
 /** Why an admin can't edit a task's plan (in review, submitted or verified). */

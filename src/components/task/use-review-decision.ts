@@ -6,6 +6,7 @@ import { api } from "@convex/_generated/api";
 import { isOwnerWorking } from "@convex/lib/validators";
 import type { TaskView } from "@convex/lib/views";
 
+import { reviewerWords } from "@/components/task/use-task-state";
 import { useToast } from "@/components/ui/toast";
 import { getErrorMessage } from "@/lib/errors";
 import { useAnnounce } from "@/lib/use-announce";
@@ -143,18 +144,18 @@ export function useReviewDecision({
 
   const peer = pending.stage === "peer_review";
   const who = pending.submitter?.name.split(" ")[0] ?? "The owner";
-  const reviewerName = task.peerReviewer?.name;
+  const reviewerName = reviewerWords(task);
   const canDecide = peer ? reviews.canDecidePeerReview : reviews.canVerify;
   const allTicked = ticks.every(Boolean);
   // Nobody can decide a peer review whose reviewer has left; the owner's way out is Take it back.
-  const reviewerGone = peer && task.peerReviewer?.isActive === false;
+  const reviewerGone = peer && task.reviewers.every((user) => !user.isActive);
   const title = canDecide
     ? peer
       ? "Yours to review"
       : "Yours to check"
     : peer
       ? reviewerName !== undefined
-        ? `Waiting on ${reviewerName.split(" ")[0]}`
+        ? `Waiting on ${task.reviewers.length > 1 ? "a reviewer" : reviewerName.split(" ")[0]}`
         : "Waiting for its reviewer"
       : "Waiting to be checked";
   const gone = `${reviewerName ?? "The reviewer"} has been deactivated, so nobody can review it.`;
