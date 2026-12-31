@@ -39,9 +39,10 @@ import { Bubble, ChatLine, NewLine, type BubbleActions } from "./bubble";
 import { eventLine, useNames, useView, type ChatMessage, type ChatView } from "./chats";
 import { dayName, isSameDay } from "./clock";
 import { Composer, type Aside } from "./composer";
-import { receiptOf, type ChatFeed, type Outgoing } from "./feed";
+import { receiptOf, type ChatFeed, type ChatFile, type Outgoing } from "./feed";
 import { PopIn } from "./pop-in";
 import { MessageMenu, type Anchor, type MenuChoice } from "./message-menu";
+import { FileView } from "./file-view";
 import { PhotoView } from "./photo-view";
 import { pickFile } from "./pick-file";
 import { pickPhotos } from "./pick-photo";
@@ -50,6 +51,7 @@ import { SwipeReply } from "./swipe-reply";
 import { TaskSheet } from "./task-sheet";
 import { stopVoice } from "./voice-player";
 import { ChatWall } from "./wall";
+import { CADENCE, withWelcome } from "./welcome";
 
 /** Scrolled up further than this, the button back to the newest shows. */
 const AWAY = 260;
@@ -76,6 +78,7 @@ export function ChatRoom({
   isGroup,
   isThread = false,
   goTo,
+  welcome = null,
   closed,
 }: {
   feed: ChatFeed;
@@ -87,6 +90,8 @@ export function ChatRoom({
   isThread?: boolean;
   /** A message to open at, from a search. */
   goTo?: string;
+  /** Cadence's, in the team's chat. */
+  welcome?: ChatMessage | null;
   /** Why nothing can be written in it now; null when it can. */
   closed: string | null;
 }): JSX.Element {
@@ -119,10 +124,15 @@ export function ChatRoom({
   const [card, setCard] = useState<"add" | "task" | "poll" | null>(null);
   const adding = useRef<ChatAddition | null>(null);
   const [photo, setPhoto] = useState<string | null>(null);
+  const [file, setFile] = useState<ChatFile | null>(null);
   const [toDelete, setToDelete] = useState<string | null>(null);
   const [point, setPoint] = useState<string | null>(null);
 
-  const messages = view.messages.filter(({ at }) => at >= since);
+  const messages = withWelcome(
+    view.messages.filter(({ at }) => at >= since),
+    welcome,
+    view
+  );
   const newest = messages[0];
 
   useNoCapture();
@@ -243,6 +253,8 @@ export function ChatRoom({
     });
 
   function choicesFor(message: ChatMessage): MenuChoice[] {
+    // Only on this phone, so there's nothing to reply to or react to.
+    if (message.from === CADENCE) return [];
     const isMine = message.from === me;
     if (message.state === "failed") return ["retry", "delete"];
     if (message.state === "sending") return [];
@@ -310,6 +322,10 @@ export function ChatRoom({
     onOpenPhoto: (uri) => {
       Keyboard.dismiss();
       setPhoto(uri);
+    },
+    onOpenFile: (one) => {
+      Keyboard.dismiss();
+      setFile(one);
     },
     onOpenQuote: (id) => {
       if (message.answers !== null && message.answers.at >= since) void open(id);
@@ -456,7 +472,12 @@ export function ChatRoom({
                   <PopIn arrives={() => feed.arrives(item)} isMine={item.from === me}>
                     <MessageRow
                       isLit={lit === item.id}
-                      isStill={closed !== null || item.isDeleted || item.state !== "sent"}
+                      isStill={
+                        closed !== null ||
+                        item.isDeleted ||
+                        item.state !== "sent" ||
+                        item.from === CADENCE
+                      }
                       onReply={() => setAside({ kind: "reply", message: item })}
                       onHold={hold(item, isFirst)}
                     >
@@ -600,6 +621,7 @@ export function ChatRoom({
         />
       ) : null}
       {photo === null ? null : <PhotoView uri={photo} onClose={() => setPhoto(null)} />}
+      {file === null ? null : <FileView file={file} onClose={() => setFile(null)} />}
       {toDelete === null ? null : (
         <ConfirmDialog
           action={{

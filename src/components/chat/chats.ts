@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { createContext, useCallback, use, useSyncExternalStore } from "react";
+import { createContext, use, useCallback, useEffect, useSyncExternalStore } from "react";
 
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
@@ -9,10 +9,12 @@ import { firstName } from "@/components/board/task-lines";
 import { listNames } from "@/components/feedback/someone";
 import { uploadFile } from "@/lib/upload-file";
 import { useSignedInUser } from "@/lib/use-current-user";
+import { useNow } from "@/lib/use-now";
 
 import type { ChatConnection, ConnectionState } from "./connection";
 import { receiptOf, type ChatFeed, type ChatMessage, type ChatView, type Receipt } from "./feed";
 import type { PickedPhoto } from "./pick-photo";
+import { CADENCE, welcomeMessage } from "./welcome";
 
 /**
  * The chats as the screens use them. Which there are, who is in each and what it's called come from
@@ -63,8 +65,21 @@ export function useChats(): Chat[] | undefined {
   const rows = useQuery(api.chats.list);
   const connection = use(ChatContext);
   const views = useSyncExternalStore(connection?.subscribe ?? never, connection?.views ?? noViews);
+  const me = useSignedInUser();
+  const now = useNow();
   return rows
-    ?.map((row) => toChat(row, viewOf(views, row)))
+    ?.map((row) => {
+      const chat = toChat(row, viewOf(views, row));
+      if (row.welcome === null) return chat;
+      // Until the chat is opened Cadence's welcome waits there, as if it had just come.
+      const { team, at } = row.welcome;
+      const last = welcomeMessage(firstName(me.name), team, at ?? now);
+      return {
+        ...chat,
+        unread: chat.unread + Number(at === null),
+        last: at === null || last.at >= (chat.last?.at ?? 0) ? last : chat.last,
+      };
+    })
     .filter((chat) => chat.withId === null || !chat.isLoaded || chat.last !== null)
     .sort((a, b) => Number(b.isTeam) - Number(a.isTeam) || (b.last?.at ?? 0) - (a.last?.at ?? 0));
 }
@@ -118,8 +133,9 @@ export function useUnreadChats(): number {
   const connection = use(ChatContext);
   return useSyncExternalStore(connection?.subscribe ?? never, () => {
     const views = connection?.views() ?? NO_VIEWS;
-    return (rows ?? []).filter((row) => !row.isMuted && (viewOf(views, row)?.unread ?? 0) > 0)
-      .length;
+    return (rows ?? []).filter(
+      (row) => !row.isMuted && (row.welcome?.at === null || (viewOf(views, row)?.unread ?? 0) > 0)
+    ).length;
   });
 }
 
@@ -131,6 +147,23 @@ export function useSearchMessages() {
     async (words: string) => (await connection?.search(words)) ?? [],
     [connection]
   );
+}
+
+/**
+ * Cadence's welcome in the team's chat, null elsewhere. The first time you're there it comes a moment
+ * after the chat opens, as if just sent.
+ */
+export function useWelcome(chat: ChatRow | null | undefined): ChatMessage | null {
+  const me = useSignedInUser();
+  const come = useMutation(api.chats.welcome);
+  const welcome = chat?.welcome ?? null;
+  const isDue = welcome !== null && welcome.at === null;
+  useEffect(() => {
+    if (!isDue) return;
+    const timer = setTimeout(() => void come({}).catch(() => undefined), 900);
+    return () => clearTimeout(timer);
+  }, [isDue, come]);
+  return welcome?.at == null ? null : welcomeMessage(firstName(me.name), welcome.team, welcome.at);
 }
 
 /** Who is in it, you first; undefined until the team has loaded. */
@@ -147,7 +180,11 @@ export function useNames(): (id: Id<"users">) => string {
   const me = useSignedInUser();
   const users = useQuery(api.users.list);
   return (id) =>
-    id === me._id ? "You" : (users?.find((user) => user._id === id)?.name ?? "Someone");
+    id === me._id
+      ? "You"
+      : id === CADENCE
+        ? "Cadence"
+        : (users?.find((user) => user._id === id)?.name ?? "Someone");
 }
 
 /** A line in the middle for something done rather than written: "Ama added you and Kofi". */

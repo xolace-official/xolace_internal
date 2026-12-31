@@ -33,7 +33,7 @@ declare module "stream-chat" {
 
 export type Photo = { uri: string; width: number; height: number };
 export type Voice = { uri: string; seconds: number; bars: readonly number[] };
-export type SentFile = { url: string; name: string; bytes: number | null };
+export type ChatFile = { url: string; name: string; type: string; bytes: number | null };
 
 /** A question everyone in the chat answers by tapping. */
 export type Poll = {
@@ -61,7 +61,7 @@ export type ChatMessage = {
   words: string;
   photo: Photo | null;
   voice: Voice | null;
-  file: SentFile | null;
+  file: ChatFile | null;
   taskId: string | null;
   poll: Poll | null;
   /** Replies kept apart from the chat, on a page of their own. */
@@ -127,7 +127,12 @@ function partsOf(attachments: readonly Attachment[] | undefined) {
     file:
       url === null || voice
         ? null
-        : { url, name: one.title ?? "File", bytes: custom?.file_size ?? null },
+        : {
+            url,
+            name: one.title ?? "File",
+            type: custom?.mime_type ?? "",
+            bytes: custom?.file_size ?? null,
+          },
   };
 }
 
@@ -469,7 +474,10 @@ export class ChatFeed {
       text: out.text ?? "",
       photo: photo ?? null,
       voice: voice ?? null,
-      file: file === undefined ? null : { url: "", name: file.name, bytes: file.bytes },
+      file:
+        file === undefined
+          ? null
+          : { url: "", name: file.name, type: file.type, bytes: file.bytes },
     };
     const { replyTo } = out;
     const message: ChatMessage = {

@@ -50,6 +50,7 @@ module.exports = [
       "expo-env.d.ts",
       "uniwind-types.d.ts",
       "convex/_generated/*",
+      "src/components/chat/pdf-page.ts",
     ],
   },
 ];

@@ -11,12 +11,13 @@ import { colors, fonts, useChatColors, usePageColors } from "@/components/ui/the
 import { REACTION_LABELS } from "@/constants/labels";
 
 import { clock, length, size } from "./clock";
-import type { ChatMessage, Receipt } from "./feed";
+import type { ChatFile, ChatMessage, Receipt } from "./feed";
 import { splitLinks } from "./links";
 import { PollCard } from "./poll-card";
 import { TaskCard } from "./task-card";
 import { RECEIPT_WORDS, Ticks } from "./ticks";
 import { VoiceNote } from "./voice-note";
+import { CADENCE, splitBold } from "./welcome";
 
 const RADIUS = 16;
 const TAIL = 9;
@@ -27,6 +28,7 @@ const PHOTO = 250;
 export type BubbleActions = {
   onHold: () => void;
   onOpenPhoto: (uri: string) => void;
+  onOpenFile: (file: ChatFile) => void;
   onOpenQuote: (messageId: string) => void;
   onOpenThread: () => void;
   onVote: (optionId: string) => void;
@@ -160,6 +162,9 @@ export function Bubble({
     ...(photo === null
       ? []
       : [{ name: "photo", label: "Open the photo", run: () => actions.onOpenPhoto(photo.uri) }]),
+    ...(file === null || file.url === ""
+      ? []
+      : [{ name: "file", label: "Open the file", run: () => actions.onOpenFile(file) }]),
     ...(link === undefined
       ? []
       : [{ name: "link", label: "Open the link", run: () => openLink(link) }]),
@@ -174,6 +179,8 @@ export function Bubble({
         ]),
   ];
   const hasWords = isDeleted || text !== "";
+  const isWelcome = message.from === CADENCE;
+  const hasMenu = !isDeleted && !isWelcome;
   // The time sits in the last line of the words, or over the corner of a photo on its own.
   const isBare = photo !== null && !hasWords;
   const meta = (color: string) => (
@@ -231,16 +238,16 @@ export function Bubble({
           // except where there are buttons of its own to reach.
           accessible={voice === null && poll === null && taskId === null && file === null}
           accessibilityLabel={spoken(message, name, receipt)}
-          accessibilityHint={isDeleted ? undefined : "Hold for more"}
+          accessibilityHint={hasMenu ? "Hold for more" : undefined}
           accessibilityActions={[
             ...inside.map(({ name: key, label }) => ({ name: key, label })),
-            ...(isDeleted ? [] : [{ name: "longpress", label: "More" }]),
+            ...(hasMenu ? [{ name: "longpress", label: "More" }] : []),
           ]}
           onAccessibilityAction={({ nativeEvent }) => {
             if (nativeEvent.actionName === "longpress") onHold();
             else inside.find(({ name: key }) => key === nativeEvent.actionName)?.run();
           }}
-          disabled={isPreview || isDeleted}
+          disabled={isPreview || !hasMenu}
           delayLongPress={280}
           onLongPress={onHold}
           // One that didn't go says what can be done about it at a tap.
@@ -363,7 +370,7 @@ export function Bubble({
                 accessibilityHint="Opens it"
                 // Still on its way up: there's nothing to open yet.
                 disabled={isPreview || file.url === ""}
-                onPress={() => openLink(file.url)}
+                onPress={() => actions.onOpenFile(file)}
                 onLongPress={onHold}
                 style={({ pressed }) => ({
                   minHeight: 52,
@@ -423,21 +430,27 @@ export function Bubble({
                     ? isMine
                       ? "You deleted this message"
                       : "This message was deleted"
-                    : links.map(({ text: part, url }, i) =>
-                        url === undefined ? (
-                          part
-                        ) : (
-                          <Text
-                            key={i}
-                            accessibilityRole="link"
-                            onPress={() => openLink(url)}
-                            onLongPress={onHold}
-                            style={{ textDecorationLine: "underline" }}
-                          >
+                    : isWelcome
+                      ? splitBold(text).map(({ text: part, isBold }, i) => (
+                          <Text key={i} style={isBold ? { fontFamily: fonts.bold } : undefined}>
                             {part}
                           </Text>
-                        )
-                      )}
+                        ))
+                      : links.map(({ text: part, url }, i) =>
+                          url === undefined ? (
+                            part
+                          ) : (
+                            <Text
+                              key={i}
+                              accessibilityRole="link"
+                              onPress={() => openLink(url)}
+                              onLongPress={onHold}
+                              style={{ textDecorationLine: "underline" }}
+                            >
+                              {part}
+                            </Text>
+                          )
+                        )}
                   <Text allowFontScaling={false} style={{ fontSize: 11.5 }}>
                     {room}
                   </Text>

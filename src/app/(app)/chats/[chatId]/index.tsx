@@ -17,6 +17,7 @@ import {
   useFeed,
   useNames,
   useViewOrNull,
+  useWelcome,
 } from "@/components/chat/chats";
 import { lastSeen } from "@/components/chat/clock";
 import { ChatRoom } from "@/components/chat/room";
@@ -42,6 +43,8 @@ export default function ChatScreen(): JSX.Element {
   const feed = useFeed(chat?.streamId);
   const view = useViewOrNull(feed);
   const status = useChatStatus();
+  const isOpen = view !== null && !view.isLoading;
+  const welcome = useWelcome(isOpen ? chat : null);
   const nameOf = useNames();
   const now = useNow();
   const router = useRouter();
@@ -121,6 +124,7 @@ export default function ChatScreen(): JSX.Element {
           since={chat.since}
           isGroup={withId === null}
           goTo={at}
+          welcome={welcome}
           closed={hasLeft ? `${firstName(chat.name)} isn't on the team any more.` : null}
         />
       )}
