@@ -50,6 +50,7 @@ export const symbols = {
   copy: { ios: "doc.on.doc", fallback: "content-copy", fit: 1 },
   renew: { ios: "arrow.clockwise", fallback: "refresh", fit: 1 },
   problem: { ios: "exclamationmark", fallback: "exclamation-thick", fit: 1 },
+  feedback: { ios: "exclamationmark.bubble", fallback: "message-alert-outline", fit: 1.05 },
   help: { ios: "questionmark.circle", fallback: "help-circle-outline", fit: 1.05 },
   info: { ios: "info.circle", fallback: "information-outline", fit: 1.05 },
   camera: { ios: "camera", fallback: "camera-outline", fit: 1.1 },

@@ -14,6 +14,11 @@ export function useUnseen(): number {
   return useQuery(api.activity.seen)?.unseen ?? 0;
 }
 
+/** How much feedback from others you haven't looked at yet (Profile's Feedback row, and its tab). */
+export function useUnseenFeedback(): number {
+  return useQuery(api.feedback.seen)?.unseen ?? 0;
+}
+
 /** Profile's bell: opens the team's activity, with a dot when there's something you haven't seen. */
 export function BellButton(): JSX.Element {
   const router = useRouter();

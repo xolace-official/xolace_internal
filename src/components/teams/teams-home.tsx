@@ -10,9 +10,11 @@ import { longDate } from "@convex/lib/dates";
 import { useIsOffline } from "@/components/offline-banner";
 import { Avatar } from "@/components/people/avatar";
 import { FormError } from "@/components/planning/form-error";
-import { SettingNote } from "@/components/settings/setting-row";
+import { SwitchAccount } from "@/components/settings/switch-account";
+import { SettingNote, SettingRow } from "@/components/settings/setting-row";
 import { invitedWords, peopleCount, type TeamRow } from "@/components/teams/invited-words";
 import { TeamLogo } from "@/components/teams/team-logo";
+import { useUnseenFeedback } from "@/components/ui/bell-button";
 import { PageLoading } from "@/components/ui/detail-page";
 import { ListRow } from "@/components/ui/list-row";
 import { Page } from "@/components/ui/page";
@@ -61,6 +63,8 @@ export function TeamsHome(): JSX.Element {
     }
   }
 
+  const newFeedback = useUnseenFeedback();
+  const canSwitch = useOtherAccounts().length > 0;
   const waiting = (teams ?? []).filter((team) => team.status === "setup");
   const using = (teams ?? []).filter((team) => team.status !== "setup");
 
@@ -138,6 +142,13 @@ export function TeamsHome(): JSX.Element {
       ) : (
         <View style={{ gap: 26 }}>
           <FormError message={error} />
+          <SettingRow
+            isFirst
+            symbol={symbols.feedback}
+            title="Feedback"
+            detail={newFeedback > 0 ? `${newFeedback} new` : "What people say about Cadence"}
+            onPress={() => router.push("/feedback")}
+          />
           {waiting.length > 0 ? (
             <Section title="Not set up yet">
               <View>

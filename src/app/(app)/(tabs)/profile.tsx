@@ -10,7 +10,7 @@ import { Avatar } from "@/components/people/avatar";
 import { LogOutRow } from "@/components/settings/log-out-row";
 import { Card } from "@/components/ui/card";
 import { ListRow, RowIcon } from "@/components/ui/list-row";
-import { BellButton } from "@/components/ui/bell-button";
+import { BellButton, NewDot, useUnseenFeedback } from "@/components/ui/bell-button";
 import { Page } from "@/components/ui/page";
 import { PeopleStack } from "@/components/ui/people-stack";
 import { Bone, Skeleton } from "@/components/ui/skeleton";
@@ -37,26 +37,32 @@ export default function ProfileScreen(): JSX.Element {
   const wroteToday = logged.has(today);
   const myLogs = () => router.push({ pathname: "/logs/[userId]", params: { userId: user._id } });
 
-  const rows: { title: string; symbol: SymbolSpec; onPress: () => void }[] = [
+  const canSwitch = useOtherAccounts().length > 0;
+  const newFeedback = useUnseenFeedback();
+  const rows: { title: string; symbol: SymbolSpec; count?: number; onPress: () => void }[] = [
     { title: "Settings", symbol: symbols.settings, onPress: () => router.push("/settings") },
     {
       title: "Account",
       symbol: symbols.account,
       onPress: () => router.push("/settings/account"),
     },
-    ...(user.team !== null
-      ? [
-          {
-            title: "Your team",
-            symbol: symbols.people,
-            onPress: () => router.push("/settings/team"),
-          },
-        ]
-      : []),
+    // Team rules open from My team; before teams there's no such page, so they're here.
+    user.team !== null
+      ? {
+          title: "My team",
+          symbol: symbols.people,
+          onPress: () => router.push("/settings/team"),
+        }
+      : {
+          title: "Team rules",
+          symbol: symbols.rules,
+          onPress: () => router.push("/settings/team-rules"),
+        },
     {
-      title: "Team rules",
-      symbol: symbols.rules,
-      onPress: () => router.push("/settings/team-rules"),
+      title: "Feedback",
+      symbol: symbols.feedback,
+      count: newFeedback,
+      onPress: () => router.push("/feedback"),
     },
   ];
   const cardTitle = { fontFamily: fonts.semibold, fontSize: 17, color: c.text } as const;
@@ -165,18 +171,28 @@ export default function ProfileScreen(): JSX.Element {
         )}
 
         <View style={{ paddingTop: 8 }}>
-          {rows.map(({ title, symbol, onPress }, i) => (
+          {rows.map(({ title, symbol, count = 0, onPress }, i) => (
             <ListRow
               key={title}
-              leading={<RowIcon symbol={symbol} />}
+              leading={
+                <View>
+                  <RowIcon symbol={symbol} />
+                  {count > 0 ? <NewDot style={{ top: -3, right: -4 }} /> : null}
+                </View>
+              }
               leadingWidth={28}
-              accessibilityLabel={title}
+              accessibilityLabel={count > 0 ? `${title}, ${count} new` : title}
               isFirst={i === 0}
               hasLine={false}
               minHeight={58}
               onPress={onPress}
             >
               <Text style={rowTitle}>{title}</Text>
+              {count > 0 ? (
+                <Text style={{ fontFamily: fonts.semibold, fontSize: 15, color: c.danger }}>
+                  {count} new
+                </Text>
+              ) : null}
               <Sym symbol={symbols.forward} size={14} color={c.muted} weight="semibold" />
             </ListRow>
           ))}
