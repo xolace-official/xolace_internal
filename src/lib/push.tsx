@@ -23,14 +23,28 @@ import { goingSomewhere } from "@/lib/fresh-start";
  * the EAS project id (app.json → extra.eas.projectId) and, on Android, a Firebase (FCM) key.
  */
 
-// A push that arrives while the app is open still shows its banner.
+/** The page on the screen, when a push about it would only say what's there already (a chat). */
+let onScreen: string | null = null;
+
+/** Call it as a chat comes to the screen, and what it answers with once it's left. */
+export function lookingAt(url: string): () => void {
+  onScreen = url;
+  return () => {
+    if (onScreen === url) onScreen = null;
+  };
+}
+
+// A push that arrives while the app is open still shows its banner, unless you're looking at it.
 Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowBanner: true,
-    shouldShowList: true,
-    shouldPlaySound: false,
-    shouldSetBadge: false,
-  }),
+  handleNotification: async ({ request }) => {
+    const isNews = onScreen === null || request.content.data?.url !== onScreen;
+    return {
+      shouldShowBanner: isNews,
+      shouldShowList: isNews,
+      shouldPlaySound: false,
+      shouldSetBadge: false,
+    };
+  },
 });
 
 function easProjectId(): string | undefined {

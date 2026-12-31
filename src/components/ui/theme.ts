@@ -149,6 +149,67 @@ export function usePageColors(): PageColors {
   };
 }
 
+/** A chat's own colours (global.css): the one place with a wall behind it and coloured bubbles. */
+export type ChatColors = {
+  wall: string;
+  drawing: string;
+  /** A bubble's fill, its words, and its quieter ones (the time, a detail). */
+  theirs: { fill: string; ink: string; muted: string };
+  mine: { fill: string; ink: string; muted: string };
+  /** The two ticks once everyone has read it. */
+  read: string;
+  send: string;
+  onSend: string;
+  /** Someone's name over what they wrote in a group: one each, all readable on `theirs`. */
+  names: readonly string[];
+};
+
+const CHAT_VARIABLES = [
+  "--color-chat-wall",
+  "--color-chat-drawing",
+  "--color-chat-theirs",
+  "--color-chat-theirs-ink",
+  "--color-chat-theirs-muted",
+  "--color-chat-mine",
+  "--color-chat-mine-ink",
+  "--color-chat-mine-muted",
+  "--color-chat-read",
+  "--color-chat-send",
+  "--color-chat-on-send",
+];
+
+const NAME_COLORS = {
+  light: ["#3221FC", "#A3336B", "#1F6F4A", "#9A4B00", "#1B6A8C", "#7A3FB5", "#8C2F2F", "#5C6200"],
+  dark: ["#B3A1FF", "#FF9CCB", "#7FDDAE", "#FFBE7A", "#8AD4F5", "#D9A8FF", "#FF9F9A", "#D8DE7A"],
+} as const;
+
+export function useChatColors(): ChatColors {
+  const scheme = useUniwind().theme === "light" ? "light" : "dark";
+  const [
+    wall,
+    drawing,
+    theirs,
+    theirsInk,
+    theirsMuted,
+    mine,
+    mineInk,
+    mineMuted,
+    read,
+    send,
+    onSend,
+  ] = useCSSVariable(CHAT_VARIABLES).map(String);
+  return {
+    wall,
+    drawing,
+    theirs: { fill: theirs, ink: theirsInk, muted: theirsMuted },
+    mine: { fill: mine, ink: mineInk, muted: mineMuted },
+    read,
+    send,
+    onSend,
+    names: NAME_COLORS[scheme],
+  };
+}
+
 /**
  * The coloured stickers: the Board's tiles (after Native Cook's "Paddock Widget Bento"), status
  * pills, and the detail pages' pastel cards (after the team's fitness-app reference) and holo card

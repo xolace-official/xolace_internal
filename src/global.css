@@ -36,6 +36,17 @@
   --color-highlight: var(--highlight);
   --color-highlight-foreground: var(--highlight-foreground);
   --color-danger-tint: var(--danger-tint);
+  --color-chat-wall: var(--chat-wall);
+  --color-chat-drawing: var(--chat-drawing);
+  --color-chat-theirs: var(--chat-theirs);
+  --color-chat-theirs-ink: var(--chat-theirs-ink);
+  --color-chat-theirs-muted: var(--chat-theirs-muted);
+  --color-chat-mine: var(--chat-mine);
+  --color-chat-mine-ink: var(--chat-mine-ink);
+  --color-chat-mine-muted: var(--chat-mine-muted);
+  --color-chat-read: var(--chat-read);
+  --color-chat-send: var(--chat-send);
+  --color-chat-on-send: var(--chat-on-send);
   /* The words on HeroUI's quiet buttons: plain, like the rest of the page. */
   --color-accent-soft-foreground: var(--foreground);
 }
@@ -92,6 +103,19 @@
       --danger: #b4141c;
       --danger-foreground: #fefaf3;
       --danger-tint: #fbdedc;
+
+      /* A chat: its wall and the drawing on it, a message of theirs and of yours, a read tick, send. */
+      --chat-wall: #f6f0e4;
+      --chat-drawing: #ddd3bf;
+      --chat-theirs: #ffffff;
+      --chat-theirs-ink: #000000;
+      --chat-theirs-muted: #6b665d;
+      --chat-mine: #dcd7ff;
+      --chat-mine-ink: #120a5c;
+      --chat-mine-muted: #5a53a0;
+      --chat-read: #3221fc;
+      --chat-send: #3221fc;
+      --chat-on-send: #ffffff;
 
       --segment: #fefaf3;
       --segment-foreground: #000000;
@@ -150,6 +174,19 @@
       --danger: #ff5257;
       --danger-foreground: #000000;
       --danger-tint: #3a1416;
+
+      /* A chat: its wall and the drawing on it, a message of theirs and of yours, a read tick, send. */
+      --chat-wall: #050505;
+      --chat-drawing: #23211d;
+      --chat-theirs: #22211e;
+      --chat-theirs-ink: #fefaf3;
+      --chat-theirs-muted: #a8a297;
+      --chat-mine: #2c22a8;
+      --chat-mine-ink: #ffffff;
+      --chat-mine-muted: #c3bdff;
+      --chat-read: #7fe3ff;
+      --chat-send: #5a4bff;
+      --chat-on-send: #ffffff;
 
       --segment: #29262b;
       --segment-foreground: #fefaf3;

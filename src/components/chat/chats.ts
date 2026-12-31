@@ -1,59 +1,140 @@
-import { useMutation, usePaginatedQuery, useQuery } from "convex/react";
+import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
+import { createContext, useCallback, use, useSyncExternalStore } from "react";
 
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
-import type { Reaction } from "@convex/lib/validators";
 
 import { firstName } from "@/components/board/task-lines";
 import { listNames } from "@/components/feedback/someone";
 import { uploadFile } from "@/lib/upload-file";
 import { useSignedInUser } from "@/lib/use-current-user";
 
+import type { ChatConnection, ConnectionState } from "./connection";
+import { receiptOf, type ChatFeed, type ChatMessage, type ChatView, type Receipt } from "./feed";
 import type { PickedPhoto } from "./pick-photo";
 
-/** The team's chats, as the screens use them (the server's side: convex/chats.ts). */
+/**
+ * The chats as the screens use them. Which there are, who is in each and what it's called come from
+ * the server (convex/chats.ts); what's written in them comes from Stream (connection.ts, feed.ts).
+ */
 
-export type Chat = FunctionReturnType<typeof api.chats.list>[number];
-export type ChatMessage = FunctionReturnType<typeof api.chats.messages>["page"][number];
+export type { ChatMessage, ChatView } from "./feed";
 
-/** Messages loaded at once, and each time you scroll back to the end of them. */
-const PAGE = 40;
+/** A chat as the server knows it, without what's written in it. */
+export type ChatRow = FunctionReturnType<typeof api.chats.list>[number];
+export type Chat = ChatRow & {
+  /** False until its messages have been reached: `last` and `unread` aren't known yet. */
+  isLoaded: boolean;
+  last: ChatMessage | null;
+  unread: number;
+  typing: readonly Id<"users">[];
+  /** How far the last one has got, when it's yours. */
+  receipt: Receipt | null;
+};
 
-/** Your chats: the team's first, then the last one written in; undefined while loading. */
-export function useChats(): Chat[] | undefined {
-  return useQuery(api.chats.list);
-}
+/** The connection chat-provider.tsx holds open. Null for whoever runs Cadence: they're in no chats. */
+export const ChatContext = createContext<ChatConnection | null>(null);
 
-/** One chat: undefined while loading, null when you're in none with that id. */
-export function useChat(chatId: string): Chat | null | undefined {
-  const chats = useChats();
-  return chats === undefined ? undefined : (chats.find((chat) => chat.id === chatId) ?? null);
-}
+const never = () => () => undefined;
+const NO_VIEWS: ReadonlyMap<string, ChatView> = new Map();
+const noViews = () => NO_VIEWS;
 
-/** What's written in it, the newest first. */
-export function useMessages(chatId: string) {
-  const { results, status, loadMore } = usePaginatedQuery(
-    api.chats.messages,
-    { chatId },
-    { initialNumItems: PAGE }
-  );
+function toChat(row: ChatRow, view: ChatView | undefined): Chat {
+  // What was written before you were added isn't yours to see.
+  const last = view?.last != null && view.last.at >= row.since ? view.last : null;
   return {
-    messages: results,
-    isAll: status === "Exhausted",
-    loadOlder: () => {
-      if (status === "CanLoadMore") loadMore(PAGE);
-    },
+    ...row,
+    isLoaded: view !== undefined,
+    last,
+    unread: view?.unread ?? 0,
+    typing: view?.typing ?? [],
+    receipt: last === null || view === undefined ? null : receiptOf(last, view.readers),
   };
+}
+const viewOf = (views: ReadonlyMap<string, ChatView>, { streamId }: ChatRow) =>
+  streamId === null ? undefined : views.get(streamId);
+
+/**
+ * Your chats: the team's first, then the last one written in; undefined while loading. One between
+ * two people shows once something is written in it.
+ */
+export function useChats(): Chat[] | undefined {
+  const rows = useQuery(api.chats.list);
+  const connection = use(ChatContext);
+  const views = useSyncExternalStore(connection?.subscribe ?? never, connection?.views ?? noViews);
+  return rows
+    ?.map((row) => toChat(row, viewOf(views, row)))
+    .filter((chat) => chat.withId === null || !chat.isLoaded || chat.last !== null)
+    .sort((a, b) => Number(b.isTeam) - Number(a.isTeam) || (b.last?.at ?? 0) - (a.last?.at ?? 0));
+}
+
+/** One chat, without its messages: undefined while loading, null when you're in none with that id. */
+export function useChat(chatId: string): ChatRow | null | undefined {
+  const rows = useQuery(api.chats.list);
+  return rows === undefined ? undefined : (rows.find((row) => row.id === chatId) ?? null);
+}
+
+/** Whether chats can be reached: "failed" keeps trying by itself. */
+export function useChatStatus(): ConnectionState["status"] {
+  const connection = use(ChatContext);
+  return useSyncExternalStore(
+    connection?.subscribe ?? never,
+    () => connection?.get().status ?? "off"
+  );
+}
+
+/** What's written in a chat; null until it has been reached. */
+export function useFeed(streamId: string | null | undefined): ChatFeed | null {
+  const connection = use(ChatContext);
+  return useSyncExternalStore(connection?.subscribe ?? never, () =>
+    streamId == null ? null : (connection?.get().feeds.get(streamId) ?? null)
+  );
+}
+export function useView(feed: ChatFeed): ChatView {
+  return useSyncExternalStore(feed.subscribe, feed.get);
+}
+
+/** The same while there may be none yet. */
+export function useViewOrNull(feed: ChatFeed | null): ChatView | null {
+  return useSyncExternalStore(feed?.subscribe ?? never, () => feed?.get() ?? null);
+}
+
+/** Who is writing: "typing…" between two people, "Ama is typing…" in a group. */
+export function typingLine(
+  typing: readonly Id<"users">[],
+  nameOf: (id: Id<"users">) => string,
+  isGroup: boolean
+): string {
+  if (!isGroup) return "typing…";
+  if (typing.length > 2) return `${typing.length} people are typing…`;
+  const who = listNames(typing.map((id) => firstName(nameOf(id))));
+  return `${who} ${typing.length === 1 ? "is" : "are"} typing…`;
 }
 
 /** How many chats have something new, the ones you muted left out (the Talks tab's dot). */
 export function useUnreadChats(): number {
-  return (useChats() ?? []).filter((chat) => chat.unread > 0 && !chat.isMuted).length;
+  const rows = useQuery(api.chats.list);
+  const connection = use(ChatContext);
+  return useSyncExternalStore(connection?.subscribe ?? never, () => {
+    const views = connection?.views() ?? NO_VIEWS;
+    return (rows ?? []).filter((row) => !row.isMuted && (viewOf(views, row)?.unread ?? 0) > 0)
+      .length;
+  });
+}
+
+/** Messages with these words in your chats, the newest first. */
+export function useSearchMessages() {
+  const connection = use(ChatContext);
+  // The same one each time: a search starts again when this changes.
+  return useCallback(
+    async (words: string) => (await connection?.search(words)) ?? [],
+    [connection]
+  );
 }
 
 /** Who is in it, you first; undefined until the team has loaded. */
-export function useChatPeople(chat: Chat | null | undefined) {
+export function useChatPeople(chat: ChatRow | null | undefined) {
   const me = useSignedInUser();
   const users = useQuery(api.users.list);
   return users
@@ -82,46 +163,25 @@ export function eventLine(
   return event.did === "added" ? `${short(from)} added ${who}` : `${short(from)} took ${who} out`;
 }
 
-/** What you can do in your chats. Each throws what the server says when it can't. */
+/** What you can do with a chat itself. Each throws what the server says when it can't. */
 export function useChatActions() {
   const uploadUrl = useMutation(api.chats.uploadUrl);
-  const send = useMutation(api.chats.send);
-  const react = useMutation(api.chats.react);
   const setPicture = useMutation(api.chats.setPicture);
   const upload = async ({ uri, type }: PickedPhoto): Promise<Id<"_storage">> => {
     const answer = await uploadFile(await uploadUrl(), uri, type);
     return (JSON.parse(answer) as { storageId: Id<"_storage"> }).storageId;
   };
   return {
-    send: async (
-      chatId: string,
-      message: {
-        text: string;
-        photo?: PickedPhoto;
-        taskId?: Id<"tasks">;
-        replyTo?: Id<"chatMessages">;
-      }
-    ) => {
-      const { text, photo, taskId, replyTo } = message;
-      const photoId = photo === undefined ? undefined : await upload(photo);
-      await send({ chatId, text, photoId, taskId, replyTo });
-    },
-    /** The same reaction again takes it back. */
-    react: async (message: ChatMessage, as: Reaction, mine: Reaction | undefined) => {
-      await react({ messageId: message.id, as: as === mine ? null : as });
-    },
     /** Null takes it away. */
     setPicture: async (chatId: string, photo: PickedPhoto | null) => {
       await setPicture({ chatId, storageId: photo === null ? null : await upload(photo) });
     },
-    markSeen: useMutation(api.chats.markSeen),
     setMuted: useMutation(api.chats.setMuted),
     rename: useMutation(api.chats.rename),
+    /** Your chat with someone, made the first time. */
     make: useMutation(api.chats.make),
     addPeople: useMutation(api.chats.addPeople),
     removePerson: useMutation(api.chats.removePerson),
     leave: useMutation(api.chats.leave),
-    /** Takes back a message of yours, for everyone. */
-    remove: useMutation(api.chats.remove),
   };
 }

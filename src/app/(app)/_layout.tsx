@@ -4,6 +4,7 @@ import { useEffect, type JSX } from "react";
 
 import { AccountLeaving } from "@/components/account-leaving";
 import { AccountUnavailable } from "@/components/account-unavailable";
+import { ChatProvider } from "@/components/chat/chat-provider";
 import { ErrorScreen } from "@/components/error-screen";
 import { LoadingScreen } from "@/components/loading-screen";
 import { OwnPictureProvider, PicturesProvider } from "@/components/people/pictures";
@@ -124,7 +125,15 @@ export default function AppLayout(): JSX.Element {
       <Stack.Screen name="feedback/index" options={{ title: "Feedback", ...ownHeader }} />
       <Stack.Screen name="activity" options={{ title: "Activity", ...ownHeader }} />
       <Stack.Screen name="logs/[userId]" options={{ title: "Logs", ...ownHeader }} />
-      <Stack.Screen name="chats/[chatId]/index" options={{ title: "Chat", ...ownHeader }} />
+      {/* Swiping a message to the right answers it, so only the edge swipes back. */}
+      <Stack.Screen
+        name="chats/[chatId]/index"
+        options={{ title: "Chat", fullScreenGestureEnabled: false, ...ownHeader }}
+      />
+      <Stack.Screen
+        name="chats/[chatId]/thread/[messageId]"
+        options={{ title: "Thread", fullScreenGestureEnabled: false, ...ownHeader }}
+      />
       <Stack.Screen name="chats/[chatId]/info" options={{ title: "Chat details", ...ownHeader }} />
       <Stack.Screen name="chats/new" options={{ title: "New group", ...form }} />
       <Stack.Screen name="talks/[talkId]" options={{ title: "Talk", ...ownHeader }} />
@@ -140,7 +149,8 @@ export default function AppLayout(): JSX.Element {
   if (user.isSuperAdmin) return <OwnPictureProvider user={user}>{pages}</OwnPictureProvider>;
   return (
     <PicturesProvider>
-      {pages}
+      {/* The team's chats, connected while the app is on the screen. */}
+      <ChatProvider>{pages}</ChatProvider>
       {/* The phone registers for pushes and opens what a tapped one is about. */}
       <PushRegistration />
     </PicturesProvider>

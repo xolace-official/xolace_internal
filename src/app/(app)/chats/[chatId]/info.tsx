@@ -11,7 +11,7 @@ import { CHAT_LIMITS } from "@convex/lib/constants";
 import { plural } from "@/components/board/board-stats";
 import { firstName } from "@/components/board/task-lines";
 import { ChatPicture } from "@/components/chat/chat-picture";
-import { useChat, useChatActions, useChatPeople, type Chat } from "@/components/chat/chats";
+import { useChat, useChatActions, useChatPeople, type ChatRow } from "@/components/chat/chats";
 import { pickPhoto } from "@/components/chat/pick-photo";
 import { listNames } from "@/components/feedback/someone";
 import { useIsOffline } from "@/components/offline-banner";
@@ -81,6 +81,8 @@ export default function ChatInfoScreen(): JSX.Element {
     ? []
     : (team ?? []).filter((user) => user.isActive && !chat.people?.includes(user._id));
 
+  const { withId } = chat;
+  const other = withId === null ? undefined : team?.find((user) => user._id === withId);
   const canTakeOut = chat.canEdit && !chat.isTeam;
   const openPage = (userId: Id<"users">) =>
     router.push({ pathname: "/settings/people/[userId]", params: { userId } });
@@ -159,8 +161,14 @@ export default function ChatInfoScreen(): JSX.Element {
             </Text>
             <Text style={{ fontFamily: fonts.medium, fontSize: 15, color: c.muted }}>
               {[
-                chat.isTeam ? "Everyone on the team" : "Group",
-                people === undefined ? "" : plural(people.length, "person", "people"),
+                chat.withId !== null
+                  ? (other?.title ?? "")
+                  : chat.isTeam
+                    ? "Everyone on the team"
+                    : "Group",
+                people === undefined || chat.withId !== null
+                  ? ""
+                  : plural(people.length, "person", "people"),
               ]
                 .filter(Boolean)
                 .join(", ")}
@@ -196,6 +204,14 @@ export default function ChatInfoScreen(): JSX.Element {
               }
             }}
           />
+          {withId === null ? null : (
+            <SettingRow
+              symbol={symbols.tabProfile}
+              title="Their page"
+              detail="Their work and how to reach them"
+              onPress={() => openPage(withId)}
+            />
+          )}
           {chat.canEdit ? (
             <SettingRow
               symbol={symbols.write}
@@ -205,7 +221,11 @@ export default function ChatInfoScreen(): JSX.Element {
             />
           ) : null}
         </View>
-        {chat.isTeam ? (
+        {withId !== null ? (
+          <SettingNote>
+            Only the two of you can read this chat. The team&apos;s head and admins can&apos;t.
+          </SettingNote>
+        ) : chat.isTeam ? (
           <SettingNote>
             It starts with the team&apos;s name and logo, and its head can change both here. Whoever
             joins the team joins this chat too.
@@ -219,29 +239,35 @@ export default function ChatInfoScreen(): JSX.Element {
             }`}
           </SettingNote>
         )}
-        <Section title="People" aside={people === undefined ? undefined : String(people.length)}>
-          <LineList
-            lines={(people ?? []).map((person) => ({
-              key: person._id,
-              name: person.name,
-              title: person._id === me._id ? "You" : person.name,
-              detail:
-                person._id === me.team?.headId ? "Head" : person.title === "" ? "" : person.title,
-              aside: !chat.isTeam && person._id === chat.adminId ? "Admin" : undefined,
-              onPress: () => openPage(person._id),
-              onLongPress:
-                canTakeOut && person._id !== me._id
-                  ? () => {
-                      tick();
-                      setTapped(person);
-                    }
-                  : undefined,
-            }))}
-            shown={8}
-            empty=""
-          />
-        </Section>
-        {chat.isTeam ? null : (
+        <SettingNote>
+          Screenshots and screen recording are off in chats, so what&apos;s written stays in the
+          team.
+        </SettingNote>
+        {withId !== null ? null : (
+          <Section title="People" aside={people === undefined ? undefined : String(people.length)}>
+            <LineList
+              lines={(people ?? []).map((person) => ({
+                key: person._id,
+                name: person.name,
+                title: person._id === me._id ? "You" : person.name,
+                detail:
+                  person._id === me.team?.headId ? "Head" : person.title === "" ? "" : person.title,
+                aside: !chat.isTeam && person._id === chat.adminId ? "Admin" : undefined,
+                onPress: () => openPage(person._id),
+                onLongPress:
+                  canTakeOut && person._id !== me._id
+                    ? () => {
+                        tick();
+                        setTapped(person);
+                      }
+                    : undefined,
+              }))}
+              shown={8}
+              empty=""
+            />
+          </Section>
+        )}
+        {chat.isTeam || withId !== null ? null : (
           <SettingRow
             symbol={symbols.signOut}
             title="Leave group"
@@ -337,7 +363,7 @@ function AddSheet({
   people,
   onClose,
 }: {
-  chat: Chat;
+  chat: ChatRow;
   /** Whoever isn't in it yet. */
   people: readonly TeamMate[];
   onClose: () => void;
@@ -383,7 +409,7 @@ function AddSheet({
   );
 }
 
-function NameSheet({ chat, onClose }: { chat: Chat; onClose: () => void }): JSX.Element {
+function NameSheet({ chat, onClose }: { chat: ChatRow; onClose: () => void }): JSX.Element {
   const { rename } = useChatActions();
   const toast = useToast();
   const [name, setName] = useState(chat.name);
