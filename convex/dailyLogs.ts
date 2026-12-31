@@ -382,6 +382,7 @@ async function deactivatedSpans(
     .withIndex("by_entityType_and_entityId", (q) =>
       q.eq("entityType", "user").eq("entityId", user._id)
     )
+    .order("desc") // someone may have more than this: the newest are the ones that matter
     .take(500);
   const changes = entries
     .filter((e) => e.action === "user.deactivated" || e.action === "user.reactivated")
@@ -441,16 +442,21 @@ export const recordMissed = internalMutation({
     let recorded = 0;
     for (const user of users) {
       if (runsCadence(user)) continue; // on no team, so no logs to write
-      const spans = await deactivatedSpans(ctx, user);
-      if (spans === null) continue;
+      const unlogged = [];
       for (const date of counted) {
-        if (joinedOn(user) >= date || touchesDay(spans, date)) continue;
+        if (joinedOn(user) >= date) continue;
         if ((await findLog(ctx, user._id, date)) !== null) continue;
         const already = await ctx.db
           .query("missedDays")
           .withIndex("by_userId_and_date", (q) => q.eq("userId", user._id).eq("date", date))
           .first();
-        if (already !== null) continue;
+        if (already === null) unlogged.push(date);
+      }
+      // Their history is the slow part: only for someone about to be marked.
+      const spans = unlogged.length === 0 ? null : await deactivatedSpans(ctx, user);
+      if (spans === null) continue;
+      for (const date of unlogged) {
+        if (touchesDay(spans, date)) continue;
         const missedId = await ctx.db.insert("missedDays", { teamId, userId: user._id, date });
         await logActivity(ctx, {
           teamId,

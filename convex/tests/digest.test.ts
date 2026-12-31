@@ -97,6 +97,34 @@ describe("morning digest", () => {
     expect(await t.mutation(internal.digest.hourly, {})).toEqual({ digests: 0, reminders: 0 });
   });
 
+  test("years of finished tasks don't hide what is due", async () => {
+    const { t, coo, cto, featureId } = await team();
+    const taskId = await coo.asUser.mutation(api.tasks.create, {
+      featureId,
+      title: "Due tomorrow",
+      description: "",
+      kind: "content",
+      acceptanceCriteria: ["Done"],
+      ownerId: cto.userId,
+      deadline: "2026-11-12",
+      priority: "medium",
+    });
+    await t.run(async (ctx) => {
+      const { _id, _creationTime, ...task } = (await ctx.db.get("tasks", taskId))!;
+      const deadline = Date.parse("2026-11-01T23:59:59Z");
+      for (let i = 0; i < 220; i++) {
+        await ctx.db.insert("tasks", { ...task, status: "verified", deadline });
+      }
+    });
+    await logFor(t, cto.userId, "2026-11-10");
+    at("2026-11-11T08:00:00Z");
+    await t.mutation(internal.digest.hourly, {});
+    expect((await queued(t)).at(-1)).toMatchObject({
+      to: token("cto"),
+      body: "1 task due in the next 48 hours",
+    });
+  });
+
   test("Monday checks Friday's log; the hour follows Team rules", async () => {
     const { t, coo, cto } = await team();
     await logFor(t, coo.userId, "2026-11-06");

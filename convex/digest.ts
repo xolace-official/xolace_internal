@@ -8,7 +8,7 @@ import { addDays, isWeekendDate, toDateOnly } from "./lib/dates";
 import { loadDeciders } from "./lib/extensions";
 import { queuePush } from "./lib/push";
 import { getSettingValue } from "./lib/settings";
-import { isOwnerWorking } from "./lib/validators";
+import { OWNER_WORKING_STATUSES } from "./lib/validators";
 import { loadActivePeople, type TeamId } from "./lib/teams";
 
 /**
@@ -69,6 +69,7 @@ async function digestLines(
   now: number,
   waiting: {
     submitted: Doc<"tasks">[];
+    inReview: Doc<"tasks">[];
     requests: { task: Doc<"tasks"> }[];
     proposals: number;
     checkers: Awaited<ReturnType<typeof loadDeciders>>;
@@ -76,26 +77,24 @@ async function digestLines(
   }
 ): Promise<string[]> {
   const lines: string[] = [];
-  const owned = await ctx.db
-    .query("tasks")
-    .withIndex("by_ownerId_and_deadline", (q) =>
-      q.eq("ownerId", user._id).lte("deadline", now + DIGEST_WINDOW_MS)
-    )
-    .take(200);
-  const mine = owned.filter((t) => isOwnerWorking(t.status) && t.deadline !== undefined);
-  const overdue = mine.filter((t) => t.deadline! < now).length;
-  const dueSoon = mine.length - overdue;
+  // By status, so years of finished tasks can't crowd out today's.
+  let overdue = 0;
+  let dueSoon = 0;
+  for (const status of OWNER_WORKING_STATUSES) {
+    const mine = await ctx.db
+      .query("tasks")
+      .withIndex("by_ownerId_and_status", (q) => q.eq("ownerId", user._id).eq("status", status))
+      .take(200);
+    for (const { deadline } of mine) {
+      if (deadline === undefined || deadline > now + DIGEST_WINDOW_MS) continue;
+      if (deadline < now) overdue++;
+      else dueSoon++;
+    }
+  }
   if (dueSoon > 0) lines.push(`${plural(dueSoon, "task")} due in the next 48 hours`);
   if (overdue > 0) lines.push(`${overdue} overdue`);
 
-  const reviews = (
-    await ctx.db
-      .query("tasks")
-      .withIndex("by_teamId_and_status_and_deadline", (q) =>
-        q.eq("teamId", user.teamId).eq("status", "in_peer_review")
-      )
-      .take(200)
-  ).filter((task) => isReviewer(task, user._id));
+  const reviews = waiting.inReview.filter((task) => isReviewer(task, user._id));
   let toVerify = 0;
   for (const task of waiting.submitted) {
     if (await waiting.checkers.canDecide(user, task)) toVerify++;
@@ -146,6 +145,12 @@ export const hourly = internalMutation({
           .query("tasks")
           .withIndex("by_teamId_and_status_and_deadline", (q) =>
             q.eq("teamId", teamId).eq("status", "submitted")
+          )
+          .take(200),
+        inReview: await ctx.db
+          .query("tasks")
+          .withIndex("by_teamId_and_status_and_deadline", (q) =>
+            q.eq("teamId", teamId).eq("status", "in_peer_review")
           )
           .take(200),
         requests: [] as { task: Doc<"tasks"> }[],
