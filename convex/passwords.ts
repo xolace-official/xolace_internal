@@ -15,7 +15,7 @@ import {
   type ActionCtx,
   type MutationCtx,
 } from "./_generated/server";
-import { findUserByEmail, normalizeEmail, revokeUserSessions } from "./lib/accounts";
+import { canSignIn, findUserByEmail, normalizeEmail, revokeUserSessions } from "./lib/accounts";
 import { logActivity } from "./lib/activity";
 import { assertCanManage, isProtected, requireAccount, requirePersonToManage } from "./lib/auth";
 import { MIN_PASSWORD_LENGTH, RESET_CODE, RESET_REJECTED_MESSAGE } from "./lib/constants";
@@ -155,7 +155,7 @@ export const requestReset = mutation({
     if (!emailIsOn()) return false;
     if (args.email.length > 320) return true;
     const user = await findUserByEmail(ctx, normalizeEmail(args.email));
-    if (user?.isActive === true && user.emailVerificationTime !== undefined) {
+    if (canSignIn(user) && user.emailVerificationTime !== undefined) {
       await queueResetEmail(ctx, user._id);
     }
     return true;
@@ -168,7 +168,7 @@ export const issueEmailedCode = internalMutation({
   returns: v.union(v.null(), v.object({ email: v.string(), code: v.string() })),
   handler: async (ctx, { userId }) => {
     const user = await ctx.db.get("users", userId);
-    if (user?.isActive !== true || !(await hasPassword(ctx, user.email))) return null;
+    if (!canSignIn(user) || !(await hasPassword(ctx, user.email))) return null;
     const { code } = await issueCode(ctx, user, "email");
     return { email: user.email, code };
   },
@@ -184,7 +184,7 @@ export const useResetCode = internalMutation({
   handler: async (ctx, args) => {
     const email = normalizeEmail(args.email);
     const user = await findUserByEmail(ctx, email);
-    if (user === null || !user.isActive || !(await hasPassword(ctx, email))) return null;
+    if (!canSignIn(user) || !(await hasPassword(ctx, email))) return null;
     const rows = await ctx.db
       .query("passwordResets")
       .withIndex("by_userId", (q) => q.eq("userId", user._id))
@@ -293,7 +293,7 @@ export const recordOwnChange = internalMutation({
 });
 
 /** Ends every session of the caller's except the one they're using. */
-async function endOtherSessions(ctx: ActionCtx, userId: Id<"users">): Promise<void> {
+export async function endOtherSessions(ctx: ActionCtx, userId: Id<"users">): Promise<void> {
   const sessionId = await getAuthSessionId(ctx);
   await invalidateSessions(ctx, { userId, except: sessionId === null ? [] : [sessionId] });
 }

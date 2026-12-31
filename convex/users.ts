@@ -104,6 +104,8 @@ const publicUserValidator = v.object({
   timezone: v.string(),
   about: v.string(), // empty until they write one
   picture: v.union(v.string(), v.null()), // its address; null: show their initials
+  deletesAt: v.union(v.number(), v.null()), // they deleted their account: when it's erased
+  isDeleted: v.boolean(), // they deleted it, erased yet or not
 });
 
 async function toPublicUser(ctx: QueryCtx, user: Doc<"users">) {
@@ -119,6 +121,8 @@ async function toPublicUser(ctx: QueryCtx, user: Doc<"users">) {
     timezone: user.timezone,
     about: user.about ?? "",
     picture: user.pictureId === undefined ? null : await ctx.storage.getUrl(user.pictureId),
+    deletesAt: user.deletesAt ?? null,
+    isDeleted: user.deletesAt !== undefined || user.erasedAt !== undefined,
   };
 }
 
@@ -250,6 +254,12 @@ export const setActive = mutation({
       throw appError("INVALID_ARGUMENT", "You can't deactivate your own account.");
     }
     await assertCanManage(ctx, admin, user);
+    if (user.deletesAt !== undefined || user.erasedAt !== undefined) {
+      throw appError(
+        "INVALID_ARGUMENT",
+        "They deleted their account. Only they can keep it, by signing in."
+      );
+    }
     if (!isActive) {
       if (isAdmin(user) && (await countActiveAdmins(ctx, user.teamId)) <= 1) {
         throw appError("INVALID_ARGUMENT", "Cadence needs at least one active admin.");

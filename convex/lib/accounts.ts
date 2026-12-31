@@ -141,10 +141,20 @@ export async function createUserFromInvite(
   return userId;
 }
 
+/** They deleted their account and can still change their mind. */
+export function isLeaving(user: Doc<"users">): boolean {
+  return user.deletesAt !== undefined && user.deletesAt > Date.now();
+}
+
+/** Active, or leaving: signing in is how they keep their account. */
+export function canSignIn(user: Doc<"users"> | null): user is Doc<"users"> {
+  return user !== null && (user.isActive || isLeaving(user));
+}
+
 /** Sign-in gate, called from Convex Auth's `beforeSessionCreation` callback on every sign-in. */
 export async function assertUserCanSignIn(ctx: QueryCtx, userId: Id<"users">): Promise<void> {
   const user = await ctx.db.get("users", userId);
-  if (user === null || !user.isActive) {
+  if (!canSignIn(user)) {
     throw appError(
       "ACCOUNT_INACTIVE",
       "This account has been deactivated. Ask an admin to reactivate it."

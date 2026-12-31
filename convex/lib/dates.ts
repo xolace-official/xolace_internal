@@ -62,6 +62,16 @@ export function addDays(dateOnly: string, days: number): string | null {
   return end === null ? null : toDateOnly(end + days * DAY_MS);
 }
 
+/** The end of the `days`th working day (Monday to Friday) after `ms`'s day. */
+export function addWorkingDays(ms: number, days: number): number {
+  let day = startOfDayGmt(ms);
+  for (let left = days; left > 0;) {
+    day += DAY_MS;
+    if (!isWeekendDate(toDateOnly(day))) left -= 1;
+  }
+  return day + DAY_MS - 1;
+}
+
 /** A timestamp → its GMT calendar date, "YYYY-MM-DD". */
 export function toDateOnly(ms: number): string {
   const date = new Date(ms);

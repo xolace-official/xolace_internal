@@ -86,6 +86,9 @@ export default defineSchema({
     pictureId: v.optional(v.id("_storage")), // none: their initials show instead
     mutedPushes: v.optional(v.array(pushKindValidator)), // notifications they turned off
     emailVerificationTime: v.optional(v.number()), // when they confirmed the address is theirs
+    // They deleted their account (convex/accountDelete.ts): when it's erased. Unset again after.
+    deletesAt: v.optional(v.number()),
+    erasedAt: v.optional(v.number()), // only their id is left, for the team's record
     needsProfile: v.optional(v.boolean()), // just joined: "Finish your profile" shows once
   })
     // "email" and "phone" are the index names Convex Auth expects.
@@ -93,6 +96,7 @@ export default defineSchema({
     .index("phone", ["phone"])
     .index("by_pushToken", ["pushToken"])
     .index("by_pictureId", ["pictureId"])
+    .index("by_deletesAt", ["deletesAt"])
     .index("by_teamId_and_isActive", ["teamId", "isActive"]),
 
   features: defineTable({

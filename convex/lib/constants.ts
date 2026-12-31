@@ -89,6 +89,8 @@ export const PROFILE_LIMITS = { name: 80, title: 80, about: 140, problem: 1000 }
 /** A team's own details, and how long a closing team can still be brought back. */
 export const TEAM_LIMITS = { name: 60, about: 140, phone: 30, email: 254, domain: 100 } as const;
 export const TEAM_CLOSE_DAYS = 30;
+/** Monday to Friday; how long someone who deleted their account has to change their mind. */
+export const DELETE_WORKING_DAYS = 14;
 
 /** Profile pictures and logos: the kinds of file, and the biggest one kept (8 MB). */
 export const PICTURE_LIMITS = {

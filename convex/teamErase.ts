@@ -143,31 +143,9 @@ async function eraseBatch(ctx: MutationCtx, teamId: Id<"teams">): Promise<boolea
     .query("users")
     .withIndex("by_teamId_and_isActive", (q) => q.eq("teamId", teamId))
     .take(5);
-  for (const person of people) await erasePerson(ctx, person);
-  return people.length > 0;
-}
-
-/** Someone's account and everything only they had. */
-async function erasePerson(ctx: MutationCtx, user: Doc<"users">): Promise<void> {
-  const { db } = ctx;
-  await revokeUserSessions(ctx, user._id);
-  const accounts = await db
-    .query("authAccounts")
-    .withIndex("userIdAndProvider", (q) => q.eq("userId", user._id))
-    .take(BATCH);
-  for (const row of accounts) await db.delete("authAccounts", row._id);
-  for (const table of ["passwordResets", "emailConfirmations", "activitySeen"] as const) {
-    const rows = await db
-      .query(table)
-      .withIndex("by_userId", (q) => q.eq("userId", user._id))
-      .take(BATCH);
-    for (const row of rows) await db.delete(table, row._id);
+  for (const person of people) {
+    await eraseOwnThings(ctx, person);
+    await db.delete("users", person._id);
   }
-  const sends = await db
-    .query("emailSends")
-    .withIndex("by_userId_and_kind", (q) => q.eq("userId", user._id))
-    .take(BATCH);
-  for (const row of sends) await db.delete("emailSends", row._id);
-  if (user.pictureId !== undefined) await ctx.storage.delete(user.pictureId);
-  await db.delete("users", user._id);
+  return people.length > 0;
 }
