@@ -118,6 +118,7 @@ export default function AppLayout(): JSX.Element {
       />
       <Stack.Screen name="settings/data" options={{ title: "Data and storage", ...ownHeader }} />
       <Stack.Screen name="settings/help" options={{ title: "Help", ...ownHeader }} />
+      <Stack.Screen name="settings/versions" options={{ title: "App versions", ...ownHeader }} />
       <Stack.Screen name="settings/about" options={{ title: "About Cadence", ...ownHeader }} />
       <Stack.Screen name="feedback/[feedbackId]" options={{ title: "Feedback", ...ownHeader }} />
       <Stack.Screen name="feedback/index" options={{ title: "Feedback", ...ownHeader }} />

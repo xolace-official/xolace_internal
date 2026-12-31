@@ -91,6 +91,14 @@ export default function SettingsScreen(): JSX.Element {
             onPress={() => router.push("/settings/help")}
           />
         ) : null}
+        {hasTeam ? null : (
+          <SettingRow
+            symbol={symbols.copyOut}
+            title="App versions"
+            detail="What went out, and who must update"
+            onPress={() => router.push("/settings/versions")}
+          />
+        )}
         <SettingRow
           symbol={symbols.info}
           title="About Cadence"
