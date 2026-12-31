@@ -3,10 +3,13 @@ import { Pressable } from "react-native";
 
 import { button } from "@/constants/theme";
 
-import { Sym, type SymbolSpec } from "./sym";
+import { Sym, symbols, type SymbolSpec } from "./sym";
 import { usePageColors } from "./theme";
 
-/** The round button at the top right of a page. */
+/**
+ * The round button at the top right of a page. The + that makes something new is always filled: black
+ * with the page's off-white on it, and the other way round in the dark theme. The rest are quiet.
+ */
 export function RoundButton({
   symbol,
   label,
@@ -19,6 +22,7 @@ export function RoundButton({
   isDisabled?: boolean;
 }): JSX.Element {
   const c = usePageColors();
+  const isFilled = symbol === symbols.add;
   return (
     <Pressable
       accessibilityRole="button"
@@ -32,13 +36,13 @@ export function RoundButton({
         width: button.small,
         height: button.small,
         borderRadius: 999,
-        backgroundColor: c.panel,
+        backgroundColor: isFilled ? c.text : c.panel,
         alignItems: "center",
         justifyContent: "center",
         opacity: isDisabled ? 0.35 : 1,
       }}
     >
-      <Sym symbol={symbol} size={20} color={c.text} weight="semibold" />
+      <Sym symbol={symbol} size={20} color={isFilled ? c.page : c.text} weight="semibold" />
     </Pressable>
   );
 }
