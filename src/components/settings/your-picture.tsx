@@ -64,7 +64,6 @@ function PhotoButton({
   photo: ChangePhoto;
   children: ReactNode;
 }): JSX.Element {
-  const c = usePageColors();
   const [isOpen, setIsOpen] = useState(false);
   const chosen = useRef<PhotoChoice | null>(null);
 
@@ -88,27 +87,7 @@ function PhotoButton({
         style={({ pressed }) => ({ width: PHOTO, opacity: pressed ? 0.7 : 1 })}
       >
         {children}
-        <View
-          style={{
-            position: "absolute",
-            right: -10,
-            bottom: -8,
-            width: 44,
-            height: 44,
-            borderRadius: 22,
-            borderWidth: 3,
-            borderColor: c.page,
-            backgroundColor: c.text,
-            alignItems: "center",
-            justifyContent: "center",
-          }}
-        >
-          {photo.isBusy ? (
-            <ActivityIndicator size="small" color={c.page} />
-          ) : (
-            <Sym symbol={symbols.camera} size={18} color={c.page} />
-          )}
-        </View>
+        <CameraBadge isBusy={photo.isBusy} />
       </Pressable>
       <FormError message={photo.error} />
       {isOpen ? (
@@ -121,6 +100,34 @@ function PhotoButton({
           onClose={close}
         />
       ) : null}
+    </View>
+  );
+}
+
+/** The round camera on the bottom right of a picture you can change. */
+export function CameraBadge({ isBusy = false }: { isBusy?: boolean }): JSX.Element {
+  const c = usePageColors();
+  return (
+    <View
+      style={{
+        position: "absolute",
+        right: -10,
+        bottom: -8,
+        width: 44,
+        height: 44,
+        borderRadius: 22,
+        borderWidth: 3,
+        borderColor: c.page,
+        backgroundColor: c.text,
+        alignItems: "center",
+        justifyContent: "center",
+      }}
+    >
+      {isBusy ? (
+        <ActivityIndicator size="small" color={c.page} />
+      ) : (
+        <Sym symbol={symbols.camera} size={18} color={c.page} />
+      )}
     </View>
   );
 }

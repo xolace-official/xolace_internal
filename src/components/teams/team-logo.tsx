@@ -4,17 +4,19 @@ import { Image, Text, View } from "react-native";
 import { fonts, usePageColors } from "@/components/ui/theme";
 import { initials } from "@/lib/initials";
 
-/** A team's logo in a rounded square, or its initials until it has one. People are circles. */
+/** A team's logo in a rounded square, or its initials until it has one. In Chats it's a circle, as in WhatsApp (`isRound`). */
 export function TeamLogo({
   name,
   logo,
   size,
   dim = false,
+  isRound = false,
 }: {
   name: string;
   logo: string | null;
   size: number;
   dim?: boolean;
+  isRound?: boolean;
 }): JSX.Element {
   const c = usePageColors();
   // A logo that can't load (offline, say) gives way to the initials under it.
@@ -24,7 +26,7 @@ export function TeamLogo({
       style={{
         width: size,
         height: size,
-        borderRadius: Math.round(size * 0.3),
+        borderRadius: isRound ? size / 2 : Math.round(size * 0.3),
         borderCurve: "continuous",
         overflow: "hidden",
         alignItems: "center",
