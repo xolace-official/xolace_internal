@@ -1,17 +1,55 @@
+import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { logActivity } from "./activity";
 import { can, loadTeamOf } from "./auth";
+import { DELETED_NAME } from "./accountDelete";
 import { CHAT_LIMITS, TEAM_CHAT } from "./constants";
 import { appError } from "./errors";
-import { clip, firstName, queuePush } from "./push";
+import { clip, queuePush } from "./push";
+import { streamIsOn } from "./stream";
 import { inTeam, loadActivePeople } from "./teams";
+import type { ChatEvent } from "./validators";
 
 /**
  * The rules of chats (convex/chats.ts). A team's own chat is everyone's on it, and is only a row once
- * someone writes in it or changes it: until then, and in the app always, it goes by `TEAM_CHAT`. A
- * group is read only by whoever is in it (`chatPeople`), admins included, from when they were added.
+ * someone opens or changes it: until then, and in the app always, it goes by `TEAM_CHAT`. A group is
+ * read only by whoever is in it (`chatPeople`), admins included, from when they were added. A
+ * one-to-one chat is for its two people, and nobody else is ever in it. The messages are on Stream,
+ * which is told who is in each chat by `queueSync`: call it whenever that changes.
  */
+
+/** Has Stream follow a change to who is in a chat, and write its line in it if there is one. */
+export async function queueSync(
+  ctx: MutationCtx,
+  chatId: Id<"chats">,
+  done?: { by: Id<"users">; event: ChatEvent }
+): Promise<void> {
+  if (!streamIsOn()) return;
+  await ctx.scheduler.runAfter(0, internal.stream.sync, {
+    chatId,
+    event: done === undefined ? undefined : { id: crypto.randomUUID(), ...done },
+  });
+}
+
+/** The same for every chat someone is in: they were deactivated or deleted their account, or came back. */
+export async function syncChatsOf(ctx: MutationCtx, user: Doc<"users">): Promise<void> {
+  const { chat } = await teamChatOf(ctx, user);
+  if (chat !== null) await queueSync(ctx, chat._id);
+  const rows = await ctx.db
+    .query("chatPeople")
+    .withIndex("by_userId", (q) => q.eq("userId", user._id))
+    .take(CHAT_LIMITS.groups + 1);
+  for (const { chatId } of rows) if (chatId !== chat?._id) await queueSync(ctx, chatId);
+}
+
+/** What a chat between two people goes by here, whichever of them asks. */
+export const directKey = (a: Id<"users">, b: Id<"users">): string => [a, b].sort().join("_");
+
+/** The other person in a one-to-one chat; undefined in any other. */
+export function otherIn(chat: Doc<"chats">, userId: Id<"users">): Id<"users"> | undefined {
+  return chat.direct?.split("_").find((id) => id !== userId) as Id<"users"> | undefined;
+}
 
 /** A chat you're in. `chat` is null for a team's chat nobody has used yet. */
 export type OpenChat = {
@@ -78,34 +116,6 @@ export async function requireSavedChat(
   return { ...open, chat };
 }
 
-async function seenRow(ctx: QueryCtx, chatId: Id<"chats">, userId: Id<"users">) {
-  return await ctx.db
-    .query("chatSeen")
-    .withIndex("by_chatId_and_userId", (q) => q.eq("chatId", chatId).eq("userId", userId))
-    .unique();
-}
-
-/** When the newest message you've seen in it was written. */
-export async function seenAtOf(
-  ctx: QueryCtx,
-  user: Doc<"users">,
-  { chat, mine }: OpenChat & { chat: Doc<"chats"> }
-): Promise<number> {
-  return (await seenRow(ctx, chat._id, user._id))?.at ?? mine?.seenAt ?? user._creationTime;
-}
-
-/** You've read it up to here. Personal, so it writes no activity entry. */
-export async function saveSeen(
-  ctx: MutationCtx,
-  userId: Id<"users">,
-  chat: Doc<"chats">,
-  at: number
-): Promise<void> {
-  const row = await seenRow(ctx, chat._id, userId);
-  if (row !== null) await ctx.db.patch("chatSeen", row._id, { at });
-  else await ctx.db.insert("chatSeen", { teamId: chat.teamId, chatId: chat._id, userId, at });
-}
-
 /** Mutes a chat for you, or not. Personal, so it writes no activity entry. */
 export async function saveMuted(
   ctx: MutationCtx,
@@ -139,6 +149,7 @@ export async function rowsOf(ctx: QueryCtx, chatId: Id<"chats">): Promise<Doc<"c
  * it's whoever has been in it longest, someone who can make groups first, so it's never stuck.
  */
 export async function adminOf(ctx: QueryCtx, chat: Doc<"chats">): Promise<Id<"users"> | null> {
+  if (chat.direct !== undefined) return null;
   if (chat.adminId !== undefined) {
     const admin = await ctx.db.get("users", chat.adminId);
     if (admin?.isActive === true && (await myRow(ctx, chat._id, admin._id)) !== null) {
@@ -170,12 +181,12 @@ export async function chatAdmin(
 export async function leaveGroup(
   ctx: MutationCtx,
   chat: Doc<"chats">,
-  row: Doc<"chatPeople">
+  row: Doc<"chatPeople">,
+  done?: { by: Id<"users">; event: ChatEvent }
 ): Promise<void> {
   const wasAdmin = (await adminOf(ctx, chat)) === row.userId || chat.adminId === row.userId;
   await ctx.db.delete("chatPeople", row._id);
-  const seen = await seenRow(ctx, chat._id, row.userId);
-  if (seen !== null) await ctx.db.delete("chatSeen", seen._id);
+  await queueSync(ctx, chat._id, done);
   if (!wasAdmin) return;
   const next = await adminOf(ctx, { ...chat, adminId: undefined });
   await ctx.db.patch("chats", chat._id, { adminId: next ?? undefined });
@@ -187,6 +198,9 @@ export async function requireEditable(
   chatId: string
 ): Promise<OpenChat & { chat: Doc<"chats"> }> {
   const open = await requireChat(ctx, user, chatId);
+  if (open.chat?.direct !== undefined) {
+    throw appError("INVALID_ARGUMENT", "This chat is only between the two of you.");
+  }
   if ((await chatAdmin(ctx, user, open)) !== user._id) {
     throw appError(
       "FORBIDDEN",
@@ -201,6 +215,8 @@ export async function nameOfChat(
   user: Doc<"users">,
   chat: Doc<"chats"> | null
 ): Promise<string> {
+  const other = chat === null ? undefined : otherIn(chat, user._id);
+  if (other !== undefined) return (await ctx.db.get("users", other))?.name ?? DELETED_NAME;
   return chat?.name ?? (await loadTeamOf(ctx, user))?.name ?? "Your team";
 }
 
@@ -237,26 +253,21 @@ export async function logChat(
   });
 }
 
-/** What a message says in a line: in an answer to it, a list or a notification. */
-export async function wordsOf(ctx: QueryCtx, row: Doc<"chatMessages">): Promise<string> {
-  if (row.deletedAt !== undefined) return "Deleted message";
-  if (row.text !== "") return row.text;
-  if (row.taskId === undefined) return row.photoId === undefined ? "" : "Photo";
-  return `Task: ${(await ctx.db.get("tasks", row.taskId))?.title ?? "gone"}`;
-}
-
 export const chatUrl = (chat: Doc<"chats">): string =>
   `/chats/${chat.isTeam ? TEAM_CHAT : chat._id}`;
 
-/** Tells everyone else in the chat who hasn't muted it. */
+/**
+ * Tells everyone else in the chat who hasn't muted it. Never what was written, or by whom: a push can
+ * be read on a locked phone, and passes through Expo, Apple and Google.
+ */
 export async function pushMessage(
   ctx: MutationCtx,
   user: Doc<"users">,
-  chat: Doc<"chats">,
-  words: string
+  chat: Doc<"chats">
 ): Promise<void> {
   const rows = await rowsOf(ctx, chat._id);
   const muted = new Set(rows.filter((row) => row.isMuted).map((row) => row.userId));
+  const isDirect = chat.direct !== undefined;
   const people = chat.isTeam
     ? (await loadActivePeople(ctx, chat.teamId)).map((person) => person._id)
     : rows.map((row) => row.userId);
@@ -265,8 +276,9 @@ export async function pushMessage(
     people.filter((id) => !muted.has(id)),
     {
       kind: "chats",
-      title: clip(await nameOfChat(ctx, user, chat)),
-      body: clip(`${firstName(user)}: ${words}`, 160),
+      // Between two people it's from the other one, so their name says it all.
+      title: clip(isDirect ? user.name : await nameOfChat(ctx, user, chat)),
+      body: "New message",
       url: chatUrl(chat),
     },
     { except: user._id }
@@ -275,7 +287,7 @@ export async function pushMessage(
 
 /**
  * Out of every group: someone deactivated reads none of them again, even once they're back, unless
- * they are added again. (The team's own chat follows the team.)
+ * they are added again. (The team's own chat follows the team, and a one-to-one chat waits for them.)
  */
 export async function leaveGroups(ctx: MutationCtx, userId: Id<"users">): Promise<void> {
   const rows = await ctx.db
@@ -284,7 +296,9 @@ export async function leaveGroups(ctx: MutationCtx, userId: Id<"users">): Promis
     .take(CHAT_LIMITS.groups + 1);
   for (const row of rows) {
     const chat = await ctx.db.get("chats", row.chatId);
-    if (chat !== null && !chat.isTeam) await leaveGroup(ctx, chat, row);
+    if (chat !== null && !chat.isTeam && chat.direct === undefined) {
+      await leaveGroup(ctx, chat, row);
+    }
   }
 }
 
@@ -295,6 +309,6 @@ export async function checkRoom(ctx: QueryCtx, person: Doc<"users">): Promise<vo
     .withIndex("by_userId", (q) => q.eq("userId", person._id))
     .take(CHAT_LIMITS.groups + 1);
   if (rows.length > CHAT_LIMITS.groups) {
-    throw appError("INVALID_ARGUMENT", `${person.name} is in too many groups already.`);
+    throw appError("INVALID_ARGUMENT", `${person.name} is in too many chats already.`);
   }
 }

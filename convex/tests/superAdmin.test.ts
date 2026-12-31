@@ -13,6 +13,7 @@ import {
   signUp,
   type TestConvex,
 } from "../test.setup";
+import { fakeStream } from "./fake.stream";
 
 const PASSWORD = "correct-horse-battery";
 const DAY = 24 * 60 * 60 * 1000;
@@ -38,6 +39,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
   delete process.env.RESEND_API_KEY;
   delete process.env.RESEND_FROM_EMAIL;
 });
@@ -679,7 +681,23 @@ describe("pausing and closing", () => {
       points: [{ text: "New oven" }],
       again: [],
     });
-    await head.asUser.mutation(api.chats.send, { chatId: "team", text: "Rise and <i>shine</i>" });
+    const stream = fakeStream();
+    await head.asUser.action(api.stream.connect, {});
+    const chatId = (await head.asUser.query(api.chats.list, {}))[0].streamId!;
+    stream.history.set(chatId, [
+      {
+        id: "m1",
+        type: "regular",
+        text: "Rise and <i>shine</i>",
+        created_at: Date.now() * 1e6,
+        user: { id: head.userId },
+      },
+      { id: "m2", type: "deleted", text: "Oops", created_at: "2027-03-10T10:00:00Z", user: null },
+    ]);
+    // Written before chats moved there: still theirs to keep.
+    await t.run((ctx) =>
+      ctx.db.insert("chatMessages", { teamId, chatId, userId: head.userId, text: "From before" })
+    );
     await change(boss, teamId, "close");
     await settle(t);
     expect(emails.at(-1)?.subject).toContain("is closing on Cadence");
@@ -695,6 +713,8 @@ describe("pausing and closing", () => {
     const html = await page.text();
     expect(html).toContain("New oven");
     expect(html).toContain("Rise and &lt;i&gt;shine&lt;/i&gt;");
+    expect(html).toContain("From before");
+    expect(html).not.toContain("Oops");
     expect(html).toContain("Baked &lt;b&gt;bread&lt;/b&gt;");
     expect((await t.fetch("/copy/nope", { method: "GET" })).status).toBe(404);
 
@@ -734,6 +754,8 @@ describe("pausing and closing", () => {
       return [...rows, ...accounts.filter((a) => a.providerAccountId === "ama@acacia.test")];
     });
     expect(left).toEqual([]);
+    expect(stream.channels.has(chatId)).toBe(false);
+    expect(stream.deletedUsers).toContain(head.userId);
     // Everyone else is untouched, and the email is free again.
     expect(await other.head.asUser.query(api.users.list, {})).toHaveLength(1);
     expect((await teamOf(t, other.teamId))?.status).toBe("active");

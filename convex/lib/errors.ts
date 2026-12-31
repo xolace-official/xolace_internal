@@ -8,7 +8,8 @@ export type AppErrorCode =
   | "NOT_FOUND"
   | "INVALID_ARGUMENT"
   | "NOT_INVITED"
-  | "CONFLICT";
+  | "CONFLICT"
+  | "UNAVAILABLE";
 
 export type AppErrorData = { code: AppErrorCode; message: string };
 

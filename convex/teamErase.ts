@@ -5,6 +5,7 @@ import type { Id } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx } from "./_generated/server";
 import { saveOtherReviewers } from "./lib/reviewers";
 import { eraseOwnThings } from "./lib/accountDelete";
+import { queueSync } from "./lib/chats";
 
 /**
  * Closing a team for good: once its 30 days are up (`teams.closesAt`), everything it had is erased,
@@ -102,6 +103,7 @@ async function eraseBatch(ctx: MutationCtx, teamId: Id<"teams">): Promise<boolea
   for (const { _id, pictureId } of chats) {
     if (pictureId !== undefined) await ctx.storage.delete(pictureId);
     await db.delete("chats", _id);
+    await queueSync(ctx, _id); // gone here, so Stream deletes it, messages and all
   }
   if (chats.length > 0) return true;
 
@@ -192,6 +194,10 @@ async function eraseBatch(ctx: MutationCtx, teamId: Id<"teams">): Promise<boolea
   for (const person of people) {
     await eraseOwnThings(ctx, person);
     await db.delete("users", person._id);
+  }
+  if (people.length > 0) {
+    const ids = people.map((person) => person._id);
+    await ctx.scheduler.runAfter(0, internal.stream.forgetPeople, { ids });
   }
   return people.length > 0;
 }

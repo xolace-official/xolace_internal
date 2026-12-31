@@ -51,15 +51,22 @@ export const MAX_REVIEWERS = 20;
 /** How many people one piece of feedback can go to at once. */
 export const MAX_FEEDBACK_PEOPLE = 20;
 
-/** Chats (convex/chats.ts). `unread`: counted up to this many. */
+/** Chats (convex/chats.ts). */
 export const CHAT_LIMITS = {
   name: 60,
   text: 2000,
   people: 200,
-  groups: 50,
-  unread: 99,
+  /** Chats one person can be in, one-to-one ones included. */
+  groups: 100,
   /** How long you can take back what you wrote. */
   deleteMinutes: 60,
+  /** And change it. The app keeps to this one; Stream only knows it's yours. */
+  editMinutes: 15,
+  pollQuestion: 120,
+  pollOption: 80,
+  pollOptions: 10,
+  /** The biggest file sent in a chat. */
+  fileMegabytes: 25,
 } as const;
 /** What a team's own chat goes by, in links too. */
 export const TEAM_CHAT = "team";

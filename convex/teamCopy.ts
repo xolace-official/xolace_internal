@@ -1,5 +1,5 @@
 import { paginationOptsValidator } from "convex/server";
-import { v } from "convex/values";
+import { v, type Infer } from "convex/values";
 
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
@@ -12,7 +12,17 @@ import {
   type QueryCtx,
 } from "./_generated/server";
 import { requireHead } from "./lib/auth";
-import { openChat } from "./lib/chats";
+import { nameOfChat, openChat, teamChatOf } from "./lib/chats";
+import { CHAT_LIMITS } from "./lib/constants";
+import {
+  callStream,
+  CHAT_TYPE,
+  kindOf,
+  streamIsOn,
+  streamTime,
+  taskOf,
+  type StreamMessage,
+} from "./lib/stream";
 import { teamCopyPage, type CopyRow } from "./lib/teamCopyPage";
 import { loadUserDirectory } from "./lib/views";
 
@@ -59,6 +69,7 @@ export const make = action({
       await ctx.runQuery(internal.teamCopy.about, {});
     const rows = {} as Record<Table, CopyRow[]>;
     for (const table of TABLES) rows[table] = await readAll(ctx, table);
+    if (streamIsOn()) rows.chatMessages.push(...(await readChats(ctx)));
     const html = teamCopyPage({ ...team, madeAt: Date.now(), ...rows });
     const copyId = await ctx.storage.store(new Blob([html], { type: "text/html; charset=utf-8" }));
     await ctx.runMutation(internal.teamCopy.save, { copyId });
@@ -79,6 +90,80 @@ async function readAll(ctx: ActionCtx, table: Table): Promise<CopyRow[]> {
     cursor = page.cursor;
   }
 }
+
+/** What the head can read on Stream: the team's chat, and the ones they're in. */
+async function readChats(ctx: ActionCtx): Promise<CopyRow[]> {
+  const { chats, names }: Infer<typeof chatsValidator> = await ctx.runQuery(
+    internal.teamCopy.chatsToRead,
+    {}
+  );
+  const rows: CopyRow[] = [];
+  for (const { id, name, since } of chats) {
+    const found: CopyRow[] = [];
+    let before: string | undefined;
+    for (;;) {
+      const { messages } = await callStream<{ messages: StreamMessage[] }>(
+        "GET",
+        `/chat/channels/${CHAT_TYPE}/${id}`,
+        undefined,
+        {
+          state: "true",
+          messages_limit: "200",
+          ...(before === undefined ? {} : { messages_id_lt: before }),
+        }
+      );
+      const page = messages.flatMap((message): CopyRow[] => {
+        const at = streamTime(message.created_at);
+        if (message.type === "system" || at < since) return [];
+        const words =
+          message.type === "deleted"
+            ? ["(deleted)"]
+            : [
+                message.text ?? "",
+                kindOf(message) === "" ? "" : `(${kindOf(message).toLowerCase()})`,
+                taskOf(message) === undefined ? "" : "(a task)",
+              ];
+        const text = words.filter(Boolean).join(" ");
+        return [
+          { chatId: id, chat: name, who: names[message.user?.id ?? ""] ?? "Someone", text, at },
+        ];
+      });
+      found.unshift(...page);
+      if (messages.length < 200 || messages[0].id === before) break;
+      before = messages[0].id;
+    }
+    rows.push(...found);
+  }
+  return rows;
+}
+
+const chatsValidator = v.object({
+  chats: v.array(v.object({ id: v.id("chats"), name: v.string(), since: v.number() })),
+  names: v.record(v.string(), v.string()),
+});
+export const chatsToRead = internalQuery({
+  args: {},
+  returns: chatsValidator,
+  handler: async (ctx) => {
+    const { user, team } = await requireHead(ctx, STATES);
+    const own = (await teamChatOf(ctx, user)).chat;
+    const rows = await ctx.db
+      .query("chatPeople")
+      .withIndex("by_userId", (q) => q.eq("userId", user._id))
+      .take(CHAT_LIMITS.groups + 1);
+    const ids = new Set(rows.map((row) => row.chatId));
+    if (own !== null) ids.add(own._id);
+    const chats = [];
+    for (const id of ids) {
+      const open = await openChat(ctx, user, id);
+      if (open?.chat?.isOnStream !== true) continue;
+      chats.push({ id, name: await nameOfChat(ctx, user, open.chat), since: open.since });
+    }
+    const people = await loadUserDirectory(ctx, team._id);
+    const names = Object.fromEntries([...people].map(([id, { name }]) => [id, name]));
+    return { chats, names };
+  },
+});
 
 export const about = internalQuery({
   args: {},

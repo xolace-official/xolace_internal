@@ -364,13 +364,22 @@ export default defineSchema({
   chats: defineTable({
     teamId: v.optional(v.id("teams")),
     isTeam: v.boolean(),
+    // Between two people: their ids, in order, as one ("<id>_<id>"). It has no name, picture or admin.
+    direct: v.optional(v.string()),
+    // Stream has it, with the right people in it (convex/stream.ts).
+    isOnStream: v.optional(v.boolean()),
     name: v.optional(v.string()), // unset: the team's
     pictureId: v.optional(v.id("_storage")), // unset on the team's own: its logo
     // A group's one admin: who made it, until they leave (lib/chats.ts, `adminOf`).
     adminId: v.optional(v.id("users")),
   })
     .index("by_teamId_and_isTeam", ["teamId", "isTeam"])
+    .index("by_direct", ["direct"])
     .index("by_pictureId", ["pictureId"]),
+
+  // How Stream was last set up from this deployment, one row (convex/stream.ts): `setUp` runs again
+  // when the app there, or what we ask of it, changes.
+  chatSetup: defineTable({ setup: v.string() }),
 
   // Who is in a group; in the team's own chat, only who has muted it (everyone is in it).
   chatPeople: defineTable({
@@ -385,8 +394,8 @@ export default defineSchema({
     .index("by_userId", ["userId"])
     .index("by_chatId_and_userId", ["chatId", "userId"]),
 
-  // How far each person has read. Its own table: it changes with every look, and everyone's list of
-  // chats reads `chatPeople`, so it would run again for the whole group each time.
+  // Messages are on Stream (convex/stream.ts). These two tables hold what was written before that, on
+  // deployments that had chats then; nothing is added to them.
   chatSeen: defineTable({
     teamId: v.optional(v.id("teams")),
     chatId: v.id("chats"),

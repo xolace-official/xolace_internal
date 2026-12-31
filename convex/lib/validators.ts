@@ -192,6 +192,8 @@ export const chatEventValidator = v.object({
   people: v.array(v.id("users")),
 });
 
+export type ChatEvent = Infer<typeof chatEventValidator>;
+
 /** What someone sends to Feedback: something isn't working, or could be better. */
 export const feedbackKindValidator = v.union(v.literal("problem"), v.literal("suggestion"));
 export type FeedbackKind = Infer<typeof feedbackKindValidator>;

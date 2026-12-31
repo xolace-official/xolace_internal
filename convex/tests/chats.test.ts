@@ -1,13 +1,23 @@
+import { createHmac } from "node:crypto";
+import { gzipSync } from "node:zlib";
+
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { createTestConvex, expectAppError, insertUser } from "../test.setup";
+import { fakeStream, STREAM_SECRET } from "./fake.stream";
 
+let stream: ReturnType<typeof fakeStream>;
 beforeEach(() => {
-  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.useFakeTimers();
+  stream = fakeStream();
 });
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
 
 const later = () => vi.setSystemTime(Date.now() + 60_000);
 const page = { paginationOpts: { numItems: 50, cursor: null } };
@@ -35,14 +45,8 @@ type Test = Awaited<ReturnType<typeof people>>["t"];
 
 const chats = (who: Person) => who.asUser.query(api.chats.list, {});
 const chat = async (who: Person, id: string) => (await chats(who)).find((c) => c.id === id);
-const read = async (who: Person, chatId: string) =>
-  (await who.asUser.query(api.chats.messages, { chatId, ...page })).page;
-const texts = async (who: Person, chatId: string) => (await read(who, chatId)).map((m) => m.text);
-const say = async (who: Person, chatId: string, text: string) => {
-  later();
-  await who.asUser.mutation(api.chats.send, { chatId, text });
-  later();
-};
+const settle = (t: Test) => t.finishAllScheduledFunctions(vi.runAllTimers);
+const connect = (who: Person) => who.asUser.action(api.stream.connect, {});
 const pushes = async (t: Test) => {
   const jobs = await t.run((ctx) => ctx.db.system.query("_scheduled_functions").collect());
   return jobs.flatMap(
@@ -51,35 +55,97 @@ const pushes = async (t: Test) => {
         .messages ?? []
   );
 };
-const photo = (t: Test, type = "image/jpeg") =>
-  t.run((ctx) => ctx.storage.store(new Blob(["x"], { type })));
+const photo = (t: Test) =>
+  t.run((ctx) => ctx.storage.store(new Blob(["x"], { type: "image/jpeg" })));
+const make = (who: Person, others: Person[], name = "Design") =>
+  who.asUser.mutation(api.chats.make, { name, people: others.map((one) => one.userId) });
+const on = (chatId: string) => stream.channels.get(chatId);
+const inIt = (chatId: string) => [...(on(chatId)?.members.keys() ?? [])].sort();
+const ids = (...who: Person[]) => who.map((one) => one.userId as string).sort();
+const teamChatId = async (who: Person) => (await chat(who, "team"))!.streamId!;
 
-test("the team's chat: everyone is in it, what's written stays, and it says what is new", async () => {
-  const { t, head, member, other } = await people();
-  expect(await chats(member)).toMatchObject([
-    { id: "team", name: "Acme", people: null, unread: 0, last: null, canEdit: false },
-  ]);
-  expect(await read(member, "team")).toEqual([]);
+/** Stream telling us of a message, signed as it signs. */
+async function hear(
+  t: Test,
+  chatId: string,
+  userId: string,
+  message: object,
+  { secret = STREAM_SECRET, zip = false } = {}
+) {
+  const body = Buffer.from(
+    JSON.stringify({
+      type: "message.new",
+      channel_type: "messaging",
+      channel_id: chatId,
+      message: { id: "m1", type: "regular", user: { id: userId }, ...message },
+    })
+  );
+  const response = await t.fetch("/stream", {
+    method: "POST",
+    headers: { "X-Signature": createHmac("sha256", secret).update(body).digest("hex") },
+    body: new Uint8Array(zip ? gzipSync(body) : body),
+  });
+  return response.status;
+}
 
-  await say(member, "team", " Morning ");
-  await say(head, "team", "Hello");
-  expect(await texts(other, "team")).toEqual(["Hello", "Morning"]);
-  expect((await chat(other, "team"))?.unread).toBe(2);
-  expect((await chat(member, "team"))?.unread).toBe(1);
-  expect((await chat(head, "team"))?.unread).toBe(0); // writing in it is reading it
+test("without Stream's settings there's nothing to connect to, and nothing breaks", async () => {
+  vi.stubEnv("STREAM_API_KEY", "");
+  const { t, admin, member } = await people();
+  expect(await connect(member)).toBeNull();
+  await make(admin, [member]);
+  await settle(t);
+  expect(stream.calls).toEqual([]);
+  expect((await t.fetch("/stream", { method: "POST", body: "{}" })).status).toBe(404);
+});
 
-  await other.asUser.mutation(api.chats.markSeen, { chatId: "team" });
-  expect((await chat(other, "team"))?.unread).toBe(0);
-  // One chat, however many people used it first.
-  expect(await t.run((ctx) => ctx.db.query("chats").collect())).toHaveLength(1);
+test("connecting: a key for the caller alone, for an hour, and nothing about them on Stream", async () => {
+  const { t, head, admin, member, other } = await people();
+  const got = await connect(member);
+  expect(got).toMatchObject({ key: "test-key", userId: member.userId });
+  const claims = JSON.parse(Buffer.from(got!.token.split(".")[1], "base64url").toString());
+  expect(claims.user_id).toBe(member.userId);
+  expect(claims.exp - claims.iat).toBeLessThanOrEqual(3605);
+  expect(claims.server).toBeUndefined();
 
-  const sent = (await pushes(t)).filter((push) => push.body === "Ama: Hello");
-  expect(sent.map((push) => push.to).sort()).toEqual([
-    "ExponentPushToken[Esi]",
-    "ExponentPushToken[Kofi]",
-    "ExponentPushToken[Yaw]",
-  ]);
-  expect(sent[0]).toMatchObject({ title: "Acme", url: "/chats/team" });
+  const chatId = await teamChatId(member);
+  expect(inIt(chatId)).toEqual(ids(head, admin, member, other));
+  await head.asUser.mutation(api.chats.rename, { chatId: "team", name: "Secret name" });
+  await settle(t);
+  const told = JSON.stringify(stream.calls);
+  for (const private_ of ["Esi", "esi@", "Acme", "Secret name"])
+    expect(told).not.toContain(private_);
+
+  await expect(t.action(api.stream.connect, {})).rejects.toThrow();
+  await t.run((ctx) => ctx.db.patch("users", member.userId, { isActive: false }));
+  await expectAppError(connect(member), "ACCOUNT_INACTIVE");
+});
+
+test("Stream is locked down before anyone gets in, and nobody does if that didn't work", async () => {
+  const { member } = await people();
+  stream.app.event_hooks = [{ hook_type: "webhook", webhook_url: "https://else.test" }];
+  stream.ignoresGrants = true;
+  await expectAppError(connect(member), "UNAVAILABLE");
+  stream.ignoresGrants = false;
+  await connect(member);
+  expect(stream.app.grants).toEqual({ anonymous: [], guest: [], user: ["create-poll-any-team"] });
+  for (const type of ["messaging", "livestream", "team"]) {
+    expect(stream.types[type].grants!.user).toEqual([]);
+  }
+  expect(stream.types.livestream.grants!.channel_member).toEqual([]);
+  const allowed = stream.types.messaging.grants!.channel_member;
+  expect(allowed).toContain("create-message");
+  for (const never of [
+    "create-channel",
+    "update-channel-members",
+    "search-user",
+    "update-channel",
+  ]) {
+    expect(allowed).not.toContain(never);
+  }
+  expect(stream.app.event_hooks).toHaveLength(2);
+  const before = stream.calls.length;
+  await connect(member);
+  expect(stream.calls.slice(before).some((call) => call.path === "/app")).toBe(false); // once is enough
 });
 
 test("only the head changes the team's chat; the team's own name stays", async () => {
@@ -101,133 +167,121 @@ test("only the head changes the team's chat; the team's own name stays", async (
     head.asUser.mutation(api.chats.rename, { chatId: "team", name: " " }),
     "INVALID_ARGUMENT"
   );
+  await expectAppError(
+    head.asUser.mutation(api.chats.leave, { chatId: "team" }),
+    "INVALID_ARGUMENT"
+  );
+  // One chat, however many people used it first.
+  expect(await t.run((ctx) => ctx.db.query("chats").collect())).toHaveLength(1);
 });
 
-test("a group: made by whoever manages people, and read by nobody outside it, the head included", async () => {
+test("a group: made by whoever manages people, and nobody outside it is in it, the head included", async () => {
   const { t, head, admin, member, other } = await people();
-  await expectAppError(
-    member.asUser.mutation(api.chats.make, { name: "Us", people: [other.userId] }),
-    "FORBIDDEN"
-  );
-  for (const [name, who] of [
-    ["", [member.userId]],
-    ["Design", []],
-    ["Design", [admin.userId]],
-  ] as [string, Id<"users">[]][]) {
-    await expectAppError(
-      admin.asUser.mutation(api.chats.make, { name, people: who }),
-      "INVALID_ARGUMENT"
-    );
-  }
-  const chatId = await admin.asUser.mutation(api.chats.make, {
-    name: "Design",
-    people: [member.userId, member.userId],
-  });
-  expect(await chat(member, chatId)).toMatchObject({ name: "Design", unread: 1, canEdit: false });
+  await expectAppError(make(member, [other]), "FORBIDDEN");
+  await expectAppError(make(admin, [member], ""), "INVALID_ARGUMENT");
+  await expectAppError(make(admin, []), "INVALID_ARGUMENT");
+  await expectAppError(make(admin, [admin]), "INVALID_ARGUMENT");
+  const chatId = await make(admin, [member, member]);
+  await settle(t);
+  expect(await chat(member, chatId)).toMatchObject({ name: "Design", canEdit: false });
   expect((await chat(admin, chatId))?.people).toEqual([admin.userId, member.userId]);
-  expect(await chat(admin, chatId)).toMatchObject({ unread: 0, canEdit: true });
-  await say(member, chatId, "Secret plan");
+  expect(inIt(chatId)).toEqual(ids(admin, member));
+  expect(on(chatId)!.messages).toMatchObject([
+    { type: "system", user_id: admin.userId, custom: { event: { did: "made" } } },
+  ]);
 
   for (const outsider of [head, other]) {
     expect(await chat(outsider, chatId)).toBeUndefined();
-    expect(await read(outsider, chatId)).toEqual([]);
-    const [{ id: messageId }] = await read(member, chatId);
     for (const attempt of [
-      outsider.asUser.mutation(api.chats.send, { chatId, text: "x" }),
-      outsider.asUser.mutation(api.chats.react, { messageId, as: "like" }),
-      outsider.asUser.mutation(api.chats.markSeen, { chatId }),
       outsider.asUser.mutation(api.chats.setMuted, { chatId, isMuted: true }),
       outsider.asUser.mutation(api.chats.rename, { chatId, name: "x" }),
       outsider.asUser.mutation(api.chats.setPicture, { chatId, storageId: null }),
       outsider.asUser.mutation(api.chats.addPeople, { chatId, people: [outsider.userId] }),
+      outsider.asUser.mutation(api.chats.leave, { chatId }),
     ]) {
       await expectAppError(attempt, "NOT_FOUND");
     }
+    await connect(outsider);
+    expect(inIt(chatId)).toEqual(ids(admin, member));
     const feed = JSON.stringify(await outsider.asUser.query(api.activity.feed, page));
     expect(feed).not.toContain("Design");
   }
-  const own = JSON.stringify(await member.asUser.query(api.activity.feed, page));
-  expect(own).toContain("Design");
-  expect(own).not.toContain("Secret plan"); // what's written is never in the log
-  expect((await pushes(t)).filter((push) => push.body.includes("Secret")).map((p) => p.to)).toEqual(
-    ["ExponentPushToken[Kofi]"]
-  );
+  expect(JSON.stringify(await member.asUser.query(api.activity.feed, page))).toContain("Design");
 });
 
-test("someone added sees what's written from then on, and hears of it", async () => {
+test("someone added reads from then on, and hears of it; taken out, nothing more", async () => {
   const { t, admin, member, other } = await people();
-  const chatId = await admin.asUser.mutation(api.chats.make, {
-    name: "Design",
-    people: [member.userId],
-  });
-  await say(member, chatId, "Before");
-  const [before] = await read(member, chatId);
-  await expectAppError(
-    member.asUser.mutation(api.chats.addPeople, { chatId, people: [other.userId] }),
-    "FORBIDDEN"
-  );
-  await admin.asUser.mutation(api.chats.addPeople, {
-    chatId,
-    people: [other.userId, member.userId],
-  });
+  const chatId = await make(admin, [member]);
+  await settle(t);
   later();
-  await member.asUser.mutation(api.chats.send, { chatId, text: "Welcome", replyTo: before.id });
-
-  const seen = await read(other, chatId);
-  expect(seen.map((m) => m.text)).toEqual(["Welcome", ""]);
-  expect(seen[1].event).toEqual({ did: "added", people: [other.userId] });
-  expect(seen[0].answers).toBeNull(); // it answers something from before them
-  expect((await read(member, chatId))[0].answers).toEqual({ from: member.userId, text: "Before" });
-  expect((await chat(other, chatId))?.unread).toBe(2);
-  await expectAppError(
-    other.asUser.mutation(api.chats.react, { messageId: before.id, as: "like" }),
-    "NOT_FOUND"
-  );
+  const add = (who: Person, others: Person[]) =>
+    who.asUser.mutation(api.chats.addPeople, { chatId, people: others.map((one) => one.userId) });
+  await expectAppError(add(member, [other]), "FORBIDDEN");
+  const at = Date.now();
+  await add(admin, [other, member]);
+  await settle(t);
+  expect(inIt(chatId)).toEqual(ids(admin, member, other));
+  expect(on(chatId)!.members.get(other.userId)).toBe(at);
+  expect((await chat(other, chatId))?.since).toBe(at);
+  expect(on(chatId)!.messages.at(-1)!.custom.event).toEqual({
+    did: "added",
+    people: [other.userId],
+  });
   expect(await pushes(t)).toContainEqual(
     expect.objectContaining({ to: "ExponentPushToken[Yaw]", url: `/chats/${chatId}` })
   );
-  await expectAppError(
-    admin.asUser.mutation(api.chats.addPeople, { chatId, people: [other.userId] }),
-    "INVALID_ARGUMENT"
-  );
-});
+  await expectAppError(add(admin, [other]), "INVALID_ARGUMENT");
 
-test("someone taken out can't read any of it again; added back, only from then on", async () => {
-  const { t, admin, member, other } = await people();
-  const chatId = await admin.asUser.mutation(api.chats.make, {
-    name: "Design",
-    people: [member.userId, other.userId],
-  });
-  await say(member, chatId, "Before");
-  const out = (who: Person, userId: Id<"users">, id: string = chatId) =>
-    who.asUser.mutation(api.chats.removePerson, { chatId: id, userId });
+  const out = (who: Person, userId: Id<"users">) =>
+    who.asUser.mutation(api.chats.removePerson, { chatId, userId });
   await expectAppError(out(member, other.userId), "FORBIDDEN");
   await expectAppError(out(admin, admin.userId), "INVALID_ARGUMENT");
   await out(admin, other.userId);
   await expectAppError(out(admin, other.userId), "NOT_FOUND");
-
+  await settle(t);
   expect(await chat(other, chatId)).toBeUndefined();
-  expect(await read(other, chatId)).toEqual([]);
-  await expectAppError(
-    other.asUser.mutation(api.chats.send, { chatId, text: "Still here?" }),
-    "NOT_FOUND"
-  );
-  await say(member, chatId, "Without them");
-  const told = (await pushes(t)).filter((push) => push.body.includes("Without them"));
-  expect(told.map((push) => push.to)).toEqual(["ExponentPushToken[Kofi]"]);
-  expect((await read(member, chatId))[1].event).toEqual({ did: "removed", people: [other.userId] });
+  expect(inIt(chatId)).toEqual(ids(admin, member));
 
+  // Added back: only from then on.
+  later();
+  const back = Date.now();
+  await add(admin, [other]);
+  await settle(t);
+  expect(on(chatId)!.members.get(other.userId)).toBe(back);
+});
+
+test("a change that runs late never puts back someone who was taken out", async () => {
+  const { t, admin, member, other } = await people();
+  const chatId = await make(admin, [member, other]);
+  await settle(t);
+  await admin.asUser.mutation(api.chats.removePerson, { chatId, userId: other.userId });
+  await settle(t);
+  // Taken out here while the job was reading Stream's list: the next look sees it.
   await admin.asUser.mutation(api.chats.addPeople, { chatId, people: [other.userId] });
-  await say(member, chatId, "Welcome back");
-  expect(await texts(other, chatId)).toEqual(["Welcome back", ""]);
+  let removed = false;
+  stream.onAdd = async () => {
+    if (removed) return;
+    removed = true;
+    await admin.asUser.mutation(api.chats.removePerson, { chatId, userId: other.userId });
+  };
+  await settle(t);
+  expect(removed).toBe(true);
+  expect(inIt(chatId)).toEqual(ids(admin, member));
+});
+
+test("when Stream can't be reached the change is made later, and its line written once", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  const { t, admin, member } = await people();
+  stream.failures = 3;
+  const chatId = await make(admin, [member]);
+  await settle(t);
+  expect(inIt(chatId)).toEqual(ids(admin, member));
+  expect(on(chatId)!.messages).toHaveLength(1);
 });
 
 test("a group has one admin, who made it; when they go, someone else is", async () => {
   const { t, head, admin, member, other } = await people();
-  const chatId = await admin.asUser.mutation(api.chats.make, {
-    name: "Design",
-    people: [head.userId, member.userId, other.userId],
-  });
+  const chatId = await make(admin, [head, member, other]);
   // Not even the team's head runs someone else's group.
   await expectAppError(
     head.asUser.mutation(api.chats.removePerson, { chatId, userId: other.userId }),
@@ -238,16 +292,17 @@ test("a group has one admin, who made it; when they go, someone else is", async 
 
   // While they're deleting their account someone else stands in; back, it's theirs again.
   const leaving = (to: object) => t.run((ctx) => ctx.db.patch("users", admin.userId, to));
-  await leaving({ isActive: false, deletesAt: Date.now() + 1000 });
+  await leaving({ isActive: false, deletesAt: Date.now() + 1e6 });
   expect((await chat(member, chatId))?.adminId).toBe(head.userId);
   await leaving({ isActive: true, deletesAt: undefined });
   expect((await chat(member, chatId))?.adminId).toBe(admin.userId);
 
   await admin.asUser.mutation(api.chats.leave, { chatId });
+  await settle(t);
   expect(await chat(admin, chatId)).toBeUndefined();
-  expect((await read(member, chatId))[0]).toMatchObject({
-    from: admin.userId,
-    event: { did: "left", people: [] },
+  expect(on(chatId)!.messages.at(-1)).toMatchObject({
+    user_id: admin.userId,
+    custom: { event: { did: "left" } },
   });
   expect(await chat(head, chatId)).toMatchObject({ adminId: head.userId, canEdit: true });
   // Added back, they're in it like anyone else.
@@ -258,70 +313,117 @@ test("a group has one admin, who made it; when they go, someone else is", async 
   await head.asUser.mutation(api.chats.leave, { chatId });
   await head.asUser.mutation(api.users.setActive, { userId: admin.userId, isActive: false });
   expect(await chat(member, chatId)).toMatchObject({ adminId: member.userId, canEdit: true });
-  await member.asUser.mutation(api.chats.removePerson, { chatId, userId: other.userId });
   await member.asUser.mutation(api.chats.leave, { chatId });
-  expect(await read(member, chatId)).toEqual([]);
-  await expectAppError(
-    member.asUser.mutation(api.chats.leave, { chatId: "team" }),
-    "INVALID_ARGUMENT"
-  );
+  await settle(t);
+  expect(inIt(chatId)).toEqual(ids(other));
 });
 
-test("a message can be taken back for an hour, by whoever wrote it, and nothing of it is left", async () => {
-  const { t, head, member } = await people();
-  const photoId = await photo(t);
-  await member.asUser.mutation(api.chats.send, { chatId: "team", text: "Oops", photoId });
-  const [{ id: messageId }] = await read(head, "team");
-  await head.asUser.mutation(api.chats.react, { messageId, as: "like" });
-  await head.asUser.mutation(api.chats.send, { chatId: "team", text: "What?", replyTo: messageId });
-  await expectAppError(head.asUser.mutation(api.chats.remove, { messageId }), "FORBIDDEN");
-
-  await member.asUser.mutation(api.chats.remove, { messageId });
-  const [answer, gone] = await read(head, "team");
-  expect(gone).toMatchObject({ text: "", photo: null, reactions: [], isDeleted: true });
-  expect(answer.answers?.text).toBe("Deleted message");
-  expect(await t.run((ctx) => ctx.storage.get(photoId))).toBeNull();
-  for (const attempt of [
-    member.asUser.mutation(api.chats.remove, { messageId }),
-    head.asUser.mutation(api.chats.react, { messageId, as: "like" }),
-    head.asUser.mutation(api.chats.send, { chatId: "team", text: "x", replyTo: messageId }),
-  ]) {
-    await expectAppError(attempt, "NOT_FOUND");
-  }
-
-  await say(member, "team", "Stays");
-  const [{ id: old }] = await read(member, "team");
-  vi.setSystemTime(Date.now() + 61 * 60_000);
-  await expectAppError(
-    member.asUser.mutation(api.chats.remove, { messageId: old }),
-    "INVALID_ARGUMENT"
-  );
-});
-
-test("who has read it: only for whoever wrote it, and only people who were there", async () => {
-  const { admin, member, other } = await people();
-  const chatId = await admin.asUser.mutation(api.chats.make, {
-    name: "Design",
-    people: [member.userId],
+test("a one-to-one chat is the same from both sides, and only theirs", async () => {
+  const { t, head, admin, member, other } = await people();
+  const chatId = await member.asUser.mutation(api.chats.direct, { userId: other.userId });
+  expect(await other.asUser.mutation(api.chats.direct, { userId: member.userId })).toBe(chatId);
+  await settle(t);
+  expect(inIt(chatId)).toEqual(ids(member, other));
+  expect(await chat(member, chatId)).toMatchObject({
+    name: "Yaw",
+    withId: other.userId,
+    adminId: null,
+    canEdit: false,
+    since: 0,
   });
-  await say(admin, chatId, "Read this");
-  const [{ id: messageId }] = await read(admin, chatId);
-  const seenBy = (who: Person) => who.asUser.query(api.chats.seenBy, { messageId });
-  expect(await seenBy(admin)).toEqual({ seen: [], waiting: [member.userId] });
-  await member.asUser.mutation(api.chats.markSeen, { chatId });
-  await admin.asUser.mutation(api.chats.addPeople, { chatId, people: [other.userId] });
-  expect(await seenBy(admin)).toEqual({ seen: [member.userId], waiting: [] });
-  expect(await seenBy(member)).toBeNull();
+  expect(await chat(other, chatId)).toMatchObject({ name: "Esi", withId: member.userId });
+  expect(await chat(head, chatId)).toBeUndefined();
+  for (const who of [member, other]) {
+    for (const attempt of [
+      who.asUser.mutation(api.chats.rename, { chatId, name: "x" }),
+      who.asUser.mutation(api.chats.addPeople, { chatId, people: [admin.userId] }),
+      who.asUser.mutation(api.chats.removePerson, { chatId, userId: member.userId }),
+      who.asUser.mutation(api.chats.leave, { chatId }),
+    ]) {
+      await expectAppError(attempt, "INVALID_ARGUMENT");
+    }
+  }
+  await expectAppError(
+    member.asUser.mutation(api.chats.direct, { userId: member.userId }),
+    "INVALID_ARGUMENT"
+  );
+  const feed = JSON.stringify(await head.asUser.query(api.activity.feed, page));
+  expect(feed).not.toContain(chatId);
 
-  await say(admin, "team", "All of you");
-  await other.asUser.mutation(api.chats.markSeen, { chatId: "team" });
-  const [{ id }] = await read(admin, "team");
-  const everyone = await admin.asUser.query(api.chats.seenBy, { messageId: id });
-  expect(everyone?.seen).toEqual([other.userId]);
-  expect(everyone?.waiting).toHaveLength(2);
+  // Gone and back: it waits for them, and nobody else can start one meanwhile.
+  await admin.asUser.mutation(api.users.setActive, { userId: other.userId, isActive: false });
+  await settle(t);
+  expect(inIt(chatId)).toEqual(ids(member));
+  expect(await chat(member, chatId)).toMatchObject({ name: "Yaw" });
+  await expectAppError(
+    admin.asUser.mutation(api.chats.direct, { userId: other.userId }),
+    "INVALID_ARGUMENT"
+  );
+  await admin.asUser.mutation(api.users.setActive, { userId: other.userId, isActive: true });
+  await settle(t);
+  expect(inIt(chatId)).toEqual(ids(member, other));
 });
 
-test("a task shown in a chat says how it is now", async () => {
+test("someone deactivated is out of every chat; back, only in the team's", async () => {
+  const { t, admin, member, other } = await people();
+  await connect(other);
+  const team = await teamChatId(admin);
+  const chatId = await make(admin, [member, other]);
+  await settle(t);
+  await admin.asUser.mutation(api.users.setActive, { userId: other.userId, isActive: false });
+  await settle(t);
+  await expectAppError(chats(other), "ACCOUNT_INACTIVE");
+  expect(inIt(team)).not.toContain(other.userId);
+  expect(inIt(chatId)).toEqual(ids(admin, member));
+
+  await admin.asUser.mutation(api.users.setActive, { userId: other.userId, isActive: true });
+  await settle(t);
+  expect((await chats(other)).map((one) => one.id)).toEqual(["team"]);
+  expect(inIt(team)).toContain(other.userId);
+  expect(inIt(chatId)).toEqual(ids(admin, member));
+});
+
+test("a new message tells the others, but not whoever muted it, and only if Stream says so", async () => {
+  const { t, head, member, other } = await people();
+  await connect(member);
+  const team = await teamChatId(member);
+  await other.asUser.mutation(api.chats.setMuted, { chatId: "team", isMuted: true });
+  expect(await hear(t, team, member.userId, { text: " Morning " })).toBe(200);
+  const sent = (await pushes(t)).filter((push) => push.body === "New message");
+  expect(sent.map((push) => push.to).sort()).toEqual([
+    "ExponentPushToken[Ama]",
+    "ExponentPushToken[Kofi]",
+  ]);
+  expect(sent[0]).toMatchObject({ title: "Acme", url: "/chats/team" });
+
+  // Neither what was written nor who wrote it is in anything a phone is sent.
+  expect(JSON.stringify(await pushes(t))).not.toMatch(/Morning|Esi/);
+
+  // Zipped, and a photo without words.
+  const image = { text: "", attachments: [{ type: "image" }] };
+  expect(await hear(t, team, member.userId, image, { zip: true })).toBe(200);
+  expect((await pushes(t)).filter((push) => push.body === "New message")).toHaveLength(4);
+
+  // Between two people, it's from the other one.
+  const chatId = await member.asUser.mutation(api.chats.direct, { userId: head.userId });
+  await hear(t, chatId, member.userId, { text: "Just us" });
+  const just = (await pushes(t)).filter((push) => push.url === `/chats/${chatId}`);
+  expect(JSON.stringify(await pushes(t))).not.toContain("Just us");
+  expect(just).toEqual([
+    expect.objectContaining({ to: "ExponentPushToken[Ama]", title: "Esi", body: "New message" }),
+  ]);
+
+  // Not signed, about a chat they aren't in, or a line of ours: nobody hears.
+  const count = (await pushes(t)).length;
+  expect(await hear(t, team, member.userId, { text: "x" }, { secret: "wrong" })).toBe(401);
+  expect((await t.fetch("/stream", { method: "POST", body: "{}" })).status).toBe(401);
+  expect(await hear(t, chatId, other.userId, { text: "x" })).toBe(200);
+  expect(await hear(t, "nothing", member.userId, { text: "x" })).toBe(200);
+  expect(await hear(t, team, member.userId, { type: "system", text: "x" })).toBe(200);
+  expect((await pushes(t)).length).toBe(count);
+});
+
+test("a task shown in a chat says how it is now, to its own team", async () => {
   const { t, teamId, head, member } = await people();
   const taskId = await t.run(async (ctx) => {
     const featureId = await ctx.db.insert("features", {
@@ -348,88 +450,27 @@ test("a task shown in a chat says how it is now", async () => {
       countsAsLate: false,
     });
   });
-  await member.asUser.mutation(api.chats.send, { chatId: "team", text: "", taskId });
   await t.run((ctx) => ctx.db.patch("tasks", taskId, { status: "in_progress" }));
-  expect((await read(head, "team"))[0]).toMatchObject({
-    words: "Task: Write the page",
-    task: { id: taskId, status: "in_progress", ownerId: member.userId },
+  expect(await head.asUser.query(api.chats.task, { taskId })).toMatchObject({
+    title: "Write the page",
+    status: "in_progress",
+    ownerId: member.userId,
   });
-  expect((await pushes(t)).map((push) => push.body)).toContain("Esi: Task: Write the page");
+  expect(await head.asUser.query(api.chats.task, { taskId: "nope" })).toBeNull();
 });
 
-test("someone deactivated is out of their groups, and still is once they're back", async () => {
+test("deleting an account takes someone out of their chats", async () => {
   const { t, admin, member, other } = await people();
-  const chatId = await admin.asUser.mutation(api.chats.make, {
-    name: "Design",
-    people: [member.userId, other.userId],
-  });
-  await say(other, "team", "Hello all");
-  await admin.asUser.mutation(api.users.setActive, { userId: other.userId, isActive: false });
-  await expectAppError(chats(other), "ACCOUNT_INACTIVE");
-  await expectAppError(read(other, chatId), "ACCOUNT_INACTIVE");
-  await say(member, chatId, "Private");
-  expect((await pushes(t)).filter((push) => push.body.includes("Private"))).toHaveLength(1);
-  expect((await chat(admin, chatId))?.people).toEqual([admin.userId, member.userId]);
-
-  await admin.asUser.mutation(api.users.setActive, { userId: other.userId, isActive: true });
-  expect((await chats(other)).map((one) => one.id)).toEqual(["team"]);
-  expect(await read(other, chatId)).toEqual([]);
-});
-
-test("whoever is deleting their account sees no chats, and keeps them if they change their mind", async () => {
-  const { t, admin, member } = await people();
-  const chatId = await admin.asUser.mutation(api.chats.make, {
-    name: "Design",
-    people: [member.userId],
-  });
-  const leaving = (to: object) => t.run((ctx) => ctx.db.patch("users", member.userId, to));
-  await leaving({ isActive: false, deletesAt: Date.now() + 1000 });
-  await expect(chats(member)).rejects.toThrow();
-  await expect(read(member, chatId)).rejects.toThrow();
-  await leaving({ isActive: true, deletesAt: undefined });
-  expect((await chats(member)).map((one) => one.id)).toEqual(["team", chatId]);
-});
-
-test("one reaction each, photos, answers and muting", async () => {
-  const { t, head, member, other } = await people();
-  await say(member, "team", "Hi");
-  const [{ id: messageId }] = await read(head, "team");
-  await head.asUser.mutation(api.chats.react, { messageId, as: "like" });
-  await head.asUser.mutation(api.chats.react, { messageId, as: "love" });
-  expect((await read(member, "team"))[0].reactions).toEqual([{ userId: head.userId, as: "love" }]);
-  await head.asUser.mutation(api.chats.react, { messageId, as: null });
-  expect((await read(member, "team"))[0].reactions).toEqual([]);
-
-  const photoId = await photo(t);
-  const send = (args: object) =>
-    member.asUser.mutation(api.chats.send, { chatId: "team", text: "", ...args });
-  await other.asUser.mutation(api.chats.setMuted, { chatId: "team", isMuted: true });
-  later();
-  await send({ photoId, replyTo: messageId });
-  const [sent] = await read(head, "team");
-  expect(sent.photo).toContain("http");
-  expect(sent.answers?.text).toBe("Hi");
-  const told = (await pushes(t)).filter((push) => push.body === "Esi: Photo").map((p) => p.to);
-  expect(told).toContain("ExponentPushToken[Ama]");
-  expect(told).not.toContain("ExponentPushToken[Yaw]");
-
-  await expectAppError(send({}), "INVALID_ARGUMENT");
-  await expectAppError(send({ photoId }), "INVALID_ARGUMENT"); // already in use
-  await expectAppError(send({ photoId: await photo(t, "text/html") }), "INVALID_ARGUMENT");
-  await expectAppError(send({ text: "x".repeat(2001) }), "INVALID_ARGUMENT");
-});
-
-test("deleting an account takes someone out of their groups; what they wrote stays", async () => {
-  const { t, admin, member } = await people();
-  const chatId = await admin.asUser.mutation(api.chats.make, {
-    name: "Design",
-    people: [member.userId],
-  });
-  await say(member, chatId, "Mine");
+  const chatId = await make(admin, [member]);
+  const direct = await member.asUser.mutation(api.chats.direct, { userId: other.userId });
+  await settle(t);
   await t.run((ctx) =>
     ctx.db.patch("users", member.userId, { isActive: false, deletesAt: Date.now() - 1 })
   );
   await t.mutation(internal.accountDelete.eraseDue, {});
+  await settle(t);
   expect((await chat(admin, chatId))?.people).toEqual([admin.userId]);
-  expect((await read(admin, chatId))[0]).toMatchObject({ text: "Mine", from: member.userId });
+  expect(inIt(chatId)).toEqual(ids(admin));
+  expect(inIt(direct)).toEqual(ids(other));
+  expect((await chat(other, direct))?.name).toBe("Former teammate");
 });

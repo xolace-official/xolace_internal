@@ -104,14 +104,7 @@ async function fillTeam(t: TestConvex, name: string, teamId?: Id<"teams">) {
     name: `${name} group`,
     people: [member.userId],
   });
-  for (const id of ["team", chatId]) {
-    await member.asUser.mutation(api.chats.send, { chatId: id, text: `${name} message` });
-  }
-  const written = await member.asUser.query(api.chats.messages, {
-    chatId,
-    paginationOpts: { numItems: 5, cursor: null },
-  });
-  const messageId = written.page[0].id;
+  const directId = await member.asUser.mutation(api.chats.direct, { userId: admin.userId });
   const inviteId = await boss.mutation(api.invites.create, {
     email: `new@${name}.test`,
     role: "member",
@@ -134,7 +127,7 @@ async function fillTeam(t: TestConvex, name: string, teamId?: Id<"teams">) {
     inviteId,
     feedbackId,
     chatId,
-    messageId,
+    directId,
   };
 }
 
@@ -157,7 +150,6 @@ async function everythingSeen(as: Client): Promise<string> {
   return JSON.stringify([
     await as.query(api.users.list, {}),
     await as.query(api.chats.list, {}),
-    await as.query(api.chats.messages, { chatId: "team", paginationOpts: page }),
     await as.query(api.features.list, {}),
     await as.query(api.tasks.board, {}),
     await as.query(api.tasks.mine, {}),
@@ -209,12 +201,10 @@ describe("one team never sees another's", () => {
     expect(await as.query(api.features.get, { featureId: birch.featureId })).toBeNull();
     expect(await as.query(api.talks.get, { talkId: birch.talkId })).toBeNull();
     expect(await as.query(api.feedback.get, { feedbackId: birch.feedbackId })).toBeNull();
-    const written = await as.query(api.chats.messages, {
-      chatId: birch.chatId,
-      paginationOpts: { numItems: 50, cursor: null },
-    });
-    expect(written.page).toEqual([]);
-    expect(await as.query(api.chats.seenBy, { messageId: birch.messageId })).toBeNull();
+    expect(await as.query(api.chats.task, { taskId: birch.taskId })).toBeNull();
+    const chats = (await as.query(api.chats.list, {})).map((chat) => chat.id);
+    expect(chats).not.toContain(birch.chatId);
+    expect(chats).not.toContain(birch.directId);
     expect(await as.query(api.tasks.board, { featureId: birch.featureId })).toEqual([]);
     expect(await as.query(api.activity.forTask, { taskId: birch.taskId })).toEqual([]);
     const theirs = await as.query(api.activity.feed, {
@@ -233,7 +223,7 @@ describe("one team never sees another's", () => {
     const as = acme.admin.asUser;
     const { taskId, submittedId, ideaId, featureId, requestId, pointId, inviteId, feedbackId } =
       birch;
-    const { chatId, messageId } = birch;
+    const { chatId, directId } = birch;
     const theirs = birch.member.userId;
     const mine = acme.member.userId;
     const count = () => t.run(async (ctx) => (await ctx.db.query("activity").collect()).length);
@@ -295,10 +285,8 @@ describe("one team never sees another's", () => {
       () => as.mutation(api.talks.addPoint, { talkId: birch.talkId, point: { text: "x" } }),
       () => as.mutation(api.talks.settle, { pointId, as: "dropped", note: "x" }),
       () => as.mutation(api.talks.reopen, { pointId }),
-      () => as.mutation(api.chats.send, { chatId, text: "x" }),
-      () => as.mutation(api.chats.send, { chatId: "team", text: "x", replyTo: messageId }),
-      () => as.mutation(api.chats.react, { messageId, as: "like" }),
-      () => as.mutation(api.chats.markSeen, { chatId }),
+      () => as.mutation(api.chats.direct, { userId: theirs }),
+      () => as.mutation(api.chats.setMuted, { chatId: directId, isMuted: true }),
       () => as.mutation(api.chats.setMuted, { chatId, isMuted: true }),
       () => as.mutation(api.chats.rename, { chatId, name: "x" }),
       () => as.mutation(api.chats.setPicture, { chatId, storageId: null }),
@@ -306,8 +294,6 @@ describe("one team never sees another's", () => {
       () => as.mutation(api.chats.addPeople, { chatId: acme.chatId, people: [theirs] }),
       () => as.mutation(api.chats.removePerson, { chatId, userId: theirs }),
       () => as.mutation(api.chats.leave, { chatId }),
-      () => as.mutation(api.chats.remove, { messageId }),
-      () => as.mutation(api.chats.send, { chatId: "team", text: "x", taskId }),
       () => as.mutation(api.chats.make, { name: "x", people: [theirs] }),
       () => as.mutation(api.feedback.reply, { feedbackId, text: "x" }),
       () => as.mutation(api.feedback.react, { feedbackId, as: "like" }),
@@ -399,8 +385,6 @@ describe("each team stands on its own", () => {
         "feedbackReplies",
         "chats",
         "chatPeople",
-        "chatSeen",
-        "chatMessages",
         "activity",
         "invites",
         "settings",

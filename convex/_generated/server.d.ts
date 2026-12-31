@@ -33,6 +33,8 @@ type Env = {
   readonly CADENCE_DEMO: string | undefined;
   readonly RESEND_API_KEY: string | undefined;
   readonly RESEND_FROM_EMAIL: string | undefined;
+  readonly STREAM_API_KEY: string | undefined;
+  readonly STREAM_API_SECRET: string | undefined;
 };
 
 /**

@@ -2,7 +2,8 @@ import type { Doc } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { revokeUserSessions } from "./accounts";
 
-const BATCH = 100;
+/** More than the chats anyone can be in (`CHAT_LIMITS.groups`, and their team's). */
+const BATCH = 200;
 /** What the team sees in place of someone whose account was deleted, on the work they left. */
 export const DELETED_NAME = "Former teammate";
 

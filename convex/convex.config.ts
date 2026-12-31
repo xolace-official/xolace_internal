@@ -14,6 +14,10 @@ const app = defineApp({
     // both, admins share the code themselves.
     RESEND_API_KEY: v.optional(v.string()),
     RESEND_FROM_EMAIL: v.optional(v.string()),
+    // Chat, through Stream (getstream.io): the app's key, and the secret that signs people in to it.
+    // The secret never leaves the server.
+    STREAM_API_KEY: v.optional(v.string()),
+    STREAM_API_SECRET: v.optional(v.string()),
   },
 });
 

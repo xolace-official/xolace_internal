@@ -10,14 +10,18 @@ afterEach(() => vi.useRealTimers());
 
 test("an upload nothing used goes after a day; everything in use stays", async () => {
   const t = createTestConvex();
-  const { asUser } = await insertUser(t, { email: "ada@cadence.test", role: "admin" });
+  const { userId, asUser } = await insertUser(t, { email: "ada@cadence.test", role: "admin" });
   const store = () => t.run((ctx) => ctx.storage.store(new Blob(["x"], { type: "image/jpeg" })));
   const left = async () =>
     (await t.run((ctx) => ctx.db.system.query("_storage").collect())).map((file) => file._id);
 
   const [mine, sent, stray] = [await store(), await store(), await store()];
   await asUser.mutation(api.account.setPicture, { storageId: mine });
-  await asUser.mutation(api.chats.send, { chatId: "team", text: "", photoId: sent });
+  // A photo sent before chats moved to Stream.
+  await t.run(async (ctx) => {
+    const chatId = await ctx.db.insert("chats", { isTeam: true });
+    await ctx.db.insert("chatMessages", { chatId, userId, text: "", photoId: sent });
+  });
   const [logoId, copyId, pictureId] = [await store(), await store(), await store()];
   await t.run(async (ctx) => {
     await ctx.db.insert("teams", { name: "A", status: "active", logoId });

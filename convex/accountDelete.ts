@@ -6,6 +6,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { action, internalMutation, mutation, type MutationCtx } from "./_generated/server";
 import { DELETED_NAME, eraseOwnThings } from "./lib/accountDelete";
 import { isLeaving } from "./lib/accounts";
+import { syncChatsOf } from "./lib/chats";
 import { checkPassword } from "./lib/checkPassword";
 import { logActivity } from "./lib/activity";
 import { getCurrentUser, isAdmin, loadActiveAdmins, loadTeamOf, requireAccount } from "./lib/auth";
@@ -69,6 +70,7 @@ export const applyStart = internalMutation({
 
     const deletesAt = addWorkingDays(Date.now(), DELETE_WORKING_DAYS);
     await ctx.db.patch("users", user._id, { isActive: false, pushToken: undefined, deletesAt });
+    await syncChatsOf(ctx, user);
     // The same entries as a deactivation, so the days they're gone never count as missed logs.
     await logActivity(ctx, {
       teamId: user.teamId,
@@ -109,6 +111,7 @@ export const cancel = mutation({
       throw appError("INVALID_ARGUMENT", "It's too late: this account has been deleted.");
     }
     await ctx.db.patch("users", user._id, { isActive: true, deletesAt: undefined });
+    await syncChatsOf(ctx, user);
     await logActivity(ctx, {
       teamId: user.teamId,
       actorId: user._id,
@@ -133,6 +136,7 @@ export const eraseDue = internalMutation({
       .take(20);
     for (const user of due) {
       const { _id: userId, email, name, teamId } = user;
+      await syncChatsOf(ctx, user);
       await eraseOwnThings(ctx, user);
       // They checked the admins' work: nobody is named for it now, so the other admins do.
       const checker = (await getSettingDoc(ctx, teamId, "adminTaskReviewer"))?.value ?? null;

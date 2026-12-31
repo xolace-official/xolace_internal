@@ -5,6 +5,8 @@ import { httpAction } from "./_generated/server";
 import { auth } from "./auth";
 import { EMAIL_ART } from "./lib/emailArt";
 import { OPEN_APP_PAGES, openAppPage } from "./lib/openAppPage";
+import { CHAT_TYPE, isFromStream, streamIsOn } from "./lib/stream";
+import type { StreamMessage } from "./lib/stream";
 
 const http = httpRouter();
 
@@ -30,6 +32,44 @@ for (const [path, page] of Object.entries(OPEN_APP_PAGES)) {
     }),
   });
 }
+
+// Stream tells us of each new message, so the others' phones can be told (convex/chats.ts → `heard`).
+// Its signature, made with our secret, is the proof.
+const MAX_HOOK_BYTES = 1024 * 1024;
+http.route({
+  path: "/stream",
+  method: "POST",
+  handler: httpAction(async (ctx, request) => {
+    if (!streamIsOn()) return new Response("Not found", { status: 404 });
+    const sent = await request.arrayBuffer();
+    if (sent.byteLength > MAX_HOOK_BYTES) return new Response("Too big", { status: 413 });
+    const [first, second] = new Uint8Array(sent);
+    const isZipped = first === 0x1f && second === 0x8b;
+    const body = isZipped ? await ctx.runAction(internal.streamZip.open, { body: sent }) : sent;
+    if (body === null || !(await isFromStream(body, request.headers.get("X-Signature")))) {
+      return new Response("Not signed by Stream", { status: 401 });
+    }
+    const event = JSON.parse(new TextDecoder().decode(body)) as {
+      type?: string;
+      channel_type?: string;
+      channel_id?: string;
+      message?: StreamMessage;
+    };
+    const { message, channel_id: chatId } = event;
+    const userId = message?.user?.id;
+    if (
+      event.type === "message.new" &&
+      event.channel_type === CHAT_TYPE &&
+      chatId !== undefined &&
+      userId !== undefined &&
+      (message?.type === "regular" || message?.type === "reply")
+    ) {
+      // Never its words: they aren't kept here, and no push shows them.
+      await ctx.runMutation(internal.chats.heard, { chatId, userId });
+    }
+    return new Response(null, { status: 200 });
+  }),
+});
 
 // A head's copy of their team's work (convex/teamCopy.ts). Its long random address is the proof, and
 // it's gone after an hour.

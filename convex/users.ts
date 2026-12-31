@@ -22,7 +22,7 @@ import {
   requireSuperAdmin,
   requireUser,
 } from "./lib/auth";
-import { leaveGroups } from "./lib/chats";
+import { leaveGroups, syncChatsOf } from "./lib/chats";
 import { emailIsOn } from "./lib/email";
 import {
   ACCESS_AREAS,
@@ -277,6 +277,7 @@ export const setActive = mutation({
       await revokeUserSessions(ctx, userId);
       await leaveGroups(ctx, userId);
     }
+    await syncChatsOf(ctx, { ...user, isActive });
     await logActivity(ctx, {
       teamId: user.teamId,
       actorId: admin._id,

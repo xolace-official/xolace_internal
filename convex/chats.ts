@@ -1,121 +1,70 @@
-import { paginationOptsValidator, paginationResultValidator } from "convex/server";
 import { v, type Infer } from "convex/values";
 
 import type { Doc, Id } from "./_generated/dataModel";
-import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
+import {
+  internalMutation,
+  internalQuery,
+  mutation,
+  query,
+  type MutationCtx,
+  type QueryCtx,
+} from "./_generated/server";
 import { requireAccess, requireAssignableUser, requireUser } from "./lib/auth";
 import {
   chatAdmin,
   chatUrl,
   checkRoom,
+  directKey,
   leaveGroup,
   logChat,
   nameOfChat,
   openChat,
+  otherIn,
   pushMessage,
-  requireChat,
+  queueSync,
   requireEditable,
   requireSavedChat,
   rowsOf,
   saveMuted,
-  saveSeen,
-  seenAtOf,
   teamChatOf,
-  wordsOf,
   type OpenChat,
 } from "./lib/chats";
 import { CHAT_LIMITS, TEAM_CHAT } from "./lib/constants";
 import { appError } from "./lib/errors";
 import { checkPicture } from "./lib/files";
 import { clip, firstName, queuePush } from "./lib/push";
-import { loadActivePeople } from "./lib/teams";
-import { cleanText, oneLine, requireTask } from "./lib/tasks";
-import { chatEventValidator, reactionValidator, taskStatusValidator } from "./lib/validators";
+import { streamIsOn } from "./lib/stream";
+import { oneLine } from "./lib/tasks";
+import { inTeam, loadActivePeople } from "./lib/teams";
+import { taskStatusValidator } from "./lib/validators";
 
 /**
- * Chats: the team's own, which everyone on it is in, and groups made by whoever manages people. The
- * rules (who reads and changes one) are in lib/chats.ts. A `chatId` is "team" or a group's id; a chat
- * you aren't in reads as not there. A message is never edited; whoever wrote it can take it back for an
- * hour, which leaves a line saying so. Calls aren't built yet.
+ * Chats: the team's own, which everyone on it is in, groups made by whoever manages people, and
+ * one-to-one ones, which anyone starts. This side keeps which chats there are, who is in each and
+ * what it's called; the messages are on Stream, and the phones talk to it themselves
+ * (convex/stream.ts). The rules (who reads and changes one) are in lib/chats.ts. A `chatId` is "team"
+ * or a chat's id; a chat you aren't in reads as not there. Calls aren't built yet.
  */
-
-const messageView = v.object({
-  id: v.id("chatMessages"),
-  at: v.number(),
-  from: v.id("users"),
-  text: v.string(),
-  /** What it says in one line, a photo or a task included. */
-  words: v.string(),
-  photo: v.union(v.string(), v.null()),
-  /** A task shown in the chat, as it is now. */
-  task: v.union(
-    v.null(),
-    v.object({
-      id: v.id("tasks"),
-      title: v.string(),
-      status: taskStatusValidator,
-      ownerId: v.union(v.id("users"), v.null()),
-    })
-  ),
-  /** They took it back: nothing of it is left. */
-  isDeleted: v.boolean(),
-  /** Not words, but something `from` did: made the group, added people, took someone out or left. */
-  event: v.union(chatEventValidator, v.null()),
-  /** The message it answers. */
-  answers: v.union(v.null(), v.object({ from: v.id("users"), text: v.string() })),
-  reactions: v.array(v.object({ userId: v.id("users"), as: reactionValidator })),
-});
 
 const chatView = v.object({
   id: v.string(),
+  /** Its id on Stream; null until someone on the team has opened their chats. */
+  streamId: v.union(v.id("chats"), v.null()),
   isTeam: v.boolean(),
+  /** A one-to-one chat: who with. It goes by their name and picture. */
+  withId: v.union(v.id("users"), v.null()),
   name: v.string(),
   picture: v.union(v.string(), v.null()),
   /** Null: everyone on the team, whoever joins later included. */
   people: v.union(v.null(), v.array(v.id("users"))),
   isMuted: v.boolean(),
-  /** Messages from others since you last looked, up to `CHAT_LIMITS.unread`. */
-  unread: v.number(),
+  /** You see messages from here on: when you were added to the group. */
+  since: v.number(),
   /** Who runs it: the group's admin, or the team's head. */
   adminId: v.union(v.id("users"), v.null()),
   /** That's you: you change its name and picture, and who is in a group. */
   canEdit: v.boolean(),
-  last: v.union(messageView, v.null()),
 });
-
-async function toMessage(
-  ctx: QueryCtx,
-  row: Doc<"chatMessages">,
-  since: number
-): Promise<Infer<typeof messageView>> {
-  const answered = row.replyTo === undefined ? null : await ctx.db.get("chatMessages", row.replyTo);
-  const task = row.taskId === undefined ? null : await ctx.db.get("tasks", row.taskId);
-  return {
-    id: row._id,
-    at: row._creationTime,
-    from: row.userId,
-    text: row.text,
-    words: await wordsOf(ctx, row),
-    task:
-      task === null
-        ? null
-        : { id: task._id, title: task.title, status: task.status, ownerId: task.ownerId ?? null },
-    isDeleted: row.deletedAt !== undefined,
-    photo: row.photoId === undefined ? null : await ctx.storage.getUrl(row.photoId),
-    event: row.event ?? null,
-    // From before they were in the group: not theirs to read, quoted or not.
-    answers:
-      answered === null || answered._creationTime < since
-        ? null
-        : { from: answered.userId, text: await wordsOf(ctx, answered) },
-    reactions: row.reactions ?? [],
-  };
-}
-
-const messagesOf = (ctx: QueryCtx, chatId: Id<"chats">, since: number) =>
-  ctx.db
-    .query("chatMessages")
-    .withIndex("by_chatId", (q) => q.eq("chatId", chatId).gte("_creationTime", since));
 
 async function toChat(
   ctx: QueryCtx,
@@ -123,34 +72,25 @@ async function toChat(
   open: OpenChat
 ): Promise<Infer<typeof chatView>> {
   const { chat, isTeam, mine, since } = open;
-  const last = chat === null ? null : await messagesOf(ctx, chat._id, since).order("desc").first();
-  let unread = 0;
-  if (chat !== null) {
-    const seenAt = await seenAtOf(ctx, user, { ...open, chat });
-    const newer = await ctx.db
-      .query("chatMessages")
-      .withIndex("by_chatId", (q) => q.eq("chatId", chat._id).gt("_creationTime", seenAt))
-      .take(CHAT_LIMITS.unread);
-    unread = newer.filter((row) => row.userId !== user._id).length;
-  }
   const team = isTeam && user.teamId !== undefined ? await ctx.db.get("teams", user.teamId) : null;
   const pictureId = chat?.pictureId ?? team?.logoId;
   const adminId = await chatAdmin(ctx, user, { chat, isTeam });
   return {
     id: isTeam || chat === null ? TEAM_CHAT : chat._id,
+    streamId: chat?._id ?? null,
     isTeam,
+    withId: (chat === null ? undefined : otherIn(chat, user._id)) ?? null,
     name: await nameOfChat(ctx, user, chat),
     picture: pictureId === undefined ? null : await ctx.storage.getUrl(pictureId),
     people: isTeam || chat === null ? null : (await rowsOf(ctx, chat._id)).map((row) => row.userId),
     isMuted: mine?.isMuted ?? false,
-    unread,
+    since,
     adminId,
     canEdit: adminId === user._id,
-    last: last === null ? null : await toMessage(ctx, last, since),
   };
 }
 
-/** The chats you're in: the team's first, then the last one written in. */
+/** The chats you're in: the team's first. The app puts the rest in order, by their last message. */
 export const list = query({
   args: {},
   returns: v.array(chatView),
@@ -161,198 +101,80 @@ export const list = query({
       .query("chatPeople")
       .withIndex("by_userId", (q) => q.eq("userId", user._id))
       .take(CHAT_LIMITS.groups + 1);
-    const groups = [];
+    const others = [];
     for (const row of rows) {
       if (row.chatId === team.chat?._id) continue;
       const open = await openChat(ctx, user, row.chatId);
-      if (open !== null) groups.push(await toChat(ctx, user, open));
+      if (open !== null) others.push(await toChat(ctx, user, open));
     }
-    groups.sort((a, b) => (b.last?.at ?? 0) - (a.last?.at ?? 0));
-    return [await toChat(ctx, user, team), ...groups];
+    return [await toChat(ctx, user, team), ...others];
   },
 });
 
-/** What's written in one, the newest first, a page at a time. Nothing if you aren't in it. */
-export const messages = query({
-  args: { chatId: v.string(), paginationOpts: paginationOptsValidator },
-  returns: paginationResultValidator(messageView),
-  handler: async (ctx, { chatId, paginationOpts }) => {
+/** A task shown in a chat, as it is now. Null if it isn't your team's, or isn't there. */
+export const task = query({
+  args: { taskId: v.string() },
+  returns: v.union(
+    v.null(),
+    v.object({
+      id: v.id("tasks"),
+      title: v.string(),
+      status: taskStatusValidator,
+      progress: v.number(),
+      ownerId: v.union(v.id("users"), v.null()),
+    })
+  ),
+  handler: async (ctx, args) => {
     const user = await requireUser(ctx);
-    const open = await openChat(ctx, user, chatId);
-    if (open === null || open.chat === null) return { page: [], isDone: true, continueCursor: "" };
-    const { since } = open;
-    const result = await messagesOf(ctx, open.chat._id, since)
-      .order("desc")
-      .paginate(paginationOpts);
-    const page = [];
-    for (const row of result.page) page.push(await toMessage(ctx, row, since));
-    return { ...result, page };
+    const id = ctx.db.normalizeId("tasks", args.taskId);
+    const task = id === null ? null : inTeam(await ctx.db.get("tasks", id), user.teamId);
+    if (task === null) return null;
+    const { _id, title, status, progress, ownerId } = task;
+    return { id: _id, title, status, progress, ownerId: ownerId ?? null };
   },
 });
 
-/** Where to send a photo's file, or a chat's picture; then `send` or `setPicture` with its id. */
+/**
+ * Anyone, with anyone else active on the team: your chat with them, made the first time. It's nobody
+ * else's business, so it writes no activity entry.
+ */
+export const direct = mutation({
+  args: { userId: v.id("users") },
+  returns: v.id("chats"),
+  handler: async (ctx, { userId }) => {
+    const user = await requireUser(ctx);
+    if (userId === user._id) throw appError("INVALID_ARGUMENT", "Choose someone else.");
+    const other = await requireAssignableUser(ctx, userId, user.teamId);
+    const key = directKey(user._id, other._id);
+    const there = await ctx.db
+      .query("chats")
+      .withIndex("by_direct", (q) => q.eq("direct", key))
+      .unique();
+    if (there !== null) return there._id;
+    for (const person of [user, other]) await checkRoom(ctx, person);
+    const { teamId } = user;
+    const chatId = await ctx.db.insert("chats", { teamId, isTeam: false, direct: key });
+    for (const person of [user, other]) {
+      await ctx.db.insert("chatPeople", {
+        teamId,
+        chatId,
+        userId: person._id,
+        since: 0,
+        isMuted: false,
+      });
+    }
+    await queueSync(ctx, chatId);
+    return chatId;
+  },
+});
+
+/** Where to send a chat's picture; then `setPicture` with its id. */
 export const uploadUrl = mutation({
   args: {},
   returns: v.string(),
   handler: async (ctx) => {
     await requireUser(ctx);
     return await ctx.storage.generateUploadUrl();
-  },
-});
-
-/** Anyone in it: writes in it (words, a photo, a task), or answers a message. */
-export const send = mutation({
-  args: {
-    chatId: v.string(),
-    text: v.string(),
-    photoId: v.optional(v.id("_storage")),
-    taskId: v.optional(v.id("tasks")),
-    replyTo: v.optional(v.id("chatMessages")),
-  },
-  returns: v.null(),
-  handler: async (ctx, { chatId, photoId, taskId, replyTo, ...args }) => {
-    const user = await requireUser(ctx);
-    const open = await requireSavedChat(ctx, user, chatId);
-    const text = cleanText(args.text, "Your message", {
-      required: photoId === undefined && taskId === undefined,
-      max: CHAT_LIMITS.text,
-    });
-    if (photoId !== undefined) await checkPicture(ctx, photoId);
-    if (taskId !== undefined) await requireTask(ctx, taskId, user.teamId);
-    if (replyTo !== undefined) {
-      const answered = await ctx.db.get("chatMessages", replyTo);
-      if (answered?.chatId !== open.chat._id || !isThere(answered, open)) {
-        throw appError("NOT_FOUND", "That message isn't in this chat.");
-      }
-    }
-    const row = await write(ctx, user, open.chat, { text, photoId, taskId, replyTo });
-    await saveSeen(ctx, user._id, open.chat, row._creationTime);
-    await pushMessage(ctx, user, open.chat, await wordsOf(ctx, row));
-    return null;
-  },
-});
-
-/** Written since they were in it, and not taken back. */
-const isThere = (row: Doc<"chatMessages">, { since }: Pick<OpenChat, "since">): boolean =>
-  row._creationTime >= since && row.deletedAt === undefined;
-
-/** Whoever wrote it, for `CHAT_LIMITS.deleteMinutes`: takes it back for everyone, its photo too. */
-export const remove = mutation({
-  args: { messageId: v.id("chatMessages") },
-  returns: v.null(),
-  handler: async (ctx, { messageId }) => {
-    const user = await requireUser(ctx);
-    const row = await ctx.db.get("chatMessages", messageId);
-    const open = row === null ? null : await openChat(ctx, user, row.chatId);
-    if (row === null || open === null || !isThere(row, open)) {
-      throw appError("NOT_FOUND", "That message doesn't exist.");
-    }
-    if (row.userId !== user._id || row.event !== undefined) {
-      throw appError("FORBIDDEN", "You can only delete what you wrote.");
-    }
-    const now = Date.now();
-    if (now - row._creationTime > CHAT_LIMITS.deleteMinutes * 60_000) {
-      throw appError("INVALID_ARGUMENT", "You can delete a message for an hour after sending it.");
-    }
-    if (row.photoId !== undefined) await ctx.storage.delete(row.photoId);
-    await ctx.db.patch("chatMessages", messageId, {
-      text: "",
-      photoId: undefined,
-      taskId: undefined,
-      reactions: undefined,
-      deletedAt: now,
-    });
-    return null;
-  },
-});
-
-/** For whoever wrote it: who has read it, and who hasn't yet. Null if it isn't theirs. */
-export const seenBy = query({
-  args: { messageId: v.id("chatMessages") },
-  returns: v.union(
-    v.null(),
-    v.object({ seen: v.array(v.id("users")), waiting: v.array(v.id("users")) })
-  ),
-  handler: async (ctx, { messageId }) => {
-    const user = await requireUser(ctx);
-    const row = await ctx.db.get("chatMessages", messageId);
-    const open = row === null ? null : await openChat(ctx, user, row.chatId);
-    if (row === null || open === null || !isThere(row, open) || row.userId !== user._id)
-      return null;
-    const rows = new Map((await rowsOf(ctx, row.chatId)).map((one) => [one.userId, one]));
-    const read = await ctx.db
-      .query("chatSeen")
-      .withIndex("by_chatId_and_userId", (q) => q.eq("chatId", row.chatId))
-      .take(500);
-    const readTo = new Map(read.map((one) => [one.userId, one.at]));
-    const team = await loadActivePeople(ctx, user.teamId);
-    const seen: Id<"users">[] = [];
-    const waiting: Id<"users">[] = [];
-    for (const person of team) {
-      const theirs = rows.get(person._id);
-      if (person._id === user._id || (!open.isTeam && theirs === undefined)) continue;
-      // Not there yet when it was written: it isn't waiting for them.
-      if ((theirs?.since ?? 0) > row._creationTime || person._creationTime > row._creationTime) {
-        continue;
-      }
-      const at = readTo.get(person._id) ?? theirs?.seenAt ?? 0;
-      (at >= row._creationTime ? seen : waiting).push(person._id);
-    }
-    return { seen, waiting };
-  },
-});
-
-/** Adds a message, and gives it back. */
-async function write(
-  ctx: MutationCtx,
-  user: Doc<"users">,
-  chat: Doc<"chats">,
-  message: Pick<Doc<"chatMessages">, "text" | "photoId" | "taskId" | "replyTo" | "event">
-): Promise<Doc<"chatMessages">> {
-  const id = await ctx.db.insert("chatMessages", {
-    teamId: chat.teamId,
-    chatId: chat._id,
-    userId: user._id,
-    ...message,
-  });
-  const row = await ctx.db.get("chatMessages", id);
-  if (row === null) throw appError("NOT_FOUND", "That message doesn't exist.");
-  return row;
-}
-
-/** Anyone in it: your one reaction to a message, or null to take it back. */
-export const react = mutation({
-  args: { messageId: v.id("chatMessages"), as: v.union(reactionValidator, v.null()) },
-  returns: v.null(),
-  handler: async (ctx, { messageId, as }) => {
-    const user = await requireUser(ctx);
-    const row = await ctx.db.get("chatMessages", messageId);
-    const open = row === null ? null : await openChat(ctx, user, row.chatId);
-    if (row === null || open === null || !isThere(row, open)) {
-      throw appError("NOT_FOUND", "That message doesn't exist.");
-    }
-    const others = (row.reactions ?? []).filter((reaction) => reaction.userId !== user._id);
-    await ctx.db.patch("chatMessages", messageId, {
-      reactions: as === null ? others : [...others, { userId: user._id, as }],
-    });
-    return null;
-  },
-});
-
-/** You've read it up to its newest message. */
-export const markSeen = mutation({
-  args: { chatId: v.string() },
-  returns: v.null(),
-  handler: async (ctx, { chatId }) => {
-    const user = await requireUser(ctx);
-    const open = await requireChat(ctx, user, chatId);
-    const { chat } = open;
-    if (chat === null) return null;
-    const last = await messagesOf(ctx, chat._id, open.since).order("desc").first();
-    if (last !== null && last._creationTime > (await seenAtOf(ctx, user, { ...open, chat }))) {
-      await saveSeen(ctx, user._id, chat, last._creationTime);
-    }
-    return null;
   },
 });
 
@@ -422,10 +244,8 @@ export const make = mutation({
     });
     const chat = await ctx.db.get("chats", chatId);
     if (chat === null) throw appError("NOT_FOUND", "That chat doesn't exist.");
-    const made = await write(ctx, user, chat, { text: "", event: { did: "made", people: [] } });
-    const at = made._creationTime;
-    await join(ctx, user, chat, [user], at, true);
-    await join(ctx, user, chat, people, at);
+    await join(ctx, user, chat, [user, ...people]);
+    await queueSync(ctx, chatId, { by: user._id, event: { did: "made", people: [] } });
     await logChat(ctx, user, chat, "chat.made", { name });
     return chatId;
   },
@@ -445,8 +265,8 @@ export const addPeople = mutation({
     const already = (await rowsOf(ctx, chat._id)).map((row) => row.userId);
     const people = await newPeople(ctx, user, args.people, already);
     const event = { did: "added" as const, people: people.map((person) => person._id) };
-    const { _creationTime: at } = await write(ctx, user, chat, { text: "", event });
-    await join(ctx, user, chat, people, at);
+    await join(ctx, user, chat, people);
+    await queueSync(ctx, chat._id, { by: user._id, event });
     await logChat(ctx, user, chat, "chat.people_added", {
       name: chat.name,
       people: people.map((person) => person.name),
@@ -468,8 +288,10 @@ export const removePerson = mutation({
     if (userId === user._id) throw appError("INVALID_ARGUMENT", "Leave the group instead.");
     const row = (await rowsOf(ctx, chat._id)).find((one) => one.userId === userId);
     if (row === undefined) throw appError("NOT_FOUND", "They aren't in this group.");
-    await leaveGroup(ctx, chat, row);
-    await write(ctx, user, chat, { text: "", event: { did: "removed", people: [userId] } });
+    await leaveGroup(ctx, chat, row, {
+      by: user._id,
+      event: { did: "removed", people: [userId] },
+    });
     const person = await ctx.db.get("users", userId);
     await logChat(ctx, user, chat, "chat.person_removed", {
       name: chat.name,
@@ -489,9 +311,11 @@ export const leave = mutation({
     if (isTeam || mine === null) {
       throw appError("INVALID_ARGUMENT", "Everyone on the team is in this chat.");
     }
-    await write(ctx, user, chat, { text: "", event: { did: "left", people: [] } });
+    if (chat.direct !== undefined) {
+      throw appError("INVALID_ARGUMENT", "This chat is only between the two of you.");
+    }
     await logChat(ctx, user, chat, "chat.person_left", { name: chat.name });
-    await leaveGroup(ctx, chat, mine);
+    await leaveGroup(ctx, chat, mine, { by: user._id, event: { did: "left", people: [] } });
     return null;
   },
 });
@@ -521,10 +345,9 @@ async function join(
   ctx: MutationCtx,
   user: Doc<"users">,
   chat: Doc<"chats">,
-  people: readonly Doc<"users">[],
-  at: number,
-  hasSeen = false
+  people: readonly Doc<"users">[]
 ): Promise<void> {
+  const at = Date.now();
   for (const person of people) {
     await ctx.db.insert("chatPeople", {
       teamId: chat.teamId,
@@ -533,8 +356,6 @@ async function join(
       since: at,
       isMuted: false,
     });
-    // Just before being added, so that shows as new.
-    await saveSeen(ctx, person._id, chat, hasSeen ? at : at - 1);
   }
   await queuePush(
     ctx,
@@ -548,3 +369,92 @@ async function join(
     { except: user._id }
   );
 }
+
+/** For `stream.connect`: the caller, their chats Stream may not have right yet, and how it's set up. */
+export const getReady = internalMutation({
+  args: {},
+  returns: v.object({
+    userId: v.id("users"),
+    chatIds: v.array(v.id("chats")),
+    setup: v.union(v.string(), v.null()),
+  }),
+  handler: async (ctx) => {
+    const user = await requireUser(ctx);
+    if (!streamIsOn()) return { userId: user._id, chatIds: [], setup: null };
+    // The team's every time: whoever has just joined the team isn't in it on Stream yet.
+    const team = await requireSavedChat(ctx, user, TEAM_CHAT);
+    const chatIds = [team.chat._id];
+    const rows = await ctx.db
+      .query("chatPeople")
+      .withIndex("by_userId", (q) => q.eq("userId", user._id))
+      .take(CHAT_LIMITS.groups + 1);
+    for (const { chatId } of rows) {
+      const chat = await ctx.db.get("chats", chatId);
+      if (chat !== null && !chat.isTeam && chat.isOnStream !== true) chatIds.push(chatId);
+    }
+    const setup = (await ctx.db.query("chatSetup").first())?.setup ?? null;
+    return { userId: user._id, chatIds, setup };
+  },
+});
+
+export const saveSetup = internalMutation({
+  args: { setup: v.string() },
+  returns: v.null(),
+  handler: async (ctx, { setup }) => {
+    const row = await ctx.db.query("chatSetup").first();
+    if (row === null) await ctx.db.insert("chatSetup", { setup });
+    else await ctx.db.patch("chatSetup", row._id, { setup });
+    return null;
+  },
+});
+
+/** Who should be in a chat on Stream, and from when each may read it (0: all of it). Null: it's gone. */
+export const peopleFor = internalQuery({
+  args: { chatId: v.id("chats") },
+  returns: v.union(v.null(), v.array(v.object({ id: v.id("users"), since: v.number() }))),
+  handler: async (ctx, { chatId }) => {
+    const chat = await ctx.db.get("chats", chatId);
+    if (chat === null) return null;
+    if (chat.isTeam) {
+      const people = await loadActivePeople(ctx, chat.teamId);
+      return people.map((person) => ({ id: person._id, since: 0 }));
+    }
+    const people = [];
+    for (const { userId, since } of await rowsOf(ctx, chatId)) {
+      const person = inTeam(await ctx.db.get("users", userId), chat.teamId);
+      if (person?.isActive === true) people.push({ id: userId, since });
+    }
+    return people;
+  },
+});
+
+export const saveOnStream = internalMutation({
+  args: { chatId: v.id("chats") },
+  returns: v.null(),
+  handler: async (ctx, { chatId }) => {
+    const chat = await ctx.db.get("chats", chatId);
+    if (chat !== null && chat.isOnStream !== true) {
+      await ctx.db.patch("chats", chatId, { isOnStream: true });
+    }
+    return null;
+  },
+});
+
+/** Stream says something was written (convex/http.ts): tells the others. Who hears of it is decided here. */
+export const heard = internalMutation({
+  args: {
+    chatId: v.string(),
+    userId: v.string(),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const id = ctx.db.normalizeId("chats", args.chatId);
+    const userId = ctx.db.normalizeId("users", args.userId);
+    const user = userId === null ? null : await ctx.db.get("users", userId);
+    if (id === null || user?.isActive !== true) return null;
+    const open = await openChat(ctx, user, id);
+    if (open === null || open.chat === null) return null;
+    await pushMessage(ctx, user, open.chat);
+    return null;
+  },
+});
