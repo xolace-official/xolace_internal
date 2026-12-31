@@ -20,6 +20,7 @@ export function ListRow({
   minHeight = 72,
   hasLine = true,
   onPress,
+  onLongPress,
   children,
 }: {
   /** Null: the words start at the margin. */
@@ -33,6 +34,8 @@ export function ListRow({
   hasLine?: boolean;
   /** Left out: a row that only says something. */
   onPress?: () => void;
+  /** More to do with it, in a card. Say so in `accessibilityHint`. */
+  onLongPress?: () => void;
   children: ReactNode;
 }): JSX.Element {
   const c = usePageColors();
@@ -44,6 +47,7 @@ export function ListRow({
       accessibilityLabel={accessibilityLabel}
       accessibilityHint={accessibilityHint}
       onPress={onPress}
+      onLongPress={onLongPress}
       android_ripple={{ color: c.panelHigh }}
       style={({ pressed }) => ({
         flexDirection: "row",
