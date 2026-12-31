@@ -185,6 +185,15 @@ export const pushKindValidator = v.union(
 );
 export type PushKind = Infer<typeof pushKindValidator>;
 
+/** What someone sends to Feedback: something isn't working, or could be better. */
+export const feedbackKindValidator = v.union(v.literal("problem"), v.literal("suggestion"));
+export type FeedbackKind = Infer<typeof feedbackKindValidator>;
+
+/** A quick answer to a piece of feedback, without words. */
+export const REACTIONS = ["like", "love", "thanks", "seen", "done"] as const;
+export const reactionValidator = v.union(...REACTIONS.map((name) => v.literal(name)));
+export type Reaction = (typeof REACTIONS)[number];
+
 /**
  * Where a team is: its head is still setting it up, in use, stopped for now by the super admin, or
  * closing (stopped, and erased for good once `closesAt` passes). Only an active team can be used.

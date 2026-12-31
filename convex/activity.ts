@@ -19,6 +19,7 @@ import {
 import { can, requireUser } from "./lib/auth";
 import { ACTIVITY_LIMITS } from "./lib/constants";
 import { loadDeciders } from "./lib/extensions";
+import { FEEDBACK_ACTIONS } from "./lib/feedback";
 import { isPending } from "./lib/reviews";
 import { hidePendingEmail } from "./lib/settings";
 import { activityEntityTypeValidator, type ActivityEntityType } from "./lib/validators";
@@ -65,10 +66,14 @@ function whatSees(user: Doc<"users">): Sees {
   };
 }
 
-const seesAll = (sees: Sees): boolean => sees.invites && sees.accounts && sees.logs;
-
-/** Not theirs to read: invites, passwords and sign-ins, or other people's daily logs. */
+/**
+ * Not theirs to read: invites, passwords and sign-ins, other people's daily logs, or feedback
+ * between others (`after.onlyFor`, the ids of who may), which not even an admin sees.
+ */
 function isHidden(entry: Doc<"activity">, sees: Sees): boolean {
+  const onlyFor = (entry.after as { onlyFor?: Record<string, unknown> } | null | undefined)
+    ?.onlyFor;
+  if (onlyFor !== undefined && onlyFor[sees.me] !== true && entry.actorId !== sees.me) return true;
   if (entry.entityType === "invite") return !sees.invites;
   if (ACCOUNT_ACTIONS.some((action) => action === entry.action)) return !sees.accounts;
   if (entry.entityType !== "dailyLog" || sees.logs || entry.actorId === sees.me) return false;
@@ -83,6 +88,11 @@ function isHidden(entry: Doc<"activity">, sees: Sees): boolean {
 /** The opposite of `isHidden`, as a query filter. */
 function isVisible(q: ActivityFilter, sees: Sees): Expression<boolean> {
   return q.and(
+    q.or(
+      q.eq(q.field("after.onlyFor"), undefined),
+      q.eq(q.field(`after.onlyFor.${sees.me}`), true),
+      q.eq(q.field("actorId"), sees.me)
+    ),
     sees.invites ? true : q.neq(q.field("entityType"), "invite"),
     ...(sees.accounts ? [] : ACCOUNT_ACTIONS.map((action) => q.neq(q.field("action"), action))),
     sees.logs
@@ -309,16 +319,13 @@ export const feed = query({
             .query("activity")
             .withIndex("by_teamId", (q) => q.eq("teamId", user.teamId))
             .order("desc");
-    const visible =
-      seesAll(sees) && kind === undefined && about === null
-        ? ordered
-        : ordered.filter((q) =>
-            q.and(
-              isVisible(q, sees),
-              kind !== undefined ? ofKind(q, kind) : true,
-              about !== null ? aboutMe(q, user._id, about) : true
-            )
-          );
+    const visible = ordered.filter((q) =>
+      q.and(
+        isVisible(q, sees),
+        kind !== undefined ? ofKind(q, kind) : true,
+        about !== null ? aboutMe(q, user._id, about) : true
+      )
+    );
     const result = await visible.paginate(args.paginationOpts);
     const lookups = await newLookups(ctx, user.teamId);
     const page = [];
@@ -353,6 +360,8 @@ export const seen = query({
     for await (const entry of newest) {
       if (entry.timestamp <= row.seenAt || unseen >= ACTIVITY_LIMITS.unseenCap) break;
       if (entry.actorId === user._id || isHidden(entry, sees)) continue;
+      // Feedback has a dot of its own (convex/feedback.ts).
+      if (FEEDBACK_ACTIONS.includes(entry.action)) continue;
       unseen += 1;
     }
     return { seenAt: row.seenAt, unseen };
@@ -398,9 +407,7 @@ export const lastActive = query({
           q.eq("teamId", user.teamId).eq("actorId", person._id)
         )
         .order("desc");
-      const entry = seesAll(sees)
-        ? await theirs.first()
-        : await theirs.filter((q) => isVisible(q, sees)).first();
+      const entry = await theirs.filter((q) => isVisible(q, sees)).first();
       if (entry !== null) latest.push({ userId: person._id, at: entry.timestamp });
     }
     return latest;

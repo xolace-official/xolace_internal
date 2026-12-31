@@ -9,6 +9,7 @@ import {
   extensionTypeValidator,
   featureStatusValidator,
   pushKindValidator,
+  reactionValidator,
   roleValidator,
   settingKeyValidator,
   settingValueValidator,
@@ -305,7 +306,53 @@ export default defineSchema({
   activitySeen: defineTable({
     userId: v.id("users"),
     seenAt: v.number(),
+    feedbackSeenAt: v.optional(v.number()), // the same for Feedback
   }).index("by_userId", ["userId"]),
+
+  // Problems and suggestions people send (convex/feedback.ts), each to people on their team or to
+  // whoever runs Cadence. Only those in it can read it: sent to several "each on their own", it's a
+  // row each. Never deleted.
+  feedback: defineTable({
+    teamId: v.optional(v.id("teams")),
+    userId: v.id("users"),
+    forUserIds: v.optional(v.array(v.id("users"))), // together; unset: whoever runs Cadence
+    kind: feedbackKindValidator,
+    text: v.string(),
+    version: v.string(), // of the app
+    phone: v.string(), // e.g. "ios 26.1"
+    // One each, so never more than a few.
+    reactions: v.optional(v.array(v.object({ userId: v.id("users"), as: reactionValidator }))),
+    // Unset on the first ones ever sent, from before anyone could write back.
+    replies: v.optional(v.number()), // how many
+    // The last thing written in it, by whom: the list's order, and "something new".
+    lastAt: v.optional(v.number()),
+    lastBy: v.optional(v.id("users")),
+  })
+    .index("by_teamId", ["teamId"])
+    .index("by_userId_and_lastAt", ["userId", "lastAt"])
+    .index("by_forUserIds_and_lastAt", ["forUserIds", "lastAt"]), // only for Cadence's own
+
+  // Each person on the team a piece of feedback is for, with a copy of its last change: their list.
+  feedbackPeople: defineTable({
+    teamId: v.optional(v.id("teams")),
+    feedbackId: v.id("feedback"),
+    userId: v.id("users"),
+    lastAt: v.number(),
+    lastBy: v.id("users"),
+  })
+    .index("by_teamId", ["teamId"])
+    .index("by_feedbackId", ["feedbackId"])
+    .index("by_userId_and_lastAt", ["userId", "lastAt"]),
+
+  // What's written back and forth under a piece of feedback. Anyone in it can answer.
+  feedbackReplies: defineTable({
+    teamId: v.optional(v.id("teams")),
+    feedbackId: v.id("feedback"),
+    userId: v.id("users"),
+    text: v.string(),
+  })
+    .index("by_feedbackId", ["feedbackId"])
+    .index("by_teamId", ["teamId"]),
 
   invites: defineTable({
     teamId: v.optional(v.id("teams")),

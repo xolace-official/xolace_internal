@@ -48,6 +48,9 @@ export const TALK_LIMITS = {
 export const MAX_TASK_PEOPLE = 100;
 /** How many people can review one task's code. */
 export const MAX_REVIEWERS = 20;
+/** How many people one piece of feedback can go to at once. */
+export const MAX_FEEDBACK_PEOPLE = 20;
+
 /** How long an invite (and its code) stays usable. */
 export const INVITE_DAYS = 14;
 

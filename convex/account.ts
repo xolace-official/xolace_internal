@@ -2,16 +2,15 @@ import { v } from "convex/values";
 
 import { mutation, query } from "./_generated/server";
 import { logActivity } from "./lib/activity";
-import { loadActiveAdmins, requireAccount, requireUser } from "./lib/auth";
-import { EMAILED_CODE, PROFILE_LIMITS } from "./lib/constants";
+import { requireAccount, requireUser } from "./lib/auth";
+import { EMAILED_CODE } from "./lib/constants";
 import { queueConfirmEmail } from "./lib/email";
 import { appError } from "./lib/errors";
+import { addFeedback } from "./lib/feedback";
 import { checkPicture } from "./lib/files";
 import { normalizeInviteCode } from "./lib/inviteCodes";
 import { hashCode } from "./lib/oneTimeCodes";
-import { clip, firstName, queuePush } from "./lib/push";
 import { changeDetails, requirePicture } from "./lib/profile";
-import { cleanText } from "./lib/tasks";
 import { pushKindValidator, taskStatusValidator } from "./lib/validators";
 
 /**
@@ -238,36 +237,12 @@ export const myData = query({
   },
 });
 
-/** Something in the app isn't right: it goes on the Activity page, and the admins are told. */
+/** How builds from before Feedback (31 Dec 2026) report a problem; newer ones use feedback.send. */
 export const reportProblem = mutation({
   args: { text: v.string(), version: v.string(), phone: v.string() },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const user = await requireUser(ctx);
-    const text = cleanText(args.text, "What went wrong", {
-      required: true,
-      max: PROFILE_LIMITS.problem,
-    });
-    await logActivity(ctx, {
-      teamId: user.teamId,
-      actorId: user._id,
-      entityType: "user",
-      entityId: user._id,
-      action: "user.problem_reported",
-      after: { text, version: clip(args.version, 40), phone: clip(args.phone, 40) },
-    });
-    const admins = await loadActiveAdmins(ctx, user.teamId);
-    await queuePush(
-      ctx,
-      admins,
-      {
-        kind: "to_check",
-        title: "Problem reported",
-        body: `${firstName(user)}: ${clip(text, 120)}`,
-        url: "/activity",
-      },
-      { except: user._id }
-    );
+    await addFeedback(ctx, await requireUser(ctx), { kind: "problem", to: "cadence", ...args });
     return null;
   },
 });
