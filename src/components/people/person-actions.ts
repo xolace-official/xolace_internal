@@ -29,7 +29,14 @@ export function personActions({
   setActive,
   resetPassword,
 }: {
-  person: { _id: Id<"users">; name: string; role: Role; can: Access; isActive: boolean };
+  person: {
+    _id: Id<"users">;
+    name: string;
+    role: Role;
+    can: Access;
+    isActive: boolean;
+    isDeleted: boolean;
+  };
   myId: Id<"users">;
   activeAdmins: number;
   /** They're the admin task reviewer (Team rules). */
@@ -47,6 +54,9 @@ export function personActions({
   const isMe = person._id === myId;
 
   if (!reaches(mine, "people", "manage") || !mayManage(mine, person.can)) return [];
+
+  // Only they can keep it, by signing in.
+  if (person.isDeleted) return [];
 
   if (!person.isActive) {
     return [

@@ -6,6 +6,7 @@ import { Text, View } from "react-native";
 
 import { api } from "@convex/_generated/api";
 import { mayManage, reaches } from "@convex/lib/access";
+import { longDate } from "@convex/lib/dates";
 
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { DetailPage } from "@/components/ui/detail-page";
@@ -131,7 +132,11 @@ export function PersonPage({
           </Text>
           {isReviewer ? <Text style={line}>Checks the tasks admins own</Text> : null}
           {!person.isActive ? (
-            <Text style={{ ...line, color: c.danger }}>Deactivated and signed out</Text>
+            <Text style={{ ...line, color: c.danger }}>
+              {person.deletesAt === null
+                ? "Deactivated and signed out"
+                : `Deleted their account. Gone for good after ${longDate(person.deletesAt)}`}
+            </Text>
           ) : null}
         </View>
       }

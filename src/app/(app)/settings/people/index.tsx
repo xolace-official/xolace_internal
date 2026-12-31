@@ -21,7 +21,10 @@ import { fonts, usePageColors } from "@/components/ui/theme";
  */
 export default function PeopleScreen(): JSX.Element {
   const page = usePeoplePage();
-  const { now, pending, deactivated } = page;
+  const { now, pending } = page;
+  // Someone who deleted their account stays in the list, last and greyed out; there's no page to open.
+  const deleted = page.deactivated.filter((person) => person.isDeleted);
+  const deactivated = page.deactivated.filter((person) => !person.isDeleted);
   const board = useQuery(api.tasks.board, {});
   const c = usePageColors();
   const [showsGone, setShowsGone] = useState(false);
@@ -42,12 +45,15 @@ export default function PeopleScreen(): JSX.Element {
     <DetailPage title="People" action={invite}>
       <View style={{ gap: 26 }}>
         <LineList
-          lines={teamLines(page.active, board, {
-            myId: page.me._id,
-            headId: page.me.team?.headId ?? null,
-            now,
-            onOpen: (person) => page.showPerson(person._id),
-          })}
+          lines={[
+            ...teamLines(page.active, board, {
+              myId: page.me._id,
+              headId: page.me.team?.headId ?? null,
+              now,
+              onOpen: (person) => page.showPerson(person._id),
+            }),
+            ...goneLines(deleted, () => undefined),
+          ]}
           shown={10}
           empty=""
         />

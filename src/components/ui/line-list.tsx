@@ -22,7 +22,10 @@ export type Line = {
   /** On the right, like a chat's time. */
   aside?: string;
   isLate?: boolean;
-  onPress: () => void;
+  /** Without it the row is greyed out: there's nothing to open. */
+  onPress?: () => void;
+  /** Held down: more to do with it. */
+  onLongPress?: () => void;
 };
 
 /** A plain list, like a list of chats: who, what, and when on the right. A few, then "See all". */
@@ -47,7 +50,12 @@ export function LineList({
           key={line.key}
           leading={
             line.percent === undefined ? (
-              <Avatar size={46} name={line.name} symbol={line.symbol} />
+              <Avatar
+                size={46}
+                name={line.name}
+                symbol={line.symbol}
+                dim={line.onPress === undefined}
+              />
             ) : (
               <ProgressRing percent={line.percent} color={c.text} />
             )
@@ -63,8 +71,10 @@ export function LineList({
             .join(", ")}
           isFirst={i === 0}
           onPress={line.onPress}
+          onLongPress={line.onLongPress}
+          accessibilityHint={line.onLongPress === undefined ? undefined : "Hold for more"}
         >
-          <View style={{ flex: 1, gap: 2 }}>
+          <View style={{ flex: 1, gap: 2, opacity: line.onPress === undefined ? 0.5 : 1 }}>
             <Text
               numberOfLines={1}
               style={{ fontFamily: fonts.semibold, fontSize: 17, lineHeight: 22, color: c.text }}

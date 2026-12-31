@@ -79,31 +79,43 @@ export function memberLines(
   headId: string | null,
   onOpen: (person: TeamPerson) => void
 ): Line[] {
-  const place = (person: TeamPerson) => (person._id === headId ? 0 : person.isActive ? 1 : 2);
+  const place = (person: TeamPerson) =>
+    person._id === headId ? 0 : person.isActive ? 1 : person.isDeleted ? 3 : 2;
   return [...people]
     .sort((a, b) => place(a) - place(b))
-    .map((person) => ({
-      key: person._id,
-      name: person.name,
-      title: person.name,
-      detail: about(person, headId),
-      aside: person.isActive ? undefined : "Deactivated",
-      onPress: () => onOpen(person),
-    }));
+    .map((person) =>
+      person.isActive
+        ? {
+            key: person._id,
+            name: person.name,
+            title: person.name,
+            detail: about(person, headId),
+            onPress: () => onOpen(person),
+          }
+        : goneLine(person, onOpen)
+    );
 }
 
-/** People who were deactivated, as rows. */
+/** People who were deactivated, then the ones who deleted their account, as rows. */
 export function goneLines(
   people: readonly TeamPerson[],
   onOpen: (person: TeamPerson) => void
 ): Line[] {
-  return people.map((person) => ({
+  return [...people]
+    .sort((a, b) => Number(a.isDeleted) - Number(b.isDeleted))
+    .map((person) => goneLine(person, onOpen));
+}
+
+/** Someone who can't get in. Whoever deleted their account is greyed out: there's no page to open. */
+function goneLine(person: TeamPerson, onOpen: (person: TeamPerson) => void): Line {
+  return {
     key: person._id,
     name: person.name,
     title: person.name,
     detail: about(person, null),
-    onPress: () => onOpen(person),
-  }));
+    aside: person.isDeleted ? "Deleted" : "Deactivated",
+    onPress: person.isDeleted ? undefined : () => onOpen(person),
+  };
 }
 
 /** An invite nobody has used yet: what it's for, and how long its code works. */
