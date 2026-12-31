@@ -1,14 +1,15 @@
-import DateTimePicker, { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
 import { useState, type JSX } from "react";
-import { Keyboard, Platform, Pressable, Text, View } from "react-native";
+import { Keyboard, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { formatDeadline } from "@convex/lib/dates";
+import { endOfDayGmt, formatDeadline, toDateOnly } from "@convex/lib/dates";
 
+import { Calendar } from "@/components/ui/calendar";
 import { PillButton } from "@/components/ui/pill-button";
-import { Sheet, SheetNoSwipe } from "@/components/ui/sheet";
+import { Sheet } from "@/components/ui/sheet";
 import { SheetHeader } from "@/components/ui/sheet-header";
 import { fonts, usePageColors } from "@/components/ui/theme";
+import { useNow } from "@/lib/use-now";
 
 import { FieldFrame } from "./field";
 
@@ -24,33 +25,15 @@ export type DateFieldProps = {
   /** Shown but not changeable (the hint should say why). */
   isDisabled?: boolean;
   /**
-   * iOS: open the calendar right under the field instead of in a sheet of its own. For a field
-   * that's already inside a Sheet (e.g. asking for more time): a sheet opened from a sheet sits
-   * badly, worst when the keyboard was up. Only inside a `<Sheet>`. The web ignores it.
+   * Opens the calendar right under the field instead of in a sheet of its own. For a field that's
+   * already inside a Sheet (e.g. asking for more time): a sheet opened from a sheet sits badly.
    */
   inline?: boolean;
 };
 
-/** "YYYY-MM-DD" ↔ a local Date at midnight of that calendar day (what the native picker uses). */
-function toLocalDate(dateOnly: string): Date {
-  const [y, m, d] = dateOnly.split("-").map(Number);
-  return new Date(y, m - 1, d);
-}
-function fromLocalDate(date: Date): string {
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${date.getFullYear()}-${month}-${day}`;
-}
-function midday(dateOnly: string): number {
-  // Used only to format the label; midday avoids any time-zone edge.
-  const [y, m, d] = dateOnly.split("-").map(Number);
-  return Date.UTC(y, m - 1, d, 12);
-}
-
 /**
- * A date picked from the system calendar. iOS: tapping the field opens a sheet with the
- * calendar, and nothing changes until Done (closing it keeps the old date). Android: the system
- * dialog.
+ * A date picked from a calendar: tapping the field opens it, and nothing changes until Done
+ * (closing it keeps the old date).
  */
 export function DateField({
   label,
@@ -62,42 +45,37 @@ export function DateField({
   isDisabled = false,
   inline = false,
 }: DateFieldProps): JSX.Element {
-  const { scheme, panel: surface, text: foreground, placeholder } = usePageColors();
+  const c = usePageColors();
   const insets = useSafeAreaInsets();
-  const min = minimumDate !== undefined ? toLocalDate(minimumDate) : undefined;
-  const max = maximumDate !== undefined ? toLocalDate(maximumDate) : undefined;
-  const [draft, setDraft] = useState<Date | null>(null);
-
-  function startingDate(): Date {
-    if (value !== "") return toLocalDate(value);
-    const today = new Date();
-    if (max !== undefined && today > max) return max;
-    if (min !== undefined && today < min) return min;
-    return today;
-  }
+  const today = toDateOnly(useNow());
+  const [draft, setDraft] = useState<string | null>(null);
+  const words = value === "" ? null : formatDeadline(endOfDayGmt(value) ?? 0);
 
   function open() {
-    // The keyboard (e.g. from a note typed above) would otherwise cover or shift the calendar.
+    // The keyboard (e.g. from a note typed above) would otherwise cover the calendar.
     Keyboard.dismiss();
-    if (Platform.OS === "ios") {
-      setDraft(startingDate());
-      return;
-    }
-    DateTimePickerAndroid.open({
-      value: startingDate(),
-      mode: "date",
-      minimumDate: min,
-      maximumDate: max,
-      onValueChange: (_event, date) => onChange(fromLocalDate(date)),
-    });
+    if (value !== "") setDraft(value);
+    else if (maximumDate !== undefined && today > maximumDate) setDraft(maximumDate);
+    else if (minimumDate !== undefined && today < minimumDate) setDraft(minimumDate);
+    else setDraft(today);
   }
+
+  const calendar =
+    draft === null ? null : (
+      <Calendar
+        value={draft}
+        onChange={setDraft}
+        minimumDate={minimumDate}
+        maximumDate={maximumDate}
+      />
+    );
 
   return (
     <View className="gap-1.5">
       <FieldFrame label={label} hint={hint}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`${label}: ${value === "" ? "not set" : formatDeadline(midday(value))}`}
+          accessibilityLabel={`${label}: ${words ?? "not set"}`}
           accessibilityState={{ disabled: isDisabled }}
           disabled={isDisabled}
           onPress={open}
@@ -107,52 +85,43 @@ export function DateField({
             style={{
               fontFamily: fonts.medium,
               fontSize: 18,
-              color: value === "" ? placeholder : foreground,
+              color: words === null ? c.placeholder : c.text,
             }}
           >
-            {value === "" ? "Pick a date" : formatDeadline(midday(value))}
+            {words ?? "Pick a date"}
           </Text>
         </Pressable>
       </FieldFrame>
 
-      {Platform.OS === "ios" && draft !== null && inline ? (
-        <InlineCalendar
-          draft={draft}
-          scheme={scheme}
-          accent={foreground}
-          foreground={foreground}
-          minimumDate={min}
-          maximumDate={max}
-          onDraft={setDraft}
-          onCancel={() => setDraft(null)}
-          onDone={() => {
-            onChange(fromLocalDate(draft));
-            setDraft(null);
-          }}
-        />
+      {draft !== null && inline ? (
+        <View className="gap-3 rounded-2xl border border-border bg-surface px-2 pb-3 pt-3">
+          <View
+            style={{ flexDirection: "row", justifyContent: "space-between", paddingHorizontal: 10 }}
+          >
+            <InlineButton label="Cancel" onPress={() => setDraft(null)} />
+            <InlineButton
+              label="Done"
+              isMain
+              onPress={() => {
+                onChange(draft);
+                setDraft(null);
+              }}
+            />
+          </View>
+          {calendar}
+        </View>
       ) : null}
-      {Platform.OS === "ios" && draft !== null && !inline ? (
-        <Sheet onClose={() => setDraft(null)} backgroundColor={surface}>
+      {draft !== null && !inline ? (
+        <Sheet onClose={() => setDraft(null)}>
           {({ close }) => (
             <View style={{ paddingBottom: insets.bottom + 12 }}>
               <SheetHeader title={label} />
-              <SheetNoSwipe>
-                <DateTimePicker
-                  value={draft}
-                  mode="date"
-                  display="inline"
-                  themeVariant={scheme}
-                  accentColor={foreground}
-                  minimumDate={min}
-                  maximumDate={max}
-                  onValueChange={(_event, date) => setDraft(date)}
-                />
-              </SheetNoSwipe>
-              <View style={{ paddingHorizontal: 20, paddingTop: 8 }}>
+              <View style={{ paddingHorizontal: 12 }}>{calendar}</View>
+              <View style={{ paddingHorizontal: 20, paddingTop: 12 }}>
                 <PillButton
                   label="Done"
                   onPress={() => {
-                    onChange(fromLocalDate(draft));
+                    onChange(draft);
                     close();
                   }}
                 />
@@ -165,63 +134,26 @@ export function DateField({
   );
 }
 
-/** The calendar opened in place under the field (`inline`), with Cancel and Done above it. */
-function InlineCalendar({
-  draft,
-  scheme,
-  accent,
-  foreground,
-  minimumDate,
-  maximumDate,
-  onDraft,
-  onCancel,
-  onDone,
+function InlineButton({
+  label,
+  isMain = false,
+  onPress,
 }: {
-  draft: Date;
-  scheme: "dark" | "light";
-  accent: string;
-  foreground: string;
-  minimumDate?: Date;
-  maximumDate?: Date;
-  onDraft: (date: Date) => void;
-  onCancel: () => void;
-  onDone: () => void;
+  label: string;
+  isMain?: boolean;
+  onPress: () => void;
 }): JSX.Element {
+  const c = usePageColors();
   return (
-    <View className="gap-2 rounded-2xl border border-border bg-surface px-2 pb-2 pt-3">
-      <View
-        style={{ flexDirection: "row", justifyContent: "space-between", paddingHorizontal: 10 }}
-      >
-        <Pressable
-          accessibilityRole="button"
-          hitSlop={10}
-          onPress={onCancel}
-          className="active:opacity-60"
-        >
-          <Text style={{ fontFamily: fonts.medium, fontSize: 16, color: foreground }}>Cancel</Text>
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          hitSlop={10}
-          onPress={onDone}
-          className="active:opacity-60"
-        >
-          <Text style={{ fontFamily: fonts.bold, fontSize: 16, color: foreground }}>Done</Text>
-        </Pressable>
-      </View>
-      {/* Dragging across the calendar picks dates; it never pulls the card down. */}
-      <SheetNoSwipe>
-        <DateTimePicker
-          value={draft}
-          mode="date"
-          display="inline"
-          themeVariant={scheme}
-          accentColor={accent}
-          minimumDate={minimumDate}
-          maximumDate={maximumDate}
-          onValueChange={(_event, date) => onDraft(date)}
-        />
-      </SheetNoSwipe>
-    </View>
+    <Pressable
+      accessibilityRole="button"
+      hitSlop={10}
+      onPress={onPress}
+      className="active:opacity-60"
+    >
+      <Text style={{ fontFamily: isMain ? fonts.bold : fonts.medium, fontSize: 16, color: c.text }}>
+        {label}
+      </Text>
+    </Pressable>
   );
 }
