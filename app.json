@@ -64,7 +64,14 @@
         {
           "photosPermission": "Cadence uses the photos you choose as a picture of you, your team or a group, and to send them in a chat.",
           "cameraPermission": "Cadence uses the camera to take a picture of you, your team or a group, or a photo to send in a chat.",
-          "microphonePermission": false
+          "microphonePermission": "Cadence uses the microphone to record the voice notes you send in a chat."
+        }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "Cadence uses the microphone to record the voice notes you send in a chat.",
+          "enableBackgroundPlayback": false
         }
       ]
     ],
