@@ -5,6 +5,7 @@ import { useState } from "react";
 import { api } from "@convex/_generated/api";
 
 import { useIsOffline } from "@/components/offline-banner";
+import { findNextAccount, leaveFor } from "@/lib/accounts";
 import { getErrorMessage } from "@/lib/errors";
 import { forgetThisPhone } from "@/lib/push";
 import { useAnnounce } from "@/lib/use-announce";
@@ -35,8 +36,14 @@ export function useSignOut(): {
     setError(null);
     setIsSigningOut(true);
     try {
+      // Another account signed in on this phone: go to it, rather than to the welcome screen.
+      const next = await findNextAccount();
       // No more pushes to this phone for this person (on the phone; nothing on the website).
       await forgetThisPhone(clearPushToken);
+      if (next !== null) {
+        leaveFor(next);
+        return;
+      }
       // Clears the local session; the root layout's auth guard then shows the welcome screen.
       await signOut();
     } catch (e) {

@@ -6,15 +6,33 @@ import { ListRow, RowIcon } from "@/components/ui/list-row";
 import { symbols } from "@/components/ui/sym";
 import { fonts, usePageColors } from "@/components/ui/theme";
 
+import { addAccount, MAX_ACCOUNTS, useOtherAccounts } from "@/lib/accounts";
+
 import { useSignOut } from "./use-sign-out";
 
-/** Log out, which asks first. */
+/** Signing in to another account as well, and Log out, which asks first. */
 export function LogOutRow(): JSX.Element {
   const c = usePageColors();
   const { signOut, isSigningOut, error } = useSignOut();
   const [isLeaving, setIsLeaving] = useState(false);
+  const others = useOtherAccounts();
   return (
     <>
+      {others.length + 1 < MAX_ACCOUNTS ? (
+        <ListRow
+          leading={<RowIcon symbol={symbols.addAccount} />}
+          leadingWidth={28}
+          accessibilityLabel="Add account"
+          accessibilityHint="Sign in to another account. You stay signed in to this one."
+          isFirst
+          minHeight={58}
+          onPress={addAccount}
+        >
+          <Text style={{ flex: 1, fontFamily: fonts.medium, fontSize: 17, color: c.text }}>
+            Add account
+          </Text>
+        </ListRow>
+      ) : null}
       <ListRow
         leading={<RowIcon symbol={symbols.signOut} isDanger />}
         leadingWidth={28}
@@ -43,7 +61,10 @@ export function LogOutRow(): JSX.Element {
             destructive: true,
             confirm: {
               title: "Log out?",
-              message: "You'll need your email and password to come back.",
+              message:
+                others[0] === undefined
+                  ? "You'll need your email and password to come back."
+                  : `You'll need your email and password to come back. You stay signed in to your other account.`,
               label: "Log out",
             },
             // Signing out swaps the whole app, so it waits until this has closed.

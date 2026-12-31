@@ -66,6 +66,7 @@ export const symbols = {
   rules: { ios: "slider.horizontal.3", fallback: "tune-variant", fit: 1.1 },
   write: { ios: "square.and.pencil", fallback: "square-edit-outline", fit: 1.05 },
   signOut: { ios: "rectangle.portrait.and.arrow.right", fallback: "logout", fit: 1.05 },
+  addAccount: { ios: "person.badge.plus", fallback: "account-plus-outline", fit: 1.1 },
   makeAdmin: { ios: "person.badge.shield.checkmark", fallback: "shield-account-outline", fit: 1.1 },
   teams: { ios: "building.2", fallback: "office-building-outline", fit: 1.1 },
   mail: { ios: "envelope", fallback: "email-outline", fit: 1.1 },

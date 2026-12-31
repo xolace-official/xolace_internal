@@ -1,6 +1,6 @@
 import { Stack, type ErrorBoundaryProps } from "expo-router";
 import { useThemeColor } from "heroui-native";
-import type { JSX } from "react";
+import { useEffect, type JSX } from "react";
 
 import { AccountLeaving } from "@/components/account-leaving";
 import { AccountUnavailable } from "@/components/account-unavailable";
@@ -10,6 +10,7 @@ import { OwnPictureProvider, PicturesProvider } from "@/components/people/pictur
 import { FinishProfile } from "@/components/settings/finish-profile";
 import { TeamClosed } from "@/components/teams/team-closed";
 import { TeamSetup } from "@/components/teams/team-setup";
+import { rememberAccount } from "@/lib/accounts";
 import { useCurrentUser } from "@/lib/use-current-user";
 import { PushRegistration } from "@/lib/push";
 
@@ -38,6 +39,11 @@ export default function AppLayout(): JSX.Element {
   // With unsaved changes, both the swipe and the ✕ ask first (useUnsavedGuard).
   // Pushed pages keep the native push and swipe back (from anywhere on the screen on iOS 26).
   const form = { presentation: "modal" as const, ...ownHeader };
+
+  // This phone's list of accounts, for switching between them.
+  useEffect(() => {
+    if (user?.isActive === true) rememberAccount(user);
+  }, [user]);
 
   if (user === undefined) return <LoadingScreen />;
   if (user !== null && user.deletesAt !== null)

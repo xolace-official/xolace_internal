@@ -7,6 +7,7 @@ import { AuthFormScreen } from "@/components/auth/auth-form-screen";
 import { useIsOffline } from "@/components/offline-banner";
 import { PasswordField } from "@/components/planning/password-field";
 import { OFFLINE_SAVE_MESSAGE } from "@/components/ui/use-sheet-actions";
+import { useSignInAgain } from "@/lib/accounts";
 import { getErrorMessage } from "@/lib/errors";
 
 /** Signing in, step 2: your password, or the way out if you've forgotten it. */
@@ -15,6 +16,7 @@ export default function PasswordScreen(): JSX.Element {
   const router = useRouter();
   const isOffline = useIsOffline();
   const { email } = useAuthDraft();
+  const again = useSignInAgain();
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -51,7 +53,11 @@ export default function PasswordScreen(): JSX.Element {
   return (
     <AuthFormScreen
       title="What's your password?"
-      subtitle={`For ${email.trim()}`}
+      subtitle={
+        email === again
+          ? `You were signed out of ${again}. Sign in again to carry on.`
+          : `For ${email.trim()}`
+      }
       error={error}
       button="Sign in"
       isBusy={isSubmitting}

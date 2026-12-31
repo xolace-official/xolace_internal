@@ -3,6 +3,7 @@ import { useThemeColor } from "heroui-native";
 import type { JSX } from "react";
 
 import { AuthDraftProvider } from "@/components/auth/auth-draft";
+import { useSignInAgain } from "@/lib/accounts";
 
 export const unstable_settings = { anchor: "welcome" };
 
@@ -10,7 +11,7 @@ export const unstable_settings = { anchor: "welcome" };
 export default function AuthLayout(): JSX.Element {
   const background = useThemeColor("background");
   return (
-    <AuthDraftProvider>
+    <AuthDraftProvider email={useSignInAgain() ?? ""}>
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: background } }}>
         <Stack.Screen name="welcome" options={{ title: "Welcome" }} />
         <Stack.Screen name="sign-in" options={{ title: "Sign in" }} />
