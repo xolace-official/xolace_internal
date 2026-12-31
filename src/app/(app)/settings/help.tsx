@@ -1,8 +1,7 @@
-import Constants from "expo-constants";
 import { useState, type JSX } from "react";
-import { Platform, Pressable, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 
-import { ProblemSheet } from "@/components/settings/account-sheets";
+import { FeedbackSheet } from "@/components/feedback/feedback-sheet";
 import { SettingNote, SettingRow } from "@/components/settings/setting-row";
 import { DetailPage } from "@/components/ui/detail-page";
 import { Section } from "@/components/ui/section";
@@ -37,7 +36,7 @@ const QUESTIONS = [
   },
 ] as const;
 
-/** Settings → Help: the questions people ask, one open at a time, and a way to report a problem. */
+/** Settings → Help: the questions people ask, one open at a time, and a way to send feedback. */
 export default function HelpScreen(): JSX.Element {
   const c = usePageColors();
   const [openAt, setOpenAt] = useState<number | null>(null);
@@ -90,19 +89,13 @@ export default function HelpScreen(): JSX.Element {
           <SettingRow
             isFirst
             symbol={symbols.write}
-            title="Report a problem"
-            detail="It goes to the admins"
+            title="Send feedback"
+            detail="A problem, or a suggestion"
             onPress={() => setIsReporting(true)}
           />
         </Section>
       </View>
-      {isReporting ? (
-        <ProblemSheet
-          version={Constants.expoConfig?.version ?? "?"}
-          phone={`${Platform.OS} ${String(Platform.Version)}`}
-          onClose={() => setIsReporting(false)}
-        />
-      ) : null}
+      {isReporting ? <FeedbackSheet isForCadence onClose={() => setIsReporting(false)} /> : null}
     </DetailPage>
   );
 }

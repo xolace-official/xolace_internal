@@ -87,7 +87,7 @@ export default function SettingsScreen(): JSX.Element {
           <SettingRow
             symbol={symbols.help}
             title="Help"
-            detail="How it works, report a problem"
+            detail="How it works, send feedback"
             onPress={() => router.push("/settings/help")}
           />
         ) : null}

@@ -13,12 +13,18 @@ import { api } from "@convex/_generated/api";
  * either clears both.
  */
 export function useActivitySince(): number | null | undefined {
-  const seen = useQuery(api.activity.seen);
-  const markSeen = useMutation(api.activity.markSeen);
+  return useLastLooked(useQuery(api.activity.seen)?.seenAt, useMutation(api.activity.markSeen));
+}
+
+/** The same for any page with a bookmark of its own: Activity and Feedback. */
+export function useLastLooked<T extends number | null>(
+  seenAt: T | undefined,
+  markSeen: () => Promise<unknown>
+): T | undefined {
   // Kept from the first answer for as long as the page is open: marking it seen changes the
   // query's, and what was new when you came stays marked while you read.
-  const [since, setSince] = useState<number | null | undefined>(undefined);
-  if (since === undefined && seen !== undefined) setSince(seen.seenAt);
+  const [since, setSince] = useState<T | undefined>(undefined);
+  if (since === undefined && seenAt !== undefined) setSince(seenAt);
   const ready = since !== undefined;
 
   useFocusEffect(

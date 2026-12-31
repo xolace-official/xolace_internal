@@ -327,6 +327,12 @@ export function describeActivity(
       return plain("changed their picture");
     case "user.picture_removed":
       return plain("removed their picture");
+    case "user.suggestion_sent":
+      return plain("sent a suggestion", text(after.text));
+    case "user.feedback_reacted":
+      return plain(after.as === "" ? "took back a reaction to feedback" : "reacted to feedback");
+    case "user.feedback_replied":
+      return { ...plain("replied to feedback", text(after.text)), tone: "comment" };
     case "user.problem_reported":
       return {
         who,

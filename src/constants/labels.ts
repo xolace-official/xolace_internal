@@ -1,4 +1,5 @@
 import type {
+  Reaction,
   ExtensionType,
   FeatureStatus,
   LiveTaskStatus,
@@ -75,3 +76,12 @@ export function roleLabel(
 ): string {
   return team !== null && team.headId === person._id ? "Head" : ROLE_LABELS[person.role];
 }
+
+/** A quick answer to feedback: the picture, and what it says aloud. */
+export const REACTION_LABELS: Record<Reaction, { emoji: string; label: string }> = {
+  like: { emoji: "👍", label: "Good idea" },
+  love: { emoji: "❤️", label: "Love it" },
+  thanks: { emoji: "🙏", label: "Thank you" },
+  seen: { emoji: "👀", label: "Looking into it" },
+  done: { emoji: "✅", label: "Done" },
+};
