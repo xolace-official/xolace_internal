@@ -7,6 +7,8 @@ import {
   activityEntityTypeValidator,
   extensionStatusValidator,
   extensionTypeValidator,
+  chatEventValidator,
+  feedbackKindValidator,
   featureStatusValidator,
   pushKindValidator,
   reactionValidator,
@@ -353,6 +355,49 @@ export default defineSchema({
   })
     .index("by_feedbackId", ["feedbackId"])
     .index("by_teamId", ["teamId"]),
+
+  // Chats (convex/chats.ts): one is the team's own (made the first time it's used), the rest groups.
+  chats: defineTable({
+    teamId: v.optional(v.id("teams")),
+    isTeam: v.boolean(),
+    name: v.optional(v.string()), // unset: the team's
+    pictureId: v.optional(v.id("_storage")), // unset on the team's own: its logo
+    // A group's one admin: who made it, until they leave (lib/chats.ts, `adminOf`).
+    adminId: v.optional(v.id("users")),
+  })
+    .index("by_teamId_and_isTeam", ["teamId", "isTeam"])
+    .index("by_pictureId", ["pictureId"]),
+
+  // Who is in a group; in the team's own chat, only what is personal (everyone is in it). Apart from
+  // `chats`, since `seenAt` changes with every look.
+  chatPeople: defineTable({
+    teamId: v.optional(v.id("teams")),
+    chatId: v.id("chats"),
+    userId: v.id("users"),
+    since: v.number(), // they see messages from here on
+    isMuted: v.boolean(),
+    seenAt: v.number(), // the newest message they've seen, by when it was written
+  })
+    .index("by_teamId", ["teamId"])
+    .index("by_userId", ["userId"])
+    .index("by_chatId_and_userId", ["chatId", "userId"]),
+
+  chatMessages: defineTable({
+    teamId: v.optional(v.id("teams")),
+    chatId: v.id("chats"),
+    userId: v.id("users"),
+    text: v.string(), // "" for a photo or a task alone, an event, or once it's deleted
+    photoId: v.optional(v.id("_storage")),
+    taskId: v.optional(v.id("tasks")), // a task shown in the chat
+    deletedAt: v.optional(v.number()), // whoever wrote it took it back: only that is left
+    replyTo: v.optional(v.id("chatMessages")),
+    event: v.optional(chatEventValidator),
+    // One each, so never more than the people in it.
+    reactions: v.optional(v.array(v.object({ userId: v.id("users"), as: reactionValidator }))),
+  })
+    .index("by_teamId", ["teamId"])
+    .index("by_chatId", ["chatId"])
+    .index("by_photoId", ["photoId"]),
 
   invites: defineTable({
     teamId: v.optional(v.id("teams")),

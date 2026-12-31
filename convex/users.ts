@@ -22,6 +22,7 @@ import {
   requireSuperAdmin,
   requireUser,
 } from "./lib/auth";
+import { leaveGroups } from "./lib/chats";
 import { emailIsOn } from "./lib/email";
 import {
   ACCESS_AREAS,
@@ -266,13 +267,16 @@ export const setActive = mutation({
       }
     }
 
-    // Deactivated: signed out everywhere, and no pushes to their phone (convex/push.ts).
+    // Deactivated: signed out everywhere, out of their groups, and no pushes to their phone (convex/push.ts).
     await ctx.db.patch(
       "users",
       userId,
       isActive ? { isActive } : { isActive, pushToken: undefined }
     );
-    if (!isActive) await revokeUserSessions(ctx, userId);
+    if (!isActive) {
+      await revokeUserSessions(ctx, userId);
+      await leaveGroups(ctx, userId);
+    }
     await logActivity(ctx, {
       teamId: user.teamId,
       actorId: admin._id,

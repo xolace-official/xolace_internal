@@ -12,6 +12,7 @@ import {
   type QueryCtx,
 } from "./_generated/server";
 import { requireHead } from "./lib/auth";
+import { openChat } from "./lib/chats";
 import { teamCopyPage, type CopyRow } from "./lib/teamCopyPage";
 import { loadUserDirectory } from "./lib/views";
 
@@ -24,14 +25,27 @@ import { loadUserDirectory } from "./lib/views";
 
 export const COPY_HOURS = 1;
 
-const TABLES = ["features", "tasks", "talks", "talkPoints", "dailyLogs", "comments"] as const;
+const TABLES = [
+  "features",
+  "tasks",
+  "talks",
+  "talkPoints",
+  "dailyLogs",
+  "comments",
+  "feedback",
+  "feedbackReplies",
+  "chatMessages",
+] as const;
 const tableValidator = v.union(
   v.literal("features"),
   v.literal("tasks"),
   v.literal("talks"),
   v.literal("talkPoints"),
   v.literal("dailyLogs"),
-  v.literal("comments")
+  v.literal("comments"),
+  v.literal("feedback"),
+  v.literal("feedbackReplies"),
+  v.literal("chatMessages")
 );
 type Table = (typeof TABLES)[number];
 const STATES = ["active", "paused", "closing"] as const;
@@ -97,7 +111,7 @@ export const part = internalQuery({
   }),
   handler: async (ctx, { table, paginationOpts }) => {
     const { team } = await requireHead(ctx, STATES);
-    const page = await pageOf(ctx, table, team._id, paginationOpts);
+    const page = await pageOf(ctx, table, team, paginationOpts);
     const names = await loadUserDirectory(ctx, team._id);
     const name = (id: Id<"users"> | undefined) =>
       id === undefined ? "" : (names.get(id)?.name ?? "Someone");
@@ -116,9 +130,17 @@ type Row =
   | { table: "talks"; doc: Doc<"talks"> }
   | { table: "talkPoints"; doc: Doc<"talkPoints"> }
   | { table: "dailyLogs"; doc: Doc<"dailyLogs"> }
-  | { table: "comments"; doc: Doc<"activity"> };
+  | { table: "comments"; doc: Doc<"activity"> }
+  | { table: "feedback"; doc: Doc<"feedback"> }
+  | { table: "feedbackReplies"; doc: Doc<"feedbackReplies"> }
+  | { table: "chatMessages"; doc: Doc<"chatMessages">; chat: string };
 
-async function pageOf(ctx: QueryCtx, table: Table, teamId: Id<"teams">, paging: Paging) {
+async function pageOf(ctx: QueryCtx, table: Table, team: Doc<"teams">, paging: Paging) {
+  const teamId = team._id;
+  // What other people wrote to each other isn't the head's to read here either.
+  const isHeads = (row: Doc<"feedback">) =>
+    team.headId !== undefined &&
+    (row.userId === team.headId || row.forUserIds?.includes(team.headId) === true);
   const tagged = <T, R>(
     result: { page: T[]; isDone: boolean; continueCursor: string },
     to: (doc: T) => R
@@ -169,6 +191,49 @@ async function pageOf(ctx: QueryCtx, table: Table, teamId: Id<"teams">, paging: 
           .paginate(paging),
         (doc): Row => ({ table, doc })
       );
+    case "feedback": {
+      const result = await ctx.db
+        .query("feedback")
+        .withIndex("by_teamId", (q) => q.eq("teamId", teamId))
+        .order("desc")
+        .paginate(paging);
+      return tagged({ ...result, page: result.page.filter(isHeads) }, (doc): Row => ({
+        table,
+        doc,
+      }));
+    }
+    case "feedbackReplies": {
+      const result = await ctx.db
+        .query("feedbackReplies")
+        .withIndex("by_teamId", (q) => q.eq("teamId", teamId))
+        .paginate(paging);
+      const mine = [];
+      for (const doc of result.page) {
+        const parent = await ctx.db.get("feedback", doc.feedbackId);
+        if (parent !== null && isHeads(parent)) mine.push(doc);
+      }
+      return tagged({ ...result, page: mine }, (doc): Row => ({ table, doc }));
+    }
+    case "chatMessages": {
+      // The team's own chat, and what the head can read in the groups they're in.
+      const head = team.headId === undefined ? null : await ctx.db.get("users", team.headId);
+      const result = await ctx.db
+        .query("chatMessages")
+        .withIndex("by_teamId", (q) => q.eq("teamId", teamId))
+        .paginate(paging);
+      const page: Row[] = [];
+      const opened = new Map<Id<"chats">, Awaited<ReturnType<typeof openChat>>>();
+      for (const doc of result.page) {
+        if (head === null || doc.event !== undefined) continue;
+        if (!opened.has(doc.chatId)) {
+          opened.set(doc.chatId, await openChat(ctx, head, doc.chatId));
+        }
+        const open = opened.get(doc.chatId) ?? null;
+        if (open === null || doc._creationTime < open.since) continue;
+        page.push({ table, doc, chat: open.chat?.name ?? team.name });
+      }
+      return { ...result, page };
+    }
     case "comments": {
       // Comments live on the activity log (convex/comments.ts).
       const result = await ctx.db
@@ -218,6 +283,25 @@ function toCopyRow(row: Row, name: (id: Id<"users"> | undefined) => string): Cop
     case "dailyLogs": {
       const { userId, date, done, next, blockers } = row.doc;
       return { who: name(userId), date, done, next: next ?? "", blockers: blockers ?? "" };
+    }
+    case "feedback": {
+      const { _id, userId, text, _creationTime } = row.doc;
+      return { id: _id, who: name(userId), text, at: _creationTime };
+    }
+    case "feedbackReplies": {
+      const { feedbackId, userId, text, _creationTime } = row.doc;
+      return { feedbackId, who: name(userId), text, at: _creationTime };
+    }
+    case "chatMessages": {
+      const { chatId, userId, text, photoId, taskId, deletedAt, _creationTime } = row.doc;
+      const words = [
+        deletedAt === undefined ? text : "(deleted)",
+        photoId === undefined ? "" : "(a photo)",
+        taskId === undefined ? "" : "(a task)",
+      ]
+        .filter(Boolean)
+        .join(" ");
+      return { chatId, chat: row.chat, who: name(userId), text: words, at: _creationTime };
     }
     case "comments": {
       const { actorId, taskId, after, timestamp } = row.doc;

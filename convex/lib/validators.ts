@@ -180,10 +180,17 @@ export const pushKindValidator = v.union(
   v.literal("tasks"),
   v.literal("to_check"),
   v.literal("talks"),
+  v.literal("chats"),
   v.literal("summary"),
   v.literal("log_reminder")
 );
 export type PushKind = Infer<typeof pushKindValidator>;
+
+/** Something done in a group rather than written: its first line, people added or taken out, or someone leaving. */
+export const chatEventValidator = v.object({
+  did: v.union(v.literal("made"), v.literal("added"), v.literal("removed"), v.literal("left")),
+  people: v.array(v.id("users")),
+});
 
 /** What someone sends to Feedback: something isn't working, or could be better. */
 export const feedbackKindValidator = v.union(v.literal("problem"), v.literal("suggestion"));
@@ -217,7 +224,8 @@ export const activityEntityTypeValidator = v.union(
   v.literal("verification"),
   v.literal("dailyLog"),
   v.literal("comment"),
-  v.literal("talk")
+  v.literal("talk"),
+  v.literal("chat")
 );
 export type ActivityEntityType = Infer<typeof activityEntityTypeValidator>;
 

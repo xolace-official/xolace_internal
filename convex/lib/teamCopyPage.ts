@@ -36,6 +36,9 @@ export function teamCopyPage(copy: {
   talkPoints: CopyRow[];
   dailyLogs: CopyRow[];
   comments: CopyRow[];
+  feedback: CopyRow[];
+  feedbackReplies: CopyRow[];
+  chatMessages: CopyRow[];
 }): string {
   const text = (value: CopyRow[string] | undefined) => escapeHtml(String(value ?? ""));
   const word = (status: CopyRow[string] | undefined) =>
@@ -56,6 +59,7 @@ export function teamCopyPage(copy: {
     `<h2>${title}</h2>${parts.length === 0 ? "<p>None.</p>" : parts.join("\n")}`;
 
   const comments = group(copy.comments, "taskId");
+  const replies = group(copy.feedbackReplies, "feedbackId");
   const tasks = group(copy.tasks, "featureId");
   const points = group(copy.talkPoints, "talkId");
   const task = (row: CopyRow) => {
@@ -120,6 +124,26 @@ ${section(
   copy.dailyLogs.map(
     (row) =>
       `<h4>${text(row.date)}, ${text(row.who)}</h4>${para("Done:", row.done)}${para("Next:", row.next)}${para("Stuck on:", row.blockers)}`
+  )
+)}
+${section(
+  "Feedback",
+  copy.feedback.map(
+    (row) =>
+      `<h4>${text(row.who)}, ${day(row.at)}</h4><p>${text(row.text)}</p>${(
+        replies.get(String(row.id)) ?? []
+      )
+        .map((reply) => para(`${text(reply.who)}, ${day(reply.at)}:`, reply.text))
+        .join("")}`
+  )
+)}
+${section(
+  "Chats",
+  [...group(copy.chatMessages, "chatId").values()].map(
+    (rows) =>
+      `<h3>${text(rows[0].chat)}</h3>${rows
+        .map((row) => para(`${text(row.who)}, ${day(row.at)}:`, row.text))
+        .join("")}`
   )
 )}
 </body>

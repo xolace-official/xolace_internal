@@ -449,6 +449,12 @@ const TEAM_TABLES = [
   "missedDays",
   "talks",
   "talkPoints",
+  "feedback",
+  "feedbackPeople",
+  "feedbackReplies",
+  "chats",
+  "chatPeople",
+  "chatMessages",
   "invites",
   "settings",
 ] as const;

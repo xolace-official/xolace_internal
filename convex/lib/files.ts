@@ -4,7 +4,7 @@ import { PICTURE_LIMITS } from "./constants";
 import { appError } from "./errors";
 
 /**
- * Refuses an uploaded file that can't be a picture or a logo: missing, not a photo, too big, or
+ * Refuses an uploaded file that can't be a picture, a logo or a photo in a chat: missing, not a photo, too big, or
  * already someone's. One file, one owner: otherwise changing one would delete another's.
  */
 export async function checkPicture(ctx: QueryCtx, storageId: Id<"_storage">): Promise<void> {
@@ -24,7 +24,15 @@ export async function checkPicture(ctx: QueryCtx, storageId: Id<"_storage">): Pr
     .query("teams")
     .withIndex("by_logoId", (q) => q.eq("logoId", storageId))
     .first();
-  if (person !== null || team !== null) {
+  const chat = await ctx.db
+    .query("chats")
+    .withIndex("by_pictureId", (q) => q.eq("pictureId", storageId))
+    .first();
+  const message = await ctx.db
+    .query("chatMessages")
+    .withIndex("by_photoId", (q) => q.eq("photoId", storageId))
+    .first();
+  if (person !== null || team !== null || chat !== null || message !== null) {
     throw appError("INVALID_ARGUMENT", "That picture is already in use.");
   }
 }

@@ -1,9 +1,10 @@
 import { v } from "convex/values";
 
 import { internal } from "./_generated/api";
-import type { Doc, Id } from "./_generated/dataModel";
+import type { Id } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx } from "./_generated/server";
-import { revokeUserSessions } from "./lib/accounts";
+import { saveOtherReviewers } from "./lib/reviewers";
+import { eraseOwnThings } from "./lib/accountDelete";
 
 /**
  * Closing a team for good: once its 30 days are up (`teams.closesAt`), everything it had is erased,
@@ -84,7 +85,32 @@ async function eraseBatch(ctx: MutationCtx, teamId: Id<"teams">): Promise<boolea
   }
   if (talks.length > 0) return true;
 
+  // Photos and pictures are files of their own.
+  const messages = await db
+    .query("chatMessages")
+    .withIndex("by_teamId", (q) => q.eq("teamId", teamId))
+    .take(BATCH);
+  for (const { _id, photoId } of messages) {
+    if (photoId !== undefined) await ctx.storage.delete(photoId);
+    await db.delete("chatMessages", _id);
+  }
+  if (messages.length > 0) return true;
+  const chats = await db
+    .query("chats")
+    .withIndex("by_teamId_and_isTeam", (q) => q.eq("teamId", teamId))
+    .take(BATCH);
+  for (const { _id, pictureId } of chats) {
+    if (pictureId !== undefined) await ctx.storage.delete(pictureId);
+    await db.delete("chats", _id);
+  }
+  if (chats.length > 0) return true;
+
   const rest = [
+    () =>
+      db
+        .query("chatPeople")
+        .withIndex("by_teamId", (q) => q.eq("teamId", teamId))
+        .take(BATCH),
     () =>
       db
         .query("features")
@@ -116,6 +142,21 @@ async function eraseBatch(ctx: MutationCtx, teamId: Id<"teams">): Promise<boolea
       db
         .query("talkPoints")
         .withIndex("by_teamId_and_status_and_firstDate", (q) => q.eq("teamId", teamId))
+        .take(BATCH),
+    () =>
+      db
+        .query("feedbackReplies")
+        .withIndex("by_teamId", (q) => q.eq("teamId", teamId))
+        .take(BATCH),
+    () =>
+      db
+        .query("feedbackPeople")
+        .withIndex("by_teamId", (q) => q.eq("teamId", teamId))
+        .take(BATCH),
+    () =>
+      db
+        .query("feedback")
+        .withIndex("by_teamId", (q) => q.eq("teamId", teamId))
         .take(BATCH),
     () =>
       db
