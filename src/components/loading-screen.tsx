@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore, type JSX } from "react";
+import { useEffect, useState, useSyncExternalStore, type JSX } from "react";
 import { Text, View } from "react-native";
 
 import { useIsOffline } from "@/components/offline-banner";
@@ -24,9 +24,12 @@ export function useIsLoadingScreen(): boolean {
   );
 }
 
+/** Loading for longer than this, it says so. */
+export const SLOW_MS = 12_000;
+
 /**
  * A full-screen spinner while the app (or the signed-in area) loads. Offline it says why it's
- * waiting, since nothing can load until the connection is back.
+ * waiting, since nothing can load until the connection is back; on a slow one, that it's still trying.
  */
 export function LoadingScreen(): JSX.Element {
   const isOffline = useIsOffline();
@@ -35,15 +38,22 @@ export function LoadingScreen(): JSX.Element {
     count(1);
     return () => count(-1);
   }, []);
+  const [isSlow, setIsSlow] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setIsSlow(true), SLOW_MS);
+    return () => clearTimeout(timer);
+  }, []);
   return (
     <View className="flex-1 items-center justify-center gap-3 bg-background px-8">
       <Spinner />
-      {isOffline ? (
+      {isOffline || isSlow ? (
         <Text
           accessibilityRole="alert"
           style={{ textAlign: "center", fontFamily: fonts.medium, fontSize: 15, color: c.muted }}
         >
-          Waiting for a connection. Cadence needs the internet to load.
+          {isOffline
+            ? "Waiting for a connection. Cadence needs the internet to load."
+            : "This is taking longer than usual. Cadence is still trying."}
         </Text>
       ) : null}
     </View>

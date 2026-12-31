@@ -19,7 +19,7 @@ import {
   openingPosition,
   openingRadius,
 } from "@/components/auth/dot-formations";
-import { useIsLoadingScreen } from "@/components/loading-screen";
+import { SLOW_MS, useIsLoadingScreen } from "@/components/loading-screen";
 import { useIsOffline } from "@/components/offline-banner";
 import { usePageColors } from "@/components/ui/theme";
 
@@ -76,8 +76,14 @@ export function Opening({
     return () => clearTimeout(timer);
   }, [hasSpelled]);
 
-  // Offline there's nothing to wait for: the page underneath says why.
-  const canLeave = hasSpelled && ((isReady && !isLoading) || isOffline);
+  const [isSlow, setIsSlow] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setIsSlow(true), SLOW_MS);
+    return () => clearTimeout(timer);
+  }, []);
+
+  // Offline, or on a very slow connection, it doesn't wait: the page underneath says why.
+  const canLeave = hasSpelled && ((isReady && !isLoading) || isOffline || isSlow);
   const leaving = useSharedValue(0);
   useEffect(() => {
     if (!canLeave) return;
