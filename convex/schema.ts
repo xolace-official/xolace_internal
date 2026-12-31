@@ -257,7 +257,10 @@ export default defineSchema({
     createdBy: v.id("users"),
     status: talkPointStatusValidator,
     timesTalked: v.number(),
-    taskId: v.optional(v.id("tasks")), // set once it's a task
+    // Set once it's a task. Given to several people it's a task each (`taskIds`, all of them), and
+    // this is one not done yet, until they all are.
+    taskId: v.optional(v.id("tasks")),
+    taskIds: v.optional(v.array(v.id("tasks"))),
     note: v.optional(v.string()), // what was decided, or why it was dropped
     settledBy: v.optional(v.id("users")), // who decided or dropped it
     settledAt: v.optional(v.number()),

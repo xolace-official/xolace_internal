@@ -1,13 +1,15 @@
 import { v } from "convex/values";
 
-import type { Doc } from "./_generated/dataModel";
-import { mutation, query, type QueryCtx } from "./_generated/server";
+import { hasActiveReviewer, reviewersOf, saveOtherReviewers } from "./lib/reviewers";
+import type { Doc, Id } from "./_generated/dataModel";
+import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { diffFields, logActivity } from "./lib/activity";
 import { isAdmin, loadPeopleWhoCan, requireAccess, requireUser } from "./lib/auth";
 import { appError } from "./lib/errors";
 import { isLateExtension } from "./lib/lateRule";
 import { getSettingValue } from "./lib/settings";
 import {
+  alsoForValidator,
   cleanCriteria,
   cleanText,
   isLiveTask,
@@ -15,11 +17,13 @@ import {
   requireFeature,
   requireTask,
   taskPlanArgs,
+  type TaskPlan,
   validateTaskPlan,
+  validateTaskPlans,
 } from "./lib/tasks";
-import { clip, firstName, pushNewPeople, queuePush, taskUrl } from "./lib/push";
+import { clip, firstName, pushNewCopies, pushNewPeople, queuePush, taskUrl } from "./lib/push";
 import { loadReviews, rollUpFeature } from "./lib/reviews";
-import { linkPointToTask, movePointsOfTask } from "./lib/talks";
+import { linkPointToTask, movePointsOfTask, sharePointsOfTask } from "./lib/talks";
 import {
   extensionTypeValidator,
   isOwnerWorking,
@@ -228,42 +232,64 @@ export const proposals = query({
   },
 });
 
-/** Work, do: create a live task (status "to do"). */
+/** Writes a live task (status "to do") and its entry in the log. */
+async function insertTask(
+  ctx: MutationCtx,
+  actor: Doc<"users">,
+  featureId: Id<"features">,
+  plan: TaskPlan,
+  proposedBy?: Id<"users">
+): Promise<Id<"tasks">> {
+  const taskId = await ctx.db.insert("tasks", {
+    teamId: actor.teamId,
+    featureId,
+    ...plan,
+    ...(proposedBy !== undefined ? { proposedBy } : {}),
+    originalDeadline: plan.deadline,
+    status: "todo",
+    progress: 0,
+    countsAsLate: false,
+  });
+  await saveOtherReviewers(ctx, taskId, plan.alsoReviewerIds);
+  await logActivity(ctx, {
+    teamId: actor.teamId,
+    actorId: actor._id,
+    entityType: "task",
+    entityId: taskId,
+    taskId,
+    action: "task.created",
+    after: { featureId, ...plan },
+  });
+  return taskId;
+}
+
+/** Work, do: create a live task (status "to do"), or one for each person. Returns the first. */
 export const create = mutation({
   // `talkPointId`: the point from a talk it was made from.
   args: {
     featureId: v.id("features"),
     ...taskPlanArgs,
+    alsoFor: alsoForValidator,
     talkPointId: v.optional(v.id("talkPoints")),
   },
   returns: v.id("tasks"),
   handler: async (ctx, { featureId, talkPointId, ...input }) => {
     const admin = await requireAccess(ctx, "work", "do");
     const feature = await requireFeature(ctx, featureId, admin.teamId);
-    const plan = await validateTaskPlan(ctx, feature, input, Date.now());
+    const [plan, ...others] = await validateTaskPlans(ctx, feature, input, Date.now());
 
-    const taskId = await ctx.db.insert("tasks", {
-      teamId: admin.teamId,
-      featureId,
-      ...plan,
-      originalDeadline: plan.deadline,
-      status: "todo",
-      progress: 0,
-      countsAsLate: false,
-    });
-    await logActivity(ctx, {
-      teamId: admin.teamId,
-      actorId: admin._id,
-      entityType: "task",
-      entityId: taskId,
-      taskId,
-      action: "task.created",
-      after: { featureId, ...plan },
-    });
-    if (talkPointId !== undefined) await linkPointToTask(ctx, talkPointId, taskId, admin);
+    const taskId = await insertTask(ctx, admin, featureId, plan);
+    const copies = [{ _id: taskId, ...plan }];
+    for (const other of others) {
+      copies.push({ _id: await insertTask(ctx, admin, featureId, other), ...other });
+    }
+    if (talkPointId !== undefined) {
+      const rest = copies.slice(1).map((copy) => copy._id);
+      await linkPointToTask(ctx, talkPointId, [taskId, ...rest], admin);
+    }
     // A new task on a feature in Internal testing sends it back to In progress.
     await rollUpFeature(ctx, featureId, taskId);
-    await pushNewPeople(ctx, { _id: taskId, ...plan }, { actorId: admin._id });
+    await pushNewCopies(ctx, copies, { actorId: admin._id });
     return taskId;
   },
 });
@@ -534,7 +560,7 @@ export const propose = mutation({
       action: "task.proposed",
       after: { featureId, ...fields },
     });
-    if (talkPointId !== undefined) await linkPointToTask(ctx, talkPointId, taskId, user);
+    if (talkPointId !== undefined) await linkPointToTask(ctx, talkPointId, [taskId], user);
     // Whoever can make tasks answers ideas: tell them one is waiting.
     const answerers = await loadPeopleWhoCan(ctx, user.teamId, "work", "do");
     await queuePush(
@@ -552,9 +578,12 @@ export const propose = mutation({
   },
 });
 
-/** Work, do: approve a proposal, completing its plan. It becomes a live "to do" task. */
+/**
+ * Work, do: approve a proposal, completing its plan. It becomes a live "to do" task; the others it's
+ * also for get one each.
+ */
 export const approveProposal = mutation({
-  args: { taskId: v.id("tasks"), ...taskPlanArgs },
+  args: { taskId: v.id("tasks"), ...taskPlanArgs, alsoFor: alsoForValidator },
   returns: v.null(),
   handler: async (ctx, { taskId, ...input }) => {
     const admin = await requireAccess(ctx, "work", "do");
@@ -563,7 +592,13 @@ export const approveProposal = mutation({
       throw appError("INVALID_ARGUMENT", "This task isn't waiting for approval.");
     }
     const feature = await requireFeature(ctx, task.featureId, admin.teamId);
-    const plan = await validateTaskPlan(ctx, feature, input, Date.now());
+    const [plan, ...others] = await validateTaskPlans(
+      ctx,
+      feature,
+      input,
+      Date.now(),
+      task.proposedBy
+    );
 
     await ctx.db.patch("tasks", taskId, {
       ...plan,
@@ -581,6 +616,14 @@ export const approveProposal = mutation({
       before: { status: task.status },
       after: { status: "todo", ...plan },
     });
+    const copies = [{ _id: taskId, ...plan }];
+    for (const other of others) {
+      const copyId = await insertTask(ctx, admin, task.featureId, other, task.proposedBy);
+      copies.push({ _id: copyId, ...other });
+    }
+    if (others.length > 0) {
+      await sharePointsOfTask(ctx, [taskId, ...copies.slice(1).map((copy) => copy._id)]);
+    }
     await rollUpFeature(ctx, task.featureId, task._id);
     // The proposer hears it was approved (and, if it's now theirs, that's the same push).
     const ownsIt = plan.ownerId === task.proposedBy;
@@ -597,15 +640,11 @@ export const approveProposal = mutation({
       },
       { except: admin._id }
     );
-    await pushNewPeople(
-      ctx,
-      { _id: taskId, ...plan },
-      {
-        actorId: admin._id,
-        // The proposer who owns it already heard; just the reviewer is new to them.
-        was: ownsIt ? { ownerId: plan.ownerId, peerReviewerId: undefined } : undefined,
-      }
-    );
+    // The proposer who owns it already heard; just the reviewer is new to them.
+    await pushNewCopies(ctx, copies, {
+      actorId: admin._id,
+      heard: ownsIt ? plan.ownerId : undefined,
+    });
     return null;
   },
 });

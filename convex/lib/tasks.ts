@@ -1,4 +1,4 @@
-import { v, type ObjectType } from "convex/values";
+import { v, type Infer, type ObjectType } from "convex/values";
 
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
@@ -111,6 +111,20 @@ export const taskPlanArgs = {
 };
 export type TaskPlanInput = ObjectType<typeof taskPlanArgs>;
 
+/**
+ * The others a new task is also for. Each gets a task of their own: the same plan, their own
+ * progress and check. Only the code reviewer can differ (nobody reviews their own code).
+ */
+export const alsoForValidator = v.optional(
+  v.array(
+    v.object({
+      ownerId: v.id("users"),
+      peerReviewerId: v.optional(v.id("users")),
+      alsoReviewerIds: v.optional(v.array(v.id("users"))),
+    })
+  )
+);
+
 export type TaskPlan = {
   title: string;
   description: string;
@@ -192,6 +206,38 @@ export async function validateTaskPlan(
     deadline,
     priority: input.priority,
   };
+}
+
+/**
+ * One plan per person: the task's owner, then everyone it's also for. All of them are checked before
+ * anything is written. The person in `first` (whoever had the idea) leads, if it's for them.
+ */
+export async function validateTaskPlans(
+  ctx: QueryCtx,
+  feature: Doc<"features">,
+  { alsoFor = [], ...input }: TaskPlanInput & { alsoFor?: Infer<typeof alsoForValidator> },
+  now: number,
+  first?: Id<"users">
+): Promise<[TaskPlan, ...TaskPlan[]]> {
+  const { ownerId, peerReviewerId, alsoReviewerIds } = input;
+  const people = [{ ownerId, peerReviewerId, alsoReviewerIds }, ...alsoFor];
+  if (new Set(people.map((person) => person.ownerId)).size < people.length) {
+    throw appError("INVALID_ARGUMENT", "Choose each person once.");
+  }
+  if (people.length > MAX_TASK_PEOPLE) {
+    throw appError("INVALID_ARGUMENT", `A task can go to up to ${MAX_TASK_PEOPLE} people at once.`);
+  }
+  people.sort((a, b) => Number(b.ownerId === first) - Number(a.ownerId === first));
+  const [lead, ...rest] = people;
+  const plans: [TaskPlan, ...TaskPlan[]] = [
+    await validateTaskPlan(ctx, feature, { ...input, alsoReviewerIds: undefined, ...lead }, now),
+  ];
+  for (const person of rest) {
+    plans.push(
+      await validateTaskPlan(ctx, feature, { ...input, alsoReviewerIds: undefined, ...person }, now)
+    );
+  }
+  return plans;
 }
 
 /** Latest deadline among a feature's tasks that count (not declined), or null if none. */

@@ -69,6 +69,48 @@ export function taskUrl(taskId: Id<"tasks">): string {
 }
 
 /**
+ * The same task made for several people at once: each hears about their own, and a code reviewer
+ * once however many they review. `heard`: an owner who was already told (their idea was approved).
+ */
+export async function pushNewCopies(
+  ctx: MutationCtx,
+  tasks: Parameters<typeof pushNewPeople>[1][],
+  { actorId, heard }: { actorId: Id<"users">; heard?: Id<"users"> }
+): Promise<void> {
+  const byReviewer = new Map<Id<"users">, typeof tasks>();
+  for (const task of tasks) {
+    await pushNewPeople(
+      ctx,
+      { ...task, peerReviewerId: undefined, alsoReviewerIds: undefined },
+      { actorId, was: { ownerId: heard, peerReviewerId: undefined } }
+    );
+    for (const id of reviewersOf(task)) {
+      byReviewer.set(id, [...(byReviewer.get(id) ?? []), task]);
+    }
+  }
+  for (const [reviewerId, reviewing] of byReviewer) {
+    const [task] = reviewing;
+    if (reviewing.length === 1) {
+      const was = { ownerId: task.ownerId, peerReviewerId: undefined };
+      const theirs = { ...task, peerReviewerId: reviewerId, alsoReviewerIds: undefined };
+      await pushNewPeople(ctx, theirs, { actorId, was });
+      continue;
+    }
+    await queuePush(
+      ctx,
+      [reviewerId],
+      {
+        kind: "tasks",
+        title: `You're reviewing ${reviewing.length} tasks`,
+        body: `${clip(task.title)}: you'll review the code of ${reviewing.length} people before it's submitted.`,
+        url: taskUrl(task._id),
+      },
+      { except: actorId }
+    );
+  }
+}
+
+/**
  * A task's new people: its owner ("New task for you") and its peer reviewer ("You're reviewing a
  * task"), when a task is created or approved, or an edit gives it someone new. Not the admin who
  * did it. Each is sent only for who is new (`was` holds who it had before, if anyone).

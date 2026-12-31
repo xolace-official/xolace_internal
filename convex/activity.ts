@@ -239,8 +239,16 @@ async function toItem(ctx: QueryCtx, entry: Doc<"activity">, lookups: Lookups, s
     const doc = lookups.features.get(featureId);
     feature = doc ? { _id: doc._id, title: doc.title } : null;
   }
-  // The person it's about: a user entry's user, or the person a missed daily log was recorded
-  // for (the entry has no actor: Cadence recorded it).
+  // The person it's about: a user entry's user, the person a missed daily log was recorded for (the
+  // entry has no actor: Cadence recorded it), or who a new task is for.
+  const newTaskFor =
+    entry.action === "task.created" &&
+    typeof entry.after === "object" &&
+    entry.after !== null &&
+    "ownerId" in entry.after &&
+    typeof entry.after.ownerId === "string"
+      ? entry.after.ownerId
+      : null;
   const missedFor =
     entry.action === "dailyLog.missed" &&
     typeof entry.after === "object" &&
@@ -252,8 +260,8 @@ async function toItem(ctx: QueryCtx, entry: Doc<"activity">, lookups: Lookups, s
   const personId =
     entry.entityType === "user"
       ? ctx.db.normalizeId("users", entry.entityId)
-      : missedFor !== null
-        ? ctx.db.normalizeId("users", missedFor)
+      : (missedFor ?? newTaskFor) !== null
+        ? ctx.db.normalizeId("users", (missedFor ?? newTaskFor)!)
         : null;
   return {
     _id: entry._id,
