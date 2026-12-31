@@ -16,6 +16,7 @@ export function SheetHeader({
   note,
   leading,
   isBusy = false,
+  canClose = true,
   onClose,
 }: {
   title: string;
@@ -24,6 +25,8 @@ export function SheetHeader({
   leading?: ReactNode;
   /** Saving: it can't be closed until that's done. */
   isBusy?: boolean;
+  /** false: no ✕, for a card that has to be answered (the content locks it too). */
+  canClose?: boolean;
   /** Instead of just closing. */
   onClose?: () => void;
 }): JSX.Element {
@@ -66,22 +69,24 @@ export function SheetHeader({
           </Text>
         ) : null}
       </View>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Close"
-        disabled={isBusy}
-        onPress={onClose ?? close}
-        style={({ pressed }) => ({
-          width: button.small,
-          height: button.small,
-          marginTop: -9,
-          alignItems: "center",
-          justifyContent: "center",
-          opacity: isBusy ? 0.3 : pressed ? 0.5 : 1,
-        })}
-      >
-        <Sym symbol={symbols.close} size={18} color={c.muted} weight="semibold" />
-      </Pressable>
+      {canClose ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Close"
+          disabled={isBusy}
+          onPress={onClose ?? close}
+          style={({ pressed }) => ({
+            width: button.small,
+            height: button.small,
+            marginTop: -9,
+            alignItems: "center",
+            justifyContent: "center",
+            opacity: isBusy ? 0.3 : pressed ? 0.5 : 1,
+          })}
+        >
+          <Sym symbol={symbols.close} size={18} color={c.muted} weight="semibold" />
+        </Pressable>
+      ) : null}
     </View>
   );
 }

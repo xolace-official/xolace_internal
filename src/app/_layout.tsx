@@ -13,6 +13,8 @@ import { LoadingScreen } from "@/components/loading-screen";
 import { Opening } from "@/components/opening";
 import { OfflineBanner } from "@/components/offline-banner";
 import { ToastProvider } from "@/components/ui/toast";
+import { UpdateGate } from "@/components/update-gate";
+import { forgetAccount, namespaceOf, useAccountSlot } from "@/lib/accounts";
 import { authStorage } from "@/lib/auth-storage";
 import { convex } from "@/lib/convex";
 import { useFreshStartEachDay, useRun } from "@/lib/fresh-start";
@@ -124,5 +126,15 @@ function RootNavigator(): JSX.Element {
       </Stack.Protected>
       <Stack.Screen name="+not-found" />
     </Stack>
+  );
+  return (
+    <>
+      {pages}
+      {shellReady && isOpening ? (
+        <Opening isReady={isReady} isQuick={isQuick} onDone={() => setIsOpening(false)} />
+      ) : null}
+      {/* Once the opening has left: a newer version to have, if there is one. */}
+      {isReady && !isOpening ? <UpdateGate /> : null}
+    </>
   );
 }
