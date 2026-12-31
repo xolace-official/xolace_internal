@@ -12,9 +12,9 @@ import { usePageSize } from "@/components/ui/detail-page";
 import { EmptyState } from "@/components/ui/empty-state";
 import { LineList, type Line } from "@/components/ui/line-list";
 import { Page } from "@/components/ui/page";
+import { PillButton } from "@/components/ui/pill-button";
 import { Section } from "@/components/ui/section";
 import { ListSkeleton } from "@/components/ui/skeleton";
-import { symbols } from "@/components/ui/sym";
 import { fonts, usePageColors } from "@/components/ui/theme";
 import { useSignedInUser } from "@/lib/use-current-user";
 
@@ -85,10 +85,17 @@ export function PhoneLogs(): JSX.Element {
   // Today's still to write: asked for instead of a row saying so.
   const needsMine = isToday && people.some((p) => p.user._id === user._id && !p.log);
   const listed = needsMine ? people.filter((p) => p.user._id !== user._id) : people;
+  // Nobody else to list: the page is only the question.
+  const isAllThereIs = day !== undefined && needsMine && listed.length === 0;
+  const writeLabel = isWeekend ? "Add a line" : "Write today's log";
   const opened = people.find((person) => person.user._id === openId);
 
   return (
-    <Page title="Logs">
+    <Page
+      title="Logs"
+      isEmpty={isAllThereIs}
+      footer={isAllThereIs ? <PillButton label={writeLabel} onPress={write} /> : undefined}
+    >
       <View style={{ gap: 26 }}>
         <DayStrip
           days={days}
@@ -104,15 +111,15 @@ export function PhoneLogs(): JSX.Element {
           <>
             {needsMine ? (
               <EmptyState
-                symbol={symbols.write}
+                art="logs"
                 title={isWeekend ? "It's the weekend" : "You haven't written today"}
                 text={
                   isWeekend
                     ? "Logs are optional today. Add a line if you did something."
                     : "A few words on what you did. You can change it until the day ends."
                 }
-                action={{ label: isWeekend ? "Add a line" : "Write today's log", onPress: write }}
-                fillsPage={listed.length === 0}
+                action={isAllThereIs ? undefined : { label: writeLabel, onPress: write }}
+                fillsPage={isAllThereIs}
               />
             ) : null}
             {needsMine && listed.length === 0 ? null : (

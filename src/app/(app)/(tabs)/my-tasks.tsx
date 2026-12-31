@@ -1,7 +1,7 @@
 import { useQuery } from "convex/react";
 import { useRouter } from "expo-router";
 import { useRef, useState, type JSX } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 
 import { api } from "@convex/_generated/api";
 
@@ -10,13 +10,14 @@ import { ShipSheet } from "@/components/feature/ship-sheet";
 import { AnswerSheet, type AnswerNext } from "@/components/task/answer-sheet";
 import { groupByTime, ideaLines } from "@/components/task/my-task-lines";
 import { useToCheck, type ToAnswer } from "@/components/task/use-to-check";
+import { EmptyState } from "@/components/ui/empty-state";
 import { LineList } from "@/components/ui/line-list";
+import { PillButton } from "@/components/ui/pill-button";
 import { RoundButton } from "@/components/ui/round-button";
 import { Section } from "@/components/ui/section";
 import { ListSkeleton } from "@/components/ui/skeleton";
 import { symbols } from "@/components/ui/sym";
 import { Tabs } from "@/components/ui/tabs";
-import { fonts, usePageColors } from "@/components/ui/theme";
 import { useCan } from "@/lib/use-can";
 import { useNow } from "@/lib/use-now";
 
@@ -36,7 +37,6 @@ export default function MyTasksScreen(): JSX.Element {
   const [answering, setAnswering] = useState<ToAnswer | null>(null);
   // Where to go once the open card has closed.
   const next = useRef<AnswerNext | null>(null);
-  const c = usePageColors();
   const [part, setPart] = useState<Part>("mine");
 
   // All of it loaded first, so the counts don't change under your thumb.
@@ -57,6 +57,10 @@ export default function MyTasksScreen(): JSX.Element {
   const ideas = ideaLines(data, openTask);
   const open = data.owned.filter((task) => task.status !== "verified").length;
 
+  // With nothing to show, the one thing to do about it sits near the thumb.
+  const isEmpty = part === "mine" ? groups.length === 0 : part === "ideas" && ideas.length === 0;
+  const emptyAction = !isEmpty ? null : canMake ? "New task" : "Suggest a task";
+
   return (
     <Screen
       title="Tasks"
@@ -67,6 +71,12 @@ export default function MyTasksScreen(): JSX.Element {
           label={canMake ? "New task" : "Suggest a task"}
           onPress={() => router.push("/tasks/new")}
         />
+      }
+      isEmpty={isEmpty}
+      footer={
+        emptyAction === null ? undefined : (
+          <PillButton label={emptyAction} onPress={() => router.push("/tasks/new")} />
+        )
       }
     >
       <Tabs
@@ -80,9 +90,12 @@ export default function MyTasksScreen(): JSX.Element {
       />
       {part === "mine" ? (
         groups.length === 0 ? (
-          <Text style={{ fontFamily: fonts.medium, fontSize: 15, color: c.muted }}>
-            Nothing assigned to you yet.
-          </Text>
+          <EmptyState
+            fillsPage
+            art="tasks"
+            title="Nothing for you yet"
+            text="When someone gives you a task, it shows here with the day it's due."
+          />
         ) : (
           groups.map((group) => (
             <Section key={group.title} title={group.title}>
@@ -90,19 +103,24 @@ export default function MyTasksScreen(): JSX.Element {
             </Section>
           ))
         )
+      ) : part === "check" && checkLines.length === 0 ? (
+        <EmptyState
+          fillsPage
+          art="check"
+          title="All caught up"
+          text="Anything that needs your answer shows here."
+        />
+      ) : part === "ideas" && ideas.length === 0 ? (
+        <EmptyState
+          fillsPage
+          art="ideas"
+          title="Got an idea?"
+          text="Suggest a task. It stays here until someone answers."
+        />
       ) : (
         // Pulled up a little: rows bring their own space.
         <View style={{ marginTop: -12 }}>
-          <LineList
-            key={part}
-            lines={part === "check" ? checkLines : ideas}
-            shown={6}
-            empty={
-              part === "check"
-                ? "Nothing is waiting for you."
-                : "Ideas you suggest show here until someone answers."
-            }
-          />
+          <LineList key={part} lines={part === "check" ? checkLines : ideas} shown={6} empty="" />
         </View>
       )}
       {answering?.kind === "live" ? (

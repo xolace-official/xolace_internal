@@ -15,6 +15,7 @@ import {
 import { BOARD_LISTS, boardGroupsFor, isBoardListView } from "@/components/board/board-lists";
 import { firstName, taskLines } from "@/components/board/task-lines";
 import { DetailPage, PageLoading, PageNotFound } from "@/components/ui/detail-page";
+import { EmptyState } from "@/components/ui/empty-state";
 import { LineList, type Line } from "@/components/ui/line-list";
 import { useNow } from "@/lib/use-now";
 
@@ -102,8 +103,15 @@ export default function BoardListScreen(): JSX.Element {
     >
       {lines === undefined ? (
         <PageLoading />
+      ) : lines.length === 0 ? (
+        <EmptyState
+          fillsPage
+          art={view === "waiting" || view === "overdue" ? "check" : "week"}
+          title={list?.empty.title ?? "Nothing due"}
+          text={list?.empty.text ?? "No task has to be done on this day."}
+        />
       ) : (
-        <LineList lines={lines} shown={7} empty={list?.empty ?? "Nothing is due."} />
+        <LineList lines={lines} shown={7} empty="" />
       )}
     </DetailPage>
   );

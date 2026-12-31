@@ -8,6 +8,7 @@ import { api } from "@convex/_generated/api";
 import { Screen } from "@/components/screen";
 import { pointLine, talkLine } from "@/components/talks/point-lines";
 import { useOpenPoint } from "@/components/talks/use-open-point";
+import { EmptyState } from "@/components/ui/empty-state";
 import { LineList } from "@/components/ui/line-list";
 import { PillButton } from "@/components/ui/pill-button";
 import { RoundButton } from "@/components/ui/round-button";
@@ -39,13 +40,12 @@ export default function TalksScreen(): JSX.Element {
   }
   if (home.talks.length === 0) {
     return (
-      <Screen title="Talks">
-        <Text style={{ fontFamily: fonts.medium, fontSize: 16, lineHeight: 24, color: c.muted }}>
-          After a meeting or a chat, write down what you talked about. Each thing stays here until
-          it&apos;s done, so nothing is forgotten.
-        </Text>
-        <PillButton label="Write down a talk" onPress={write} />
-      </Screen>
+      <EmptyState
+        fillsPage
+        art="talks"
+        title="No meeting notes yet"
+        text="After a meeting or a chat, write down what you talked about. Each thing stays here until it's done."
+      />
     );
   }
   return (

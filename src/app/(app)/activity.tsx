@@ -1,7 +1,7 @@
 import { usePaginatedQuery, useQuery } from "convex/react";
 import { useRouter } from "expo-router";
 import { useState, type JSX } from "react";
-import { ActivityIndicator, Text, View } from "react-native";
+import { ActivityIndicator, View } from "react-native";
 
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
@@ -12,11 +12,12 @@ import { useActivitySince } from "@/components/activity/use-activity-seen";
 import { firstName } from "@/components/board/task-lines";
 import { Avatar } from "@/components/people/avatar";
 import { DetailPage, PageLoading } from "@/components/ui/detail-page";
+import { EmptyState } from "@/components/ui/empty-state";
 import { PillButton } from "@/components/ui/pill-button";
 import { MenuRow, PopupMenu } from "@/components/ui/popup-menu";
 import { RoundButton } from "@/components/ui/round-button";
 import { symbols } from "@/components/ui/sym";
-import { fonts, usePageColors } from "@/components/ui/theme";
+import { usePageColors } from "@/components/ui/theme";
 import { useNow } from "@/lib/use-now";
 
 const PAGE = 12;
@@ -92,9 +93,12 @@ export default function ActivityScreen(): JSX.Element {
       {status === "LoadingFirstPage" ? (
         <PageLoading />
       ) : results.length === 0 ? (
-        <Text style={{ fontFamily: fonts.medium, fontSize: 15, color: c.muted }}>
-          {chosen === undefined ? "Nothing yet." : `Nothing from ${firstName(chosen.name)} yet.`}
-        </Text>
+        <EmptyState
+          fillsPage
+          art="activity"
+          title={chosen === undefined ? "Nothing yet" : `Nothing from ${firstName(chosen.name)}`}
+          text="Every change the team makes shows here, newest first."
+        />
       ) : (
         <View>
           {results.map((item, i) => (

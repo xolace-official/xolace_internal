@@ -25,6 +25,7 @@ import { MAX_BOARD_WIDTH } from "@/components/board/board-theme";
 import { FilterMenu } from "@/components/board/filter-menu";
 import { taskLines } from "@/components/board/task-lines";
 import { WeekStrip } from "@/components/board/week-strip";
+import { EmptyState } from "@/components/ui/empty-state";
 import { LineList } from "@/components/ui/line-list";
 import { MenuRow, PopupMenu } from "@/components/ui/popup-menu";
 import { PullToRefresh } from "@/components/ui/pull-to-refresh";
@@ -301,18 +302,20 @@ export default function BoardScreen(): JSX.Element {
                       ) : null}
                     </View>
                   ) : (
-                    <Text
-                      style={{
-                        fontFamily: fonts.medium,
-                        fontSize: 15,
-                        lineHeight: 21,
-                        color: c.muted,
-                      }}
-                    >
-                      {canMake
-                        ? "Nothing planned yet. Tap + to plan a feature."
-                        : "Nothing planned yet. Features show here once someone adds them."}
-                    </Text>
+                    <EmptyState
+                      art="features"
+                      title="Nothing planned yet"
+                      text={
+                        canMake
+                          ? "A feature is something you're building. Its tasks go inside it."
+                          : "What the team is building shows here once someone adds it."
+                      }
+                      action={
+                        canMake
+                          ? { label: "New feature", onPress: () => router.push("/features/new") }
+                          : undefined
+                      }
+                    />
                   )}
                 </View>
               </Animated.View>
