@@ -6,17 +6,20 @@ import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { PICTURE_LIMITS } from "@convex/lib/constants";
 
+import { CAMERA_REFUSED } from "@/components/chat/pick-photo";
 import { useIsOffline } from "@/components/offline-banner";
 import { useToast } from "@/components/ui/toast";
 import { OFFLINE_SAVE_MESSAGE } from "@/components/ui/use-sheet-actions";
 import { getErrorMessage } from "@/lib/errors";
-import { uploadFile } from "@/lib/upload-file";
+import { photoType, uploadFile } from "@/lib/upload-file";
 
 const OPTIONS: ImagePicker.ImagePickerOptions = {
   mediaTypes: ["images"],
   allowsEditing: true, // the phone's own "move and scale", to a square
   aspect: [1, 1],
   quality: 0.5,
+  preferredAssetRepresentationMode:
+    ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,
 };
 
 export type PhotoChoice = "camera" | "library" | "remove";
@@ -65,7 +68,7 @@ function useChangePhoto(
       if (from === "camera") {
         const { granted } = await ImagePicker.requestCameraPermissionsAsync();
         if (!granted) {
-          setError("Cadence can't use the camera. You can allow it in your phone's settings.");
+          setError(CAMERA_REFUSED);
           return null;
         }
       }
@@ -83,11 +86,7 @@ function useChangePhoto(
         return null;
       }
       setIsBusy(true);
-      const answer = await uploadFile(
-        await to.uploadUrl(),
-        photo.uri,
-        photo.mimeType ?? "image/jpeg"
-      );
+      const answer = await uploadFile(await to.uploadUrl(), photo.uri, photoType(photo.uri));
       const { storageId } = JSON.parse(answer) as { storageId: Id<"_storage"> };
       await to.save(storageId);
       return `${what} changed`;

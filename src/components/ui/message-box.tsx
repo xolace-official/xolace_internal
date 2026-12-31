@@ -10,12 +10,16 @@ import { Sym, symbols } from "./sym";
 import { fonts, usePageColors } from "./theme";
 import { OFFLINE_SAVE_MESSAGE } from "./use-sheet-actions";
 
+/** What was half written when a chat was left, until the app closes. */
+const drafts = new Map<string, string>();
+
 /** Where you write back (a comment, a reply): it grows with the words, and a round send button. */
 export function MessageBox({
   label,
   sendLabel,
   maxLength,
   leading,
+  draftKey,
   onSend,
 }: {
   /** What goes in it, also its placeholder, e.g. "Add a comment". */
@@ -24,11 +28,15 @@ export function MessageBox({
   maxLength: number;
   /** A button before the words, 44 round, e.g. to send a photo. */
   leading?: ReactNode;
+  /** Keeps what isn't sent yet for when you come back, under this name (whose, and where). */
+  draftKey?: string;
   onSend: (text: string) => Promise<void>;
 }): JSX.Element {
   const c = usePageColors();
   const isOffline = useIsOffline();
-  const [text, setText] = useState("");
+  const [text, setText] = useState(() =>
+    draftKey === undefined ? "" : (drafts.get(draftKey) ?? "")
+  );
   const [isSending, setIsSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   useAnnounce(error);
@@ -36,6 +44,13 @@ export function MessageBox({
   const isWriting = text !== "";
   useEffect(() => (isWriting ? keepOpen() : undefined), [isWriting]);
   const canSend = text.trim() !== "" && !isSending;
+
+  function write(next: string) {
+    setText(next);
+    if (draftKey === undefined) return;
+    if (next === "") drafts.delete(draftKey);
+    else drafts.set(draftKey, next);
+  }
 
   async function send() {
     if (!canSend) return;
@@ -47,7 +62,9 @@ export function MessageBox({
     setIsSending(true);
     try {
       await onSend(text);
-      setText("");
+      // Unless the next one is being written already.
+      setText((now) => (now === text ? "" : now));
+      if (draftKey !== undefined && drafts.get(draftKey) === text) drafts.delete(draftKey);
     } catch (e) {
       setError(getErrorMessage(e, "Couldn't send it. Try again."));
     } finally {
@@ -75,7 +92,7 @@ export function MessageBox({
         <TextInput
           accessibilityLabel={label}
           value={text}
-          onChangeText={setText}
+          onChangeText={write}
           placeholder={label}
           placeholderTextColor={c.placeholder}
           selectionColor={c.text}

@@ -62,8 +62,8 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Cadence uses the photo you choose as your profile picture.",
-          "cameraPermission": "Cadence uses the camera to take your profile picture.",
+          "photosPermission": "Cadence uses the photos you choose as a picture of you, your team or a group, and to send them in a chat.",
+          "cameraPermission": "Cadence uses the camera to take a picture of you, your team or a group, or a photo to send in a chat.",
           "microphonePermission": false
         }
       ]

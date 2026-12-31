@@ -97,17 +97,23 @@ export default function ChatInfoScreen(): JSX.Element {
   async function changePicture(choice: PhotoChoice) {
     if (chat === null || chat === undefined) return;
     if (isOffline) {
-      toast(OFFLINE_SAVE_MESSAGE);
+      toast(OFFLINE_SAVE_MESSAGE, "problem");
       return;
     }
     try {
-      const photo = choice === "remove" ? null : await pickPhoto(choice, { isSquare: true });
+      const photo =
+        choice === "remove"
+          ? null
+          : await pickPhoto(choice, {
+              isSquare: true,
+              onRefused: (why) => toast(why, "problem"),
+            });
       if (photo === null && choice !== "remove") return;
       setIsSaving(true);
       await setPicture(chat.id, photo);
       toast(photo === null ? "Picture removed" : "Picture changed");
     } catch (e) {
-      toast(getErrorMessage(e, "That didn't work. Try again."));
+      toast(getErrorMessage(e, "That didn't work. Try again."), "problem");
     } finally {
       setIsSaving(false);
     }
@@ -182,10 +188,10 @@ export default function ChatInfoScreen(): JSX.Element {
             detail="No notifications from this chat"
             isOn={chat.isMuted}
             onChange={(isMuted) => {
-              if (isOffline) toast(OFFLINE_SAVE_MESSAGE);
+              if (isOffline) toast(OFFLINE_SAVE_MESSAGE, "problem");
               else {
                 setMuted({ chatId: chat.id, isMuted }).catch((e: unknown) =>
-                  toast(getErrorMessage(e))
+                  toast(getErrorMessage(e), "problem")
                 );
               }
             }}

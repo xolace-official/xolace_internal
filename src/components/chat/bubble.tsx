@@ -72,6 +72,18 @@ export function Bubble({
   const reactions = message.reactions.map(({ as }) => as);
   const at = clock(message.at);
   const { task, isDeleted } = message;
+  // A screen reader reads the bubble as one thing, so what's inside it opens from its actions.
+  const link = splitLinks(message.text).find(({ url }) => url !== undefined)?.url;
+  const openLink = (url: string) => void Linking.openURL(url).catch(() => undefined);
+  const inside = [
+    ...(message.photo === null
+      ? []
+      : [{ name: "photo", label: "Open the photo", open: onOpenPhoto }]),
+    ...(task === null ? [] : [{ name: "task", label: "Open the task", open: onOpenTask }]),
+    ...(link === undefined
+      ? []
+      : [{ name: "link", label: "Open the link", open: () => openLink(link) }]),
+  ];
   return (
     <View
       style={{
@@ -91,6 +103,10 @@ export function Bubble({
           accessibilityRole="button"
           accessibilityLabel={`${isMine ? "You" : name}, ${at}. ${message.photo !== null && message.text !== "" ? "Photo. " : ""}${message.words}`}
           accessibilityHint={isDeleted ? undefined : "Reply, react, or make it a task"}
+          accessibilityActions={inside.map(({ name, label }) => ({ name, label }))}
+          onAccessibilityAction={({ nativeEvent }) =>
+            inside.find((one) => one.name === nativeEvent.actionName)?.open()
+          }
           disabled={isDeleted}
           onPress={onPress}
           onLongPress={onPress}
@@ -180,7 +196,7 @@ export function Bubble({
                     <Text
                       key={i}
                       accessibilityRole="link"
-                      onPress={() => void Linking.openURL(url).catch(() => undefined)}
+                      onPress={() => openLink(url)}
                       onLongPress={onPress}
                       style={{ textDecorationLine: "underline" }}
                     >

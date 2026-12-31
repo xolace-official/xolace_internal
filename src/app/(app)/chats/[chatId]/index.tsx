@@ -117,16 +117,20 @@ export default function ChatScreen(): JSX.Element {
     message.reactions.find((reaction) => reaction.userId === me._id)?.as;
   const params = { chatId: chat.id };
 
+  /** Sent: nothing to answer now, unless another message was chosen meanwhile. */
+  const answered = (to: ChatMessage | null) =>
+    setReplyTo((now) => (now?.id === to?.id ? null : now));
+
   async function sendTask(taskId: Id<"tasks">) {
     if (isOffline) {
-      toast(OFFLINE_SAVE_MESSAGE);
+      toast(OFFLINE_SAVE_MESSAGE, "problem");
       return;
     }
     try {
       await send(chatId, { text: "", taskId, replyTo: replyTo?.id });
-      setReplyTo(null);
+      answered(replyTo);
     } catch (e) {
-      toast(getErrorMessage(e, "Couldn't send the task. Try again."));
+      toast(getErrorMessage(e, "Couldn't send the task. Try again."), "problem");
     }
   }
 
@@ -145,17 +149,17 @@ export default function ChatScreen(): JSX.Element {
   async function sendPhoto(from: "library" | "camera") {
     if (chat === null || chat === undefined) return;
     if (isOffline) {
-      toast(OFFLINE_SAVE_MESSAGE);
+      toast(OFFLINE_SAVE_MESSAGE, "problem");
       return;
     }
     try {
-      const picked = await pickPhoto(from);
+      const picked = await pickPhoto(from, { onRefused: (why) => toast(why, "problem") });
       if (picked === null) return;
       setIsSendingPhoto(true);
       await send(chat.id, { text: "", photo: picked, replyTo: replyTo?.id });
-      setReplyTo(null);
+      answered(replyTo);
     } catch (e) {
-      toast(getErrorMessage(e, "Couldn't send the photo. Try again."));
+      toast(getErrorMessage(e, "Couldn't send the photo. Try again."), "problem");
     } finally {
       setIsSendingPhoto(false);
     }
@@ -168,7 +172,9 @@ export default function ChatScreen(): JSX.Element {
     setOpen(null);
     if (message === null || choice === null) return;
     if (choice.do === "react") {
-      react(message, choice.as, mineOn(message)).catch((e: unknown) => toast(getErrorMessage(e)));
+      react(message, choice.as, mineOn(message)).catch((e: unknown) =>
+        toast(getErrorMessage(e), "problem")
+      );
     } else if (choice.do === "reply") setReplyTo(message);
     else if (choice.do === "delete") setTimeout(() => setToDelete(message.id), 60);
     // iOS won't open a card, or a form, in the moment another one closes.
@@ -262,6 +268,8 @@ export default function ChatScreen(): JSX.Element {
         data={messages}
         onEndReached={loadOlder}
         onEndReachedThreshold={0.5}
+        // Reading further up, a new message doesn't move what you're reading.
+        maintainVisibleContentPosition={{ minIndexForVisible: 0, autoscrollToTopThreshold: 80 }}
         keyExtractor={(message) => message.id}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="interactive"
@@ -367,6 +375,7 @@ export default function ChatScreen(): JSX.Element {
           label="Message"
           sendLabel="Send"
           maxLength={CHAT_LIMITS.text}
+          draftKey={`${me._id}/${chat.id}`}
           leading={
             <Pressable
               accessibilityRole="button"
@@ -391,7 +400,7 @@ export default function ChatScreen(): JSX.Element {
           }
           onSend={async (text) => {
             await send(chat.id, { text: text.trim(), replyTo: replyTo?.id });
-            setReplyTo(null);
+            answered(replyTo);
           }}
         />
       </View>
