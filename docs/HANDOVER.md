@@ -25,9 +25,8 @@ stand until the team changes them.
   Tasks, Talks, Logs, Profile), the new Talks tab, and an account people can edit. FEATURES.md
   describes it. The main flows were tested in a browser preview on 29 Dec; **the finished redesign
   still needs a walkthrough on real phones.**
-- **Chats, groups, feedback, several accounts, deleting your account and app versions** (31 Dec) are built on
-  `cadence-phase-7-chats-and-versions`, with an audit of the whole project and its fixes. It isn't in `main` yet, and
-  the production server doesn't have it: run `bunx convex deploy` before any build or update made from it. Calls
+- **Chats, groups, feedback, several accounts, deleting your account and app versions** (31 Dec) are on `main`,
+  with an audit of the whole project and its fixes. The production server doesn't have them yet: run `bunx convex deploy` before any build or update made from it. Calls
   aren't built (the buttons say coming soon).
 - **Teams (built, 29 Dec):** many teams can use Cadence, each seeing only its own work. Everything belongs to a team, and `teams:moveIn` puts an existing deployment into its
   first one, and `teams:inviteSuperAdmin` says who runs Cadence (CLAUDE.md → How to run, step 7); Teams,
@@ -60,11 +59,10 @@ reads the same for a person.
 - **The repos are public.** Never commit secrets, real email addresses, or Convex deployment
   names and URLs. `.env.local` (git-ignored) holds your own.
 
-| Branch                                     | Where          | What's on it                                                                                   |
-| ------------------------------------------ | -------------- | ---------------------------------------------------------------------------------------------- |
-| `main`                                     | Team's repo    | All of Cadence so far: every phase, then the phone-only redesign. **Start new branches here.** |
-| `cadence-phase-7-chats-and-versions`       | Not pushed yet | Chats, feedback, accounts, versions and the audit's fixes, to go into `main`                   |
-| `main`, `cadence-phase-*`, `cadence-web-*` | The old repo   | History. The team's `main` already contains Phases 1 to 7                                      |
+| Branch                                     | Where        | What's on it                                                                                   |
+| ------------------------------------------ | ------------ | ---------------------------------------------------------------------------------------------- |
+| `main`                                     | Team's repo  | All of Cadence so far: every phase, then the phone-only redesign. **Start new branches here.** |
+| `main`, `cadence-phase-*`, `cadence-web-*` | The old repo | History. The team's `main` already contains Phases 1 to 7                                      |
 
 ## Convex deployments
 

@@ -3,9 +3,8 @@
 Internal task and accountability app for the Xolace founding team: features, tasks, owners,
 deadlines, talks, daily logs and checking that work is really done. A phone app for iPhone and Android.
 
-**Status (31 Dec 2026):** `main` has Phases 1 to 6, Phase 7 (notifications and release, built but not
-released yet), the phone-only redesign and teams. Chats, feedback, several accounts and app versions are on
-`cadence-phase-7-chats-and-versions`, not merged yet.
+**Status (31 Dec 2026):** everything is on `main`: Phases 1 to 6, Phase 7 (notifications and release, built
+but not released yet), the phone-only redesign, teams, chats, feedback, several accounts and app versions.
 
 - **Picking the project up? Start here:** [docs/HANDOVER.md](docs/HANDOVER.md)
 - **Working on the code (setup, conventions, phases):** [CLAUDE.md](CLAUDE.md)
