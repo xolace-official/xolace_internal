@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
-import { api } from "../_generated/api";
+import { api, internal } from "../_generated/api";
 import { createTestConvex, expectAppError, insertUser } from "../test.setup";
 
 beforeEach(() => {
@@ -139,6 +139,10 @@ test("to Cadence: whoever runs it reads and answers it as Cadence; the head neve
   expect(read?.feedback.team).toBeNull();
   expect(await feed(head)).not.toContain("On it");
   expect(await pushes(t)).toEqual([["ExponentPushToken[member]", "Cadence replied"]]);
+  // Nor once they no longer run Cadence.
+  await t.mutation(internal.teams.removeSuperAdmin, { email: "owner@cadence.test" });
+  const after = await member.asUser.query(api.feedback.get, { feedbackId: row._id });
+  expect(after?.replies.map((r) => r.from)).toEqual([{ isYou: false, person: null }]);
 });
 
 test("one reaction each: a new one takes its place, and it can be taken back", async () => {

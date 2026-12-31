@@ -59,10 +59,13 @@ async function requireFeedback(
 async function someone(
   ctx: QueryCtx,
   user: Doc<"users">,
-  id: Id<"users"> | undefined
+  id: Id<"users"> | undefined,
+  teamId: Doc<"feedback">["teamId"]
 ): Promise<Someone> {
   const found = id === undefined ? null : id === user._id ? user : await ctx.db.get("users", id);
-  if (found === null || runsCadence(found)) {
+  // Whoever ran Cadence stays "Cadence" to the team, also once they no longer do.
+  const isOutsider = teamId !== undefined && found?.teamId !== teamId;
+  if (found === null || runsCadence(found) || isOutsider) {
     return { isYou: runsCadence(user), person: null };
   }
   const { _id, name, title, isActive } = found;
@@ -74,8 +77,10 @@ async function toView(ctx: QueryCtx, user: Doc<"users">, row: Doc<"feedback">) {
     runsCadence(user) && row.teamId !== undefined ? await ctx.db.get("teams", row.teamId) : null;
   return {
     ...row,
-    from: await someone(ctx, user, row.userId),
-    to: await Promise.all((row.forUserIds ?? [undefined]).map((id) => someone(ctx, user, id))),
+    from: await someone(ctx, user, row.userId, row.teamId),
+    to: await Promise.all(
+      (row.forUserIds ?? [undefined]).map((id) => someone(ctx, user, id, row.teamId))
+    ),
     replies: row.replies ?? 0,
     lastAt: row.lastAt ?? row._creationTime,
     team: team?.name ?? null,
@@ -151,7 +156,7 @@ export const get = query({
       .take(REPLIES_SHOWN);
     const writers = new Map<Id<"users">, Someone>();
     for (const { userId } of newest) {
-      if (!writers.has(userId)) writers.set(userId, await someone(ctx, user, userId));
+      if (!writers.has(userId)) writers.set(userId, await someone(ctx, user, userId, row.teamId));
     }
     return {
       feedback: await toView(ctx, user, row),
