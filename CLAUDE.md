@@ -42,9 +42,10 @@ src/app/                 Expo Router routes
   (app)/features/ tasks/ talks/ logs/ board/ activity.tsx settings/   Pages and modal forms
 src/components/
   ui/                    The kit. Pages: page, detail-page, section, line-list, see-all, tabs.
-                         Rows: list-row, tick, people-stack, progress-ring, progress-bar, empty-state. Cards:
+                         Rows: list-row, tick, people-stack, progress-ring, progress-bar. Cards:
                          sheet + sheet-header, save-sheet, action-sheet, confirm-dialog (yes or no),
-                         popup-menu, select-list. Loading: skeleton, pull-to-refresh, spinner.
+                         popup-menu, select-list. Loading: skeleton, pull-to-refresh, spinner. Empty: empty-state (its pictures: empty-art).
+                         Also calendar, message-box (a comment or reply).
                          Buttons: pill-button (PillButton, PillRow, LinkButton), round-button.
                          Also toast, note, sym (icons), theme.ts (usePageColors)
   board/ task/ feature/ talks/ logs/ activity/ people/ team-rules/ settings/ auth/   Each screen's parts
@@ -67,6 +68,12 @@ convex/                  Backend (deployed by `bunx convex dev`)
                          erasing a closed team once its 30 days are up (cron, hourly)
   users.ts invites.ts settings.ts   Public functions (invites: list, create, renew (new code),
                          revoke; internal newCode for the CLI)
+  accountDelete.ts       start (action, password), cancel; internal eraseDue (cron, hourly), scrubActivity
+  chats.ts               list, messages (paginated), send, react, markSeen, setMuted, make, addPeople, removePerson, leave, remove, seenBy, rename,
+                         setPicture, uploadUrl
+  releases.ts            App versions: newerThan (anyone, signed in or not), list + setRequired (super
+                         admin); internal check + announce (scripts/send-update.mjs)
+  feedback.ts            send, reply, react, list, get, seen, markSeen (private: the people in it)
   passwords.ts           issueResetCode (admin: a one-time reset code for someone else),
                          resetWithCode (signed out: email + code + new password; signs them out
                          everywhere), internal newResetCode (CLI)
@@ -125,7 +132,7 @@ Aliases: `@/…` → `src/…`, `@convex/…` → `convex/…` (e.g. `@convex/_g
 
 - **Permissions live in Convex functions, never only in the UI.** The first line of every public
   query/mutation is `requireUser(ctx)` or `requireAccess(ctx, area, level)` from `convex/lib/auth.ts`
-  (`users.me` is the one exception: it uses `getCurrentUser` so it can report a deactivated
+  (`releases.newerThan` has no caller to check; `users.me` is the other exception: it uses `getCurrentUser` so it can report a deactivated
   account). Use `requireAssignableUser(ctx, id)` before giving anyone work. Never take a user ID
   argument as proof of identity.
 - **Teams** (being built, 29 Dec 2026; `convex/lib/teams.ts`): everyone and everything belongs to one team, and
@@ -147,7 +154,7 @@ Aliases: `@/…` → `src/…`, `@convex/…` → `convex/…` (e.g. `@convex/_g
     done by Cadence, without their name.
   - A `domain` limits invites to that email domain (`checkDomain`; free mail such as Gmail is refused).
   - Erasing a closed team is the one place records are deleted. A new table must be added there too, and to
-    the head's copy if it holds what people wrote.
+    the head's copy if it holds what people wrote (never what's private between two others).
 - **What someone can do** (`convex/lib/access.ts`, shared with the app): a level for each part: `work` (see, do,
   edit), `people` (see, invite, manage), `logs` (none, see), `checks` (see, check, time), `rules` (see, edit).
   A role is where they start (`ACCESS_OF_ROLE`); `users.access` keeps only what was set by hand (`users.setAccess`),
@@ -212,6 +219,12 @@ Aliases: `@/…` → `src/…`, `@convex/…` → `convex/…` (e.g. `@convex/_g
   A started task (`hasStarted`: past to do, any progress, or overdue) moved later needs
   `deadlineChangeType` and gets `isLateExtension`, like an approved extension; earlier, or while
   still planning, is free.
+- **A task for several people** (the team's call, 31 Dec 2026): a task each, never one with several owners.
+  `tasks.create` and `approveProposal` take `alsoFor` (each other person, with their code reviewer);
+  `validateTaskPlans` checks everyone before anything is written, at most `MAX_TASK_PEOPLE`. An approved idea stays
+  with whoever had it, if it's for them. The tasks aren't linked afterwards, except through a talk's point
+  (`talkPoints.taskIds`; `taskId` moves on to one that isn't done, and the point is done once they all are).
+  A reviewer of several gets one push (`pushNewCopies`).
 - **Progress (Phase 4):** only a task's owner posts updates (`tasks.postUpdate`): status between
   to do / in progress / blocked (blocked needs a note), progress 0–100, while the task is in their
   hands (`isOwnerWorking`: those three + changes requested). **Extensions:** the owner asks
@@ -231,10 +244,27 @@ Aliases: `@/…` → `src/…`, `@convex/…` → `convex/…` (e.g. `@convex/_g
   step with their task: verified → done, proposal declined → open again. `talkMentions` holds every talk a
   point came up in. Nothing is deleted. A person named in a talk gets one push, and their open points count
   in the morning digest. Later features (a transcript, a summary) should add points to these same tables.
+- **Feedback** (`convex/feedback.ts`, `lib/feedback.ts`; 31 Dec 2026): a problem or a suggestion to people on
+  the team (up to `MAX_FEEDBACK_PEOPLE`), or to whoever runs Cadence (`forUserIds` unset). Several get it
+  `together` (one row, everyone in it) or each on their own: a row each, and never say in one who else was asked.
+  `feedbackPeople` holds each person's copy of `lastAt`, for their list. **Private to those in it** (`canRead`), admins
+  included: its activity entries carry `after.onlyFor` (`{ [userId]: true }`), which `isHidden` / `isVisible` honour, and the head's
+  copy leaves out what isn't the head's. All reply (`feedbackReplies`) and react (one each, `REACTIONS`). A super
+  admin reads and answers through `requireReader`, shown as Cadence. What's new is `lastAt` after
+  `activitySeen.feedbackSeenAt` by someone else; those entries don't count towards the bell.
+- **Deleting your account** (`convex/accountDelete.ts`, `lib/accountDelete.ts`; 31 Dec 2026): `users.deletesAt` is
+  `DELETE_WORKING_DAYS` (14, Monday to Friday, no public holidays) away; until then the person is inactive but
+  `canSignIn`, and the app shows `AccountLeaving` (Keep my account → `cancel`). Then `erasedAt` is set and the
+  name, email, picture and log details go; the row stays as `DELETED_NAME`, so their work still has an owner.
+  Refused for a head, the only admin and the only super admin. Admins can't bring one back.
+- **Several reviewers** (`convex/lib/reviewers.ts`; 31 Dec 2026): `tasks.peerReviewerId` is the first,
+  `tasks.alsoReviewerIds` the rest (each also a `taskReviewers` row, so "what do I review" uses an index; keep
+  them in step with `saveOtherReviewers`). Any one's decision counts. Always ask `reviewersOf` / `isReviewer`,
+  never compare `peerReviewerId`. There's no "Everyone" for reviewers, on purpose.
 - **Your account** (`convex/account.ts`): everything acts on the caller. `update` (name, title, a line about
   you; never the email), `setPicture` / `removePicture` (Convex file storage, `users.pictureId`: JPEG, PNG or
-  WebP up to 8 MB; the old file is deleted), `setPush`, `myData`, `reportProblem` (an activity entry and a push
-  to the admins). `passwords.change` checks the current password (with sign-in's limit on wrong tries) and, like
+  WebP up to 8 MB; the old file is deleted), `setPush`, `myData`, `reportProblem` (only for
+  builds from before Feedback). `passwords.change` checks the current password (with sign-in's limit on wrong tries) and, like
   `passwords.signOutElsewhere`, ends every session but this one; only admins see those entries. Every push names
   its `kind` (`pushKindValidator`) and `queuePush` skips people who turned that kind off (`users.mutedPushes`);
   the choice is personal, so it writes no activity entry.
@@ -344,10 +374,10 @@ Aliases: `@/…` → `src/…`, `@convex/…` → `convex/…` (e.g. `@convex/_g
   Pages are built from `Section`, `Fact`, `LineList` (a few rows, then "See all") and `LongText`; forms
   from `Field` (a question, the answer, a line). Never draw a page's own header.
 - **Notifications:** the bell on Profile opens Activity. While there's something you haven't seen
-  (`useUnseen`), it and the Profile tab carry a red dot (`NewDot`). Nowhere else has a bell. The Tasks tab carries the
+  (`useUnseen`), it and the Profile tab carry a red dot (`NewDot`). Nowhere else has a bell.
+  Profile's Feedback row has its own (`useUnseenFeedback`, with "2 new"), which the Profile tab's dot includes. The Tasks tab carries the
   same dot while something waits for your answer (`useToCheck`).
-- **One place for each thing:** a page is reached from one menu, not several (People and Team rules
-  from Profile). A day on the
+- **One place for each thing:** a page is reached from one menu, not several (People from Profile and My team's menu, Team rules from that menu). A day on the
   Board's week opens that day (`board/<YYYY-MM-DD>`), its title the whole week. Tasks has three parts
   (`ui/tabs.tsx`): Mine (Late, This week, Later, Done), To check, Ideas. Someone on the team is a page
   (`settings/people/[userId]`), inviting is a `Sheet` (`invite-sheet.tsx`), and an admin's + on the
@@ -359,6 +389,23 @@ Aliases: `@/…` → `src/…`, `@convex/…` → `convex/…` (e.g. `@convex/_g
 - **Talks** (the third tab, `components/talks/`): what the team talked about, point by point, and what became of each. Points
   not done come first ("Bring up next time"), then the talks. A point opens the `PointSheet`: make it a
   task, write down what was decided, or drop it with a reason; one that is a task opens the task.
+- **Talks has two parts,** Chats and Meeting notes, switched by a menu at its top left (`Page`'s `menu`), not tabs:
+  the team's call, 31 Dec 2026.
+- **Chats** (Talks → Chats, `components/chat/`, `app/(app)/chats/`; server: `convex/chats.ts`, `lib/chats.ts`; 31 Dec
+  2026). The screens get everything from `components/chat/chats.ts`. The chat page has its own frame, not `Page`: it starts
+  at its end. **Calls aren't built** (the buttons say coming soon): they need a native package (no Expo Go) and a
+  calling service, so ask first.
+  - The team's own chat goes by `"team"` (`TEAM_CHAT`) and becomes a row the first time it's used; everyone is in it, and only
+    the head changes its name and picture. Groups: `people: manage` makes them. Each has one admin (`adminOf`): who made it
+    (`chats.adminId`), or, once they can't be, whoever has been in it longest, someone who can make groups first. Only
+    they change it and who is in it (`requireEditable`), not the head. Holding a person down is where that is.
+  - `remove`: your own message, for `CHAT_LIMITS.deleteMinutes`; the row stays with `deletedAt`, its words, photo and
+    task go. `seenBy` answers only whoever wrote it. A message can show a task (`taskId`), read live.
+  - Always go through `openChat` / `requireChat`: only those in a group (`chatPeople`) read it, admins and the head included,
+    from `since` (when they were added), quoted messages too. To anyone else it reads as not there. Taken out (`removePerson`) or deactivated (`leaveGroups`), they
+    read none of it again unless added back, and then only from then on.
+  - Messages are their own record: `send`, `react`, `markSeen` and `setMuted` write no activity entry. Making or changing a
+    group does, with `after.onlyFor`. The head's copy has the team's chat and only the groups they're in.
 - **Tabs:** Board, Tasks, Talks, Logs, Profile (last). Settings is a row on Profile
   (`settings/index.tsx`). A choice from a list is a `PopupMenu` (`ui/popup-menu.tsx`); rows are `ListRow`. What opens says so: a row ends in ›, and Profile's My logs and Team cards have ↗ (`Card`'s `hasArrow`).
 - **Settings** is a list of topics (`settings/index.tsx`), after WhatsApp: you, Notifications, Theme, Privacy and
@@ -398,7 +445,21 @@ Aliases: `@/…` → `src/…`, `@convex/…` → `convex/…` (e.g. `@convex/_g
 - **Choosing** in a form is a select list, never pills: `OptionPicker` (one) or `MultiPicker` (several),
   a field that opens `SelectList` rows in a `Sheet`. Inside a Sheet, put the `SelectList` straight in it.
 - **Buttons** have two heights (`button`, constants/theme.ts): 52 full width (`PillButton`, `SaveButton`,
-  `SeeAll`), 44 round or small (`RoundButton`, `LinkButton`, the filter). Never HeroUI's `Button`.
+  `SeeAll`), 44 round or small (`RoundButton`, `LinkButton`, the filter). A + is always filled with the text
+  colour (`RoundButton` does it for `symbols.add`), so it turns with the theme; on the Board's blue it is off-white. Never HeroUI's `Button`.
+- **Several accounts** (`src/lib/accounts.ts`): each signed-in account keeps its tokens under its own `slot`;
+  the root layout's `ConvexAuthProvider` has `key` = slot + run, so a switch builds the app again.
+  `switchAccount` asks the server for new tokens first; none → that account's password page. The button
+  (`SwitchAccount`) is a `Page`'s `floating`.
+- **A new day** (`src/lib/fresh-start.ts`): the first time the app is active on a new day (the phone's clock) `run`
+  goes up and everything is built again. Not when a link or push opened it, nor while a form has changes
+  (`useUnsavedGuard` calls `keepOpen`). The navigator keeps its pages when rebuilt, so `goToStart` resets it.
+- **The opening** (`components/opening.tsx`) plays over the loading app, with the welcome page's dots; the splash
+  picture is the one dot it starts from. It leaves once no `LoadingScreen` is up.
+- **An empty page** is an `EmptyState` with `fillsPage` and a picture from `empty-art.ts` (the one place outside the
+  roles above that has a touch of blue); its button is the page's `footer`, with
+  `isEmpty` on the page (no line over it; as wide as every other button). A part of a page says it in a line.
+- **Red words** (`isDanger`) are for Log out and Delete account; what deleting means is said in its card.
 - **Pop-ups are of two kinds** (the team's call, 29 Dec). **A yes or no** ("Log out?", "Take it back?",
   "Deactivate?") is a `ConfirmDialog`: a small card in the middle, with "Not now". **Choosing or filling
   in** is a `Sheet` from the bottom, always headed by `SheetHeader`. Mount either to open it.
@@ -578,18 +639,28 @@ Convex and EAS docs as you go: only step 1 has been run (its first person was in
    Connect record needs a name no other app uses; if "Cadence" is taken, use another there (the
    name on the phone stays Cadence).
 
+**Version numbers** (the team's call, 31 Dec 2026), `version` in `app.json`: `big.feature.small`. Before a build or
+an update goes out, move it with `bun run next-version big | feature | small` (2.0.0: Cadence changed completely;
+1.1.0: something new; 1.1.1: a fix or small change), then commit. The build number is separate: EAS counts it.
+
+- `runtimeVersion` says which builds an update fits, and is set by hand, apart from `version`. Add `--build` to
+  `next-version` for anything native (a package with native code, an Expo SDK upgrade, icons, permissions, `app.json`
+  settings): it moves too, so a later update can't reach an older build and crash it. Otherwise leave it alone.
+
 **Over-the-air updates** (`expo-updates`; the team's call, 29 Dec 2026): only when the team asks for one, for
 the changes they name; never as part of a commit or a merge.
 
-- `bunx eas-cli update --channel production --environment production --message "…"` sends the app's code and
-  pictures to phones that have a `production` or `production-apk` build; `--channel preview --environment preview`
-  to preview builds. Phones fetch it when Cadence opens and show it the next time it opens.
-- It sends everything in the working folder, so commit first and check nothing else is waiting to go.
-- It reaches only builds with the same `version` (`runtimeVersion` is `appVersion`). Anything native (a package with
-  native code, an Expo SDK upgrade, icons, permissions, `app.json` settings) needs a new build, with a higher
-  `version` in `app.json`, or an update could crash the old one. Builds made before 29 Dec's `expo-updates` can't
-  receive any.
+- `bun run send-update "What's new"` (`scripts/send-update.mjs`) sends the app's code and pictures to the
+  `production` channel, then announces the version (`releases:announce`, production). `--try` only says what it
+  would do. It refuses while anything isn't committed, as it sends the whole folder.
+- A new build: once it's on TestFlight or can be downloaded, `--build --ios <link> --android <link>` announces it.
 - Server changes go out with `convex deploy`, before the update that needs them.
+- To preview builds: `bunx eas-cli update --channel preview --environment preview --message "…"` (nothing is announced).
+- **The card** (`components/update-gate.tsx`): an older app asks `releases.newerThan` when it opens or comes back, and
+  offers the newest. "Later" lasts until the app is next opened. When everyone must have it (`isRequired`, on any version they
+  missed), it can't be closed. It shows only when this phone can really get it. Never while a form has changes.
+- Whether everyone must have it: `--must` as it's sent, or Settings → App versions (super admin; `releases.setRequired`),
+  only when the project lead says so. `newerThan` is public with no caller to check, on purpose.
 
 ## Phases
 
