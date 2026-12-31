@@ -96,6 +96,17 @@ describe("push tokens", () => {
     expect(after.filter((x) => x === token("cto"))).toHaveLength(0);
   });
 
+  test("signing out on an old phone doesn't silence the one used now", async () => {
+    const { t, cto } = await team();
+    await cto.asUser.mutation(api.push.savePushToken, { token: token("new") });
+    await cto.asUser.mutation(api.push.clearPushToken, { token: token("old") });
+    const now = () =>
+      t.run(async (ctx) => (await ctx.db.get("users", cto.userId))?.pushToken ?? null);
+    expect(await now()).toBe(token("new"));
+    await cto.asUser.mutation(api.push.clearPushToken, { token: token("new") });
+    expect(await now()).toBeNull();
+  });
+
   test("a phone Expo says is gone is forgotten", async () => {
     const { t, cto } = await team();
     vi.stubGlobal(

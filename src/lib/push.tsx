@@ -40,6 +40,9 @@ function easProjectId(): string | undefined {
   return typeof id === "string" && id !== "" ? id : undefined;
 }
 
+/** This phone's own token, once it has one. */
+let thisPhone: string | undefined;
+
 // Pushes already opened, so the cold-start one isn't opened again on the next mount.
 const opened = new Set<string>();
 
@@ -74,6 +77,7 @@ export function PushRegistration(): null {
         if (status !== "granted") ({ status } = await Notifications.requestPermissionsAsync());
         if (status !== "granted" || cancelled) return;
         const { data } = await Notifications.getExpoPushTokenAsync({ projectId });
+        thisPhone = data;
         if (!cancelled) await savePushToken({ token: data });
       } catch {
         // No network, or a build that can't get a token (Expo Go): try again next launch.
@@ -105,9 +109,13 @@ export function PushRegistration(): null {
 }
 
 /** Before signing out: stop this phone getting the person's pushes. Never blocks signing out. */
-export async function forgetThisPhone(clear: () => Promise<unknown>): Promise<void> {
+export async function forgetThisPhone(
+  clear: (phone: { token?: string }) => Promise<unknown>
+): Promise<void> {
+  // Expo Go never had any, so there's nothing of this phone's to forget.
+  if (isRunningInExpoGo()) return;
   try {
-    await clear();
+    await clear({ token: thisPhone });
   } catch {
     // Offline: the server forgets it when someone else signs in on this phone, or on deactivation.
   }

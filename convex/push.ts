@@ -34,13 +34,16 @@ export const savePushToken = mutation({
   },
 });
 
-/** Signing out on this phone: no more pushes to it for this person. */
+/**
+ * Signing out on this phone: no more pushes to it for this person. It says which phone, so signing
+ * out on an old one doesn't silence the one they use now.
+ */
 export const clearPushToken = mutation({
-  args: {},
+  args: { token: v.optional(v.string()) },
   returns: v.null(),
-  handler: async (ctx) => {
+  handler: async (ctx, { token }) => {
     const user = await requireAccount(ctx);
-    if (user.pushToken !== undefined) {
+    if (user.pushToken !== undefined && (token === undefined || token === user.pushToken)) {
       await ctx.db.patch("users", user._id, { pushToken: undefined });
     }
     return null;
