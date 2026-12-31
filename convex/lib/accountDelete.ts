@@ -20,6 +20,7 @@ export async function eraseOwnThings(ctx: MutationCtx, user: Doc<"users">): Prom
     "emailConfirmations",
     "activitySeen",
     "chatPeople",
+    "chatSeen",
   ] as const) {
     const rows = await db
       .query(table)

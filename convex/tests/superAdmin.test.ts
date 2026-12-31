@@ -722,6 +722,7 @@ describe("pausing and closing", () => {
         "feedbackPeople",
         "chats",
         "chatPeople",
+        "chatSeen",
         "chatMessages",
         "dailyLogs",
         "activity",

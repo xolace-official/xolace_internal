@@ -399,6 +399,7 @@ describe("each team stands on its own", () => {
         "feedbackReplies",
         "chats",
         "chatPeople",
+        "chatSeen",
         "chatMessages",
         "activity",
         "invites",

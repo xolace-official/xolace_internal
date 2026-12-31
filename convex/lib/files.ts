@@ -16,6 +16,13 @@ export async function checkPicture(ctx: QueryCtx, storageId: Id<"_storage">): Pr
   if (file.size > PICTURE_LIMITS.bytes) {
     throw appError("INVALID_ARGUMENT", "That picture is too big. Choose a smaller one.");
   }
+  if (await isFileInUse(ctx, storageId)) {
+    throw appError("INVALID_ARGUMENT", "That picture is already in use.");
+  }
+}
+
+/** Whether anything keeps this file. A new field that holds one must be added here, or its files go. */
+export async function isFileInUse(ctx: QueryCtx, storageId: Id<"_storage">): Promise<boolean> {
   const person = await ctx.db
     .query("users")
     .withIndex("by_pictureId", (q) => q.eq("pictureId", storageId))
@@ -32,7 +39,13 @@ export async function checkPicture(ctx: QueryCtx, storageId: Id<"_storage">): Pr
     .query("chatMessages")
     .withIndex("by_photoId", (q) => q.eq("photoId", storageId))
     .first();
-  if (person !== null || team !== null || chat !== null || message !== null) {
-    throw appError("INVALID_ARGUMENT", "That picture is already in use.");
-  }
+  const copy = await ctx.db
+    .query("teams")
+    .withIndex("by_copyId", (q) => q.eq("copyId", storageId))
+    .first();
+  const proof = await ctx.db
+    .query("verifications")
+    .withIndex("by_proofStorageId", (q) => q.eq("proofStorageId", storageId))
+    .first();
+  return [person, team, chat, message, copy, proof].some((row) => row !== null);
 }

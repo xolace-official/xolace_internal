@@ -113,6 +113,11 @@ async function eraseBatch(ctx: MutationCtx, teamId: Id<"teams">): Promise<boolea
         .take(BATCH),
     () =>
       db
+        .query("chatSeen")
+        .withIndex("by_teamId", (q) => q.eq("teamId", teamId))
+        .take(BATCH),
+    () =>
+      db
         .query("features")
         .withIndex("by_teamId_and_deadline", (q) => q.eq("teamId", teamId))
         .take(BATCH),

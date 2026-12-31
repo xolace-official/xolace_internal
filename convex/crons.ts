@@ -28,4 +28,7 @@ crons.cron("erase closed teams", "20 * * * *", internal.teamErase.closeDue, {});
 // Someone who deleted their account, once their working days to change their mind are up.
 crons.cron("erase deleted accounts", "25 * * * *", internal.accountDelete.eraseDue, {});
 
+// Uploads nothing ever used (convex/strayFiles.ts).
+crons.cron("clear stray files", "35 3 * * *", internal.strayFiles.clear, {});
+
 export default crons;

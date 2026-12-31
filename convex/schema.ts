@@ -128,6 +128,8 @@ export default defineSchema({
     peerReviewerId: v.optional(v.id("users")), // set for code tasks
     // The others who review the code, if any: any one of them decides (lib/reviewers.ts).
     alsoReviewerIds: v.optional(v.array(v.id("users"))),
+    // One of several made from the same talk point (a task each): that point.
+    talkPointId: v.optional(v.id("talkPoints")),
     proposedBy: v.optional(v.id("users")), // set when a member proposed the task
     declineReason: v.optional(v.string()), // set when the admin declines a proposal
     deadline: v.optional(v.number()),
@@ -204,6 +206,7 @@ export default defineSchema({
     // has left); it is then neither pending nor decided.
     withdrawnAt: v.optional(v.number()),
   })
+    .index("by_proofStorageId", ["proofStorageId"])
     .index("by_taskId", ["taskId"])
     // Waiting requests: no decision and not taken back (`waiting` reads only these).
     .index("by_teamId_and_stage_and_decision_and_withdrawnAt", [
@@ -268,6 +271,7 @@ export default defineSchema({
     // this is one not done yet, until they all are.
     taskId: v.optional(v.id("tasks")),
     taskIds: v.optional(v.array(v.id("tasks"))),
+    copiesDone: v.optional(v.number()), // how many of `taskIds` are verified
     note: v.optional(v.string()), // what was decided, or why it was dropped
     settledBy: v.optional(v.id("users")), // who decided or dropped it
     settledAt: v.optional(v.number()),
@@ -368,15 +372,26 @@ export default defineSchema({
     .index("by_teamId_and_isTeam", ["teamId", "isTeam"])
     .index("by_pictureId", ["pictureId"]),
 
-  // Who is in a group; in the team's own chat, only what is personal (everyone is in it). Apart from
-  // `chats`, since `seenAt` changes with every look.
+  // Who is in a group; in the team's own chat, only who has muted it (everyone is in it).
   chatPeople: defineTable({
     teamId: v.optional(v.id("teams")),
     chatId: v.id("chats"),
     userId: v.id("users"),
     since: v.number(), // they see messages from here on
     isMuted: v.boolean(),
-    seenAt: v.number(), // the newest message they've seen, by when it was written
+    seenAt: v.optional(v.number()), // only on rows from before `chatSeen`
+  })
+    .index("by_teamId", ["teamId"])
+    .index("by_userId", ["userId"])
+    .index("by_chatId_and_userId", ["chatId", "userId"]),
+
+  // How far each person has read. Its own table: it changes with every look, and everyone's list of
+  // chats reads `chatPeople`, so it would run again for the whole group each time.
+  chatSeen: defineTable({
+    teamId: v.optional(v.id("teams")),
+    chatId: v.id("chats"),
+    userId: v.id("users"),
+    at: v.number(), // the newest message they've seen, by when it was written
   })
     .index("by_teamId", ["teamId"])
     .index("by_userId", ["userId"])

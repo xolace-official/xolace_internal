@@ -454,6 +454,7 @@ const TEAM_TABLES = [
   "feedbackReplies",
   "chats",
   "chatPeople",
+  "chatSeen",
   "chatMessages",
   "invites",
   "settings",

@@ -39,8 +39,9 @@ export async function linkPointToTask(
   await ctx.db.patch("talkPoints", pointId, {
     status: "task",
     taskId,
-    ...(taskIds.length > 1 ? { taskIds } : {}),
+    ...(taskIds.length > 1 ? { taskIds, copiesDone: 0 } : {}),
   });
+  if (taskIds.length > 1) await markCopies(ctx, pointId, taskIds);
   await logActivity(ctx, {
     teamId: actor.teamId,
     actorId: actor._id,
@@ -53,6 +54,15 @@ export async function linkPointToTask(
   });
 }
 
+/** Each of a point's tasks knows it, so being verified can be counted on the point. */
+async function markCopies(
+  ctx: MutationCtx,
+  talkPointId: Id<"talkPoints">,
+  taskIds: readonly Id<"tasks">[]
+): Promise<void> {
+  for (const taskId of taskIds) await ctx.db.patch("tasks", taskId, { talkPointId });
+}
+
 /** An idea made from a point was approved for several people: the point now waits for them all. */
 export async function sharePointsOfTask(
   ctx: MutationCtx,
@@ -62,7 +72,10 @@ export async function sharePointsOfTask(
     .query("talkPoints")
     .withIndex("by_taskId", (q) => q.eq("taskId", taskIds[0]))
     .take(50);
-  for (const point of points) await ctx.db.patch("talkPoints", point._id, { taskIds });
+  for (const point of points) {
+    await ctx.db.patch("talkPoints", point._id, { taskIds, copiesDone: 0 });
+    await markCopies(ctx, point._id, taskIds);
+  }
 }
 
 /** One of a point's tasks that isn't done yet, other than this one. */
@@ -90,6 +103,11 @@ export async function movePointsOfTask(
   taskId: Id<"tasks">,
   to: "done" | "open"
 ): Promise<void> {
+  const sharedId = to === "done" ? (await ctx.db.get("tasks", taskId))?.talkPointId : undefined;
+  const shared = sharedId === undefined ? null : await ctx.db.get("talkPoints", sharedId);
+  if (shared?.copiesDone !== undefined) {
+    await ctx.db.patch("talkPoints", shared._id, { copiesDone: shared.copiesDone + 1 });
+  }
   const points = await ctx.db
     .query("talkPoints")
     .withIndex("by_taskId", (q) => q.eq("taskId", taskId))
@@ -106,7 +124,7 @@ export async function movePointsOfTask(
       point._id,
       to === "done"
         ? { status: "done", settledAt: Date.now() }
-        : { status: "open", taskId: undefined, taskIds: undefined }
+        : { status: "open", taskId: undefined, taskIds: undefined, copiesDone: undefined }
     );
   }
 }

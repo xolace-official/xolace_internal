@@ -17,7 +17,7 @@ import { inTeam, loadActivePeople } from "./teams";
 export type OpenChat = {
   chat: Doc<"chats"> | null;
   isTeam: boolean;
-  /** What is only yours in it: muted, how far you've read. Unset in a team's chat until you use it. */
+  /** Your row in it. In a team's chat, unset until you mute it. */
   mine: Doc<"chatPeople"> | null;
   /** You see messages from here on: when you were added to the group. */
   since: number;
@@ -78,15 +78,43 @@ export async function requireSavedChat(
   return { ...open, chat };
 }
 
-/** Changes what is only yours in a chat. Personal, so it writes no activity entry. */
-export async function saveMine(
+async function seenRow(ctx: QueryCtx, chatId: Id<"chats">, userId: Id<"users">) {
+  return await ctx.db
+    .query("chatSeen")
+    .withIndex("by_chatId_and_userId", (q) => q.eq("chatId", chatId).eq("userId", userId))
+    .unique();
+}
+
+/** When the newest message you've seen in it was written. */
+export async function seenAtOf(
+  ctx: QueryCtx,
+  user: Doc<"users">,
+  { chat, mine }: OpenChat & { chat: Doc<"chats"> }
+): Promise<number> {
+  return (await seenRow(ctx, chat._id, user._id))?.at ?? mine?.seenAt ?? user._creationTime;
+}
+
+/** You've read it up to here. Personal, so it writes no activity entry. */
+export async function saveSeen(
+  ctx: MutationCtx,
+  userId: Id<"users">,
+  chat: Doc<"chats">,
+  at: number
+): Promise<void> {
+  const row = await seenRow(ctx, chat._id, userId);
+  if (row !== null) await ctx.db.patch("chatSeen", row._id, { at });
+  else await ctx.db.insert("chatSeen", { teamId: chat.teamId, chatId: chat._id, userId, at });
+}
+
+/** Mutes a chat for you, or not. Personal, so it writes no activity entry. */
+export async function saveMuted(
   ctx: MutationCtx,
   user: Doc<"users">,
   { chat, mine }: OpenChat & { chat: Doc<"chats"> },
-  to: Partial<Pick<Doc<"chatPeople">, "isMuted" | "seenAt">>
+  isMuted: boolean
 ): Promise<void> {
   if (mine !== null) {
-    await ctx.db.patch("chatPeople", mine._id, to);
+    await ctx.db.patch("chatPeople", mine._id, { isMuted });
     return;
   }
   await ctx.db.insert("chatPeople", {
@@ -94,13 +122,11 @@ export async function saveMine(
     chatId: chat._id,
     userId: user._id,
     since: 0,
-    isMuted: false,
-    seenAt: user._creationTime,
-    ...to,
+    isMuted,
   });
 }
 
-/** Everyone's rows in a chat: who a group has; in a team's chat, only whoever has used it. */
+/** Everyone's rows in a chat: who a group has; in a team's chat, only whoever has muted it. */
 export async function rowsOf(ctx: QueryCtx, chatId: Id<"chats">): Promise<Doc<"chatPeople">[]> {
   return await ctx.db
     .query("chatPeople")
@@ -148,6 +174,8 @@ export async function leaveGroup(
 ): Promise<void> {
   const wasAdmin = (await adminOf(ctx, chat)) === row.userId || chat.adminId === row.userId;
   await ctx.db.delete("chatPeople", row._id);
+  const seen = await seenRow(ctx, chat._id, row.userId);
+  if (seen !== null) await ctx.db.delete("chatSeen", seen._id);
   if (!wasAdmin) return;
   const next = await adminOf(ctx, { ...chat, adminId: undefined });
   await ctx.db.patch("chats", chat._id, { adminId: next ?? undefined });

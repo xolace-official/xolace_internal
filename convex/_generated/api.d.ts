@@ -67,6 +67,7 @@ import type * as releases from "../releases.js";
 import type * as reviews from "../reviews.js";
 import type * as seed from "../seed.js";
 import type * as settings from "../settings.js";
+import type * as strayFiles from "../strayFiles.js";
 import type * as talks from "../talks.js";
 import type * as tasks from "../tasks.js";
 import type * as teamCopy from "../teamCopy.js";
@@ -140,6 +141,7 @@ declare const fullApi: ApiFromModules<{
   reviews: typeof reviews;
   seed: typeof seed;
   settings: typeof settings;
+  strayFiles: typeof strayFiles;
   talks: typeof talks;
   tasks: typeof tasks;
   teamCopy: typeof teamCopy;

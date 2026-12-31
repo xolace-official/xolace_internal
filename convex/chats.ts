@@ -17,7 +17,9 @@ import {
   requireEditable,
   requireSavedChat,
   rowsOf,
-  saveMine,
+  saveMuted,
+  saveSeen,
+  seenAtOf,
   teamChatOf,
   wordsOf,
   type OpenChat,
@@ -118,12 +120,13 @@ const messagesOf = (ctx: QueryCtx, chatId: Id<"chats">, since: number) =>
 async function toChat(
   ctx: QueryCtx,
   user: Doc<"users">,
-  { chat, isTeam, mine, since }: OpenChat
+  open: OpenChat
 ): Promise<Infer<typeof chatView>> {
+  const { chat, isTeam, mine, since } = open;
   const last = chat === null ? null : await messagesOf(ctx, chat._id, since).order("desc").first();
   let unread = 0;
   if (chat !== null) {
-    const seenAt = mine?.seenAt ?? user._creationTime;
+    const seenAt = await seenAtOf(ctx, user, { ...open, chat });
     const newer = await ctx.db
       .query("chatMessages")
       .withIndex("by_chatId", (q) => q.eq("chatId", chat._id).gt("_creationTime", seenAt))
@@ -223,7 +226,7 @@ export const send = mutation({
       }
     }
     const row = await write(ctx, user, open.chat, { text, photoId, taskId, replyTo });
-    await saveMine(ctx, user, open, { seenAt: row._creationTime });
+    await saveSeen(ctx, user._id, open.chat, row._creationTime);
     await pushMessage(ctx, user, open.chat, await wordsOf(ctx, row));
     return null;
   },
@@ -277,6 +280,11 @@ export const seenBy = query({
     if (row === null || open === null || !isThere(row, open) || row.userId !== user._id)
       return null;
     const rows = new Map((await rowsOf(ctx, row.chatId)).map((one) => [one.userId, one]));
+    const read = await ctx.db
+      .query("chatSeen")
+      .withIndex("by_chatId_and_userId", (q) => q.eq("chatId", row.chatId))
+      .take(500);
+    const readTo = new Map(read.map((one) => [one.userId, one.at]));
     const team = await loadActivePeople(ctx, user.teamId);
     const seen: Id<"users">[] = [];
     const waiting: Id<"users">[] = [];
@@ -287,7 +295,8 @@ export const seenBy = query({
       if ((theirs?.since ?? 0) > row._creationTime || person._creationTime > row._creationTime) {
         continue;
       }
-      ((theirs?.seenAt ?? 0) >= row._creationTime ? seen : waiting).push(person._id);
+      const at = readTo.get(person._id) ?? theirs?.seenAt ?? 0;
+      (at >= row._creationTime ? seen : waiting).push(person._id);
     }
     return { seen, waiting };
   },
@@ -336,11 +345,12 @@ export const markSeen = mutation({
   returns: v.null(),
   handler: async (ctx, { chatId }) => {
     const user = await requireUser(ctx);
-    const { chat, ...open } = await requireChat(ctx, user, chatId);
+    const open = await requireChat(ctx, user, chatId);
+    const { chat } = open;
     if (chat === null) return null;
     const last = await messagesOf(ctx, chat._id, open.since).order("desc").first();
-    if (last !== null && last._creationTime > (open.mine?.seenAt ?? 0)) {
-      await saveMine(ctx, user, { ...open, chat }, { seenAt: last._creationTime });
+    if (last !== null && last._creationTime > (await seenAtOf(ctx, user, { ...open, chat }))) {
+      await saveSeen(ctx, user._id, chat, last._creationTime);
     }
     return null;
   },
@@ -352,7 +362,7 @@ export const setMuted = mutation({
   returns: v.null(),
   handler: async (ctx, { chatId, isMuted }) => {
     const user = await requireUser(ctx);
-    await saveMine(ctx, user, await requireSavedChat(ctx, user, chatId), { isMuted });
+    await saveMuted(ctx, user, await requireSavedChat(ctx, user, chatId), isMuted);
     return null;
   },
 });
@@ -522,9 +532,9 @@ async function join(
       userId: person._id,
       since: at,
       isMuted: false,
-      // Just before being added, so that shows as new.
-      seenAt: hasSeen ? at : at - 1,
     });
+    // Just before being added, so that shows as new.
+    await saveSeen(ctx, person._id, chat, hasSeen ? at : at - 1);
   }
   await queuePush(
     ctx,

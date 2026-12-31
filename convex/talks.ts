@@ -43,7 +43,7 @@ async function toPointView(ctx: QueryCtx, point: Doc<"talkPoints">, directory: U
   const person = (id: Id<"users"> | undefined) =>
     id === undefined ? null : (directory.get(id) ?? null);
   const task = point.taskId === undefined ? null : await ctx.db.get("tasks", point.taskId);
-  const copies = await Promise.all((point.taskIds ?? []).map((id) => ctx.db.get("tasks", id)));
+  const total = point.taskIds?.length ?? 0;
   return {
     ...point,
     forUser: person(point.forUserId),
@@ -59,14 +59,14 @@ async function toPointView(ctx: QueryCtx, point: Doc<"talkPoints">, directory: U
             deadline: task.deadline,
             owner: person(task.ownerId),
           },
-    shared:
-      copies.length === 0
-        ? null
-        : {
-            done: copies.filter((copy) => copy?.status === "verified").length,
-            total: copies.length,
-          },
+    shared: total === 0 ? null : { done: point.copiesDone ?? (await countDone(ctx, point)), total },
   };
+}
+
+/** For a point from before `copiesDone` was kept: its tasks, one by one. */
+async function countDone(ctx: QueryCtx, point: Doc<"talkPoints">): Promise<number> {
+  const copies = await Promise.all((point.taskIds ?? []).map((id) => ctx.db.get("tasks", id)));
+  return copies.filter((copy) => copy?.status === "verified").length;
 }
 
 /** The points talked about in one talk: its own, and any brought up again. */
