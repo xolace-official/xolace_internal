@@ -28,6 +28,10 @@ stand until the team changes them.
 - **Chats, groups, feedback, several accounts, deleting your account and app versions** (31 Dec) are on `main`,
   with an audit of the whole project and its fixes. The production server doesn't have them yet: run `bunx convex deploy` before any build or update made from it. Calls
   aren't built (the buttons say coming soon).
+- **Chats on Stream** (31 Dec, branch `cadence-phase-7-stream-chat`): rebuilt after WhatsApp, with voice notes, files, threads, polls,
+  ticks and search. Tested in a browser between two people on the dev Stream app; **not on a real phone yet.** It adds `expo-audio` (with `expo-asset`),
+  `expo-document-picker` and `expo-screen-capture`, so installed apps need a new build (`next-version … --build`), after the server.
+  Messages written before it don't show any more.
 - **Teams (built, 29 Dec):** many teams can use Cadence, each seeing only its own work. Everything belongs to a team, and `teams:moveIn` puts an existing deployment into its
   first one, and `teams:inviteSuperAdmin` says who runs Cadence (CLAUDE.md → How to run, step 7); Teams,
   where they're created, paused and closed; the steps a head follows to set up; and a level for each
@@ -128,7 +132,8 @@ All in CLAUDE.md → Open decisions, with the detail:
 - The page behind a card doesn't blur on iPhone (it dims); parked until an expo-blur release has
   the fix, so expect the same on the TestFlight build.
 - To check on phones after the audit: the keyboard over cards and reply boxes on Android, sending an iPhone photo in a
-  chat, and the update card while a form is open.
+  chat, and the update card while a form is open. For the new chats: voice notes, opening files, swiping to reply, and that a
+  screenshot and a screen recording are refused.
 - The photo and camera permission words changed in `app.json`: they need a new build, not an update.
 - `@react-native-community/datetimepicker` isn't used any more; remove it with the next change to native packages.
 - Proof of work is links only; no screenshots or files yet (the project lead's call).

@@ -115,14 +115,26 @@ people in a group can read it, the team's head and admins included; someone adde
   (hold the person down) and change its name and picture. If they leave, someone else in it becomes the admin.
 - **Leaving:** anyone can leave a group. Whoever leaves, is taken out, is deactivated or deletes their account can't
   see the group or anything in it any more. Added again, they see what's written from then on.
-- **Writing:** words (web addresses open when tapped), and with the + in the box a photo, from the phone or the camera, or
-  a task. A task shows how it's doing right now and opens when tapped; a photo fills the screen.
-  Leave half-way through a message and it's still there when you come back, until the app closes.
-- **Tap a message, or hold it,** to react, reply, make it a task, or bring it up next time (which puts it in Meeting
-  notes). On your own you also see who has read it, and for an hour you can delete it for everyone; the chat then says a
-  message was deleted. Messages can't be edited.
+- **Writing:** words (web addresses open when tapped), and with the + photos (up to 10 at once), the camera, a file (up to
+  25 MB), a task or a poll. A task shows how it's doing right now and opens when tapped. Leave half-way through a message
+  and it's still there when you come back, until the app closes.
+- **Voice notes:** hold the microphone and let go to send; slide left to throw it away. A quick tap records without
+  holding. Tap the bars to jump, and the 1× to play faster.
+- **Ticks,** on your own messages: a clock while it's going, one tick once it's sent, two once it's on everyone's phone,
+  coloured once everyone has read it. A red mark means it didn't go; it's sent again when you're back online, or hold it
+  and choose Try again.
+- **Swipe a message to the right to reply to it.** Tap a quote to go to the message it's from.
+- **Hold a message** to react, reply, reply in a thread (kept apart from the chat), make it a task,
+  bring it up next time (which puts it in Meeting notes) or pin it to the top. On your own you also see who has read it,
+  can change it for 15 minutes and delete it for everyone for an hour; whoever asked a poll can end it.
+- **Who is around:** the top of a chat says who is typing and how many are online.
+- **Finding things:** the search finds chats by name and messages by their words, and takes you to them. Unread shows only
+  chats with something new.
+- **Kept inside the team:** a message can't be copied or shared out of Cadence, and screenshots and screen recording are off in chats. Android refuses them; on an iPhone they come
+  out blank. It can't stop someone photographing the screen with another phone.
 
-What's new is counted beside each chat, and the Talks tab has a red dot. Everyone else in the chat gets a notification,
+What's new is counted beside each chat, and the Talks tab has a red dot. Everyone else in the chat gets a notification
+(the chat's name and "New message", never what was written or by whom),
 unless they muted that chat or turned Chats off in Settings. Tap the chat's name to see who is in it and mute it. The
 video and phone buttons say calls are coming soon.
 

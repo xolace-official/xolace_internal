@@ -69,8 +69,12 @@ convex/                  Backend (deployed by `bunx convex dev`)
   users.ts invites.ts settings.ts   Public functions (invites: list, create, renew (new code),
                          revoke; internal newCode for the CLI)
   accountDelete.ts       start (action, password), cancel; internal eraseDue (cron, hourly), scrubActivity
-  chats.ts               list, messages (paginated), send, react, markSeen, setMuted, make, addPeople, removePerson, leave, remove, seenBy, rename,
-                         setPicture, uploadUrl
+  chats.ts               list, task (one shown in a message), make, direct (not offered in the app yet), addPeople,
+                         removePerson, leave, rename, setPicture, uploadUrl, setMuted; internal: what Stream
+                         needs to know, and heard (its webhook → our pushes)
+  stream.ts              connect (action: a token for your chats); internal setUp and the jobs that
+                         keep Stream's people and groups like ours
+  streamZip.ts           Reads a chat's export from Stream, for the head's copy
   strayFiles.ts          Internal (cron, daily): deletes uploads nothing used within a day
   releases.ts            App versions: newerThan (anyone, signed in or not), list + setRequired (super
                          admin); internal check + announce (scripts/send-update.mjs)
@@ -393,23 +397,34 @@ Aliases: `@/…` → `src/…`, `@convex/…` → `convex/…` (e.g. `@convex/_g
   task, write down what was decided, or drop it with a reason; one that is a task opens the task.
 - **Talks has two parts,** Chats and Meeting notes, switched by a menu at its top left (`Page`'s `menu`), not tabs:
   the team's call, 31 Dec 2026.
-- **Chats** (Talks → Chats, `components/chat/`, `app/(app)/chats/`; server: `convex/chats.ts`, `lib/chats.ts`; 31 Dec
-  2026). The screens get everything from `components/chat/chats.ts`. The chat page has its own frame, not `Page`: it starts
-  at its end. **Calls aren't built** (the buttons say coming soon): they need a native package (no Expo Go) and a
-  calling service, so ask first.
-  - The team's own chat goes by `"team"` (`TEAM_CHAT`) and becomes a row the first time it's used; everyone is in it, and only
-    the head changes its name and picture. Groups: `people: manage` makes them. Each has one admin (`adminOf`): who made it
-    (`chats.adminId`), or, once they can't be, whoever has been in it longest, someone who can make groups first. Only
-    they change it and who is in it (`requireEditable`), not the head. Holding a person down is where that is.
-  - `remove`: your own message, for `CHAT_LIMITS.deleteMinutes`; the row stays with `deletedAt`, its words, photo and
-    task go. `seenBy` answers only whoever wrote it. A message can show a task (`taskId`), read live.
-  - Always go through `openChat` / `requireChat`: only those in a group (`chatPeople`) read it, admins and the head included,
-    from `since` (when they were added), quoted messages too. To anyone else it reads as not there. Taken out (`removePerson`) or deactivated (`leaveGroups`), they
-    read none of it again unless added back, and then only from then on.
-  - How far each person has read is `chatSeen` (`seenAtOf`, `saveSeen`), apart from `chatPeople`: everyone's list reads
-    that, so it would run again for the whole group with every look.
-  - Messages are their own record: `send`, `react`, `markSeen` and `setMuted` write no activity entry. Making or changing a
-    group does, with `after.onlyFor`. The head's copy has the team's chat and only the groups they're in.
+- **Chats** (Talks → Chats, `components/chat/`, `app/(app)/chats/`; server: `convex/chats.ts`, `stream.ts`,
+  `lib/chats.ts`, `lib/stream.ts`; 31 Dec 2026), after WhatsApp, on **Stream** (getstream.io, free plan) through its plain
+  `stream-chat` client, with screens of our own. **Calls aren't built** (the buttons say coming soon): they need a native
+  package, so ask first.
+  - **Convex says who is in a chat; Stream holds what's written in it.** A Stream channel's id is `chats._id`, a user's is
+    `users._id`: no name, email or picture is ever sent there. Phones can't change who is in one (`MEMBER_GRANTS`); only
+    the server does. `STREAM_API_KEY` / `STREAM_API_SECRET` are on the Convex deployment only; without them the app says
+    chats aren't ready. Each deployment sets its own Stream app up at the first connect (raise `SETUP_VERSION` when
+    `setUp` changes). AI moderation is off: it costs money and reads what people write, so only if the team asks.
+  - In the app: `ChatConnection` (connection.ts) keeps the connection, a `ChatFeed` (feed.ts) each chat or thread; screens
+    use the hooks in `chats.ts`, never Stream itself. `ChatRoom` (room.tsx) is a chat and a thread alike, with a frame of
+    its own, not `Page`: it's a list upside down. Sending passes `status: "sending"`: without it a failure looks sent.
+  - **Nothing of a chat can be captured** (`useNoCapture`, lib/no-capture.ts; the team's call, 31 Dec 2026): screenshots and
+    screen recording are off in the list, chats and threads. Any new page showing what's written needs it too. For the same
+    reason there's no copy or share on a message, and a push says only the chat's name and "New message" (`pushMessage`).
+  - The team's own chat goes by `"team"` (`TEAM_CHAT`) and becomes a row the first time it's used; everyone is in it, and
+    only the head changes its name and picture. Groups: `people: manage` makes them. Each has one admin (`adminOf`): who
+    made it, or, once they can't be, whoever has been in it longest, someone who can make groups first. Only they change it
+    and who is in it (`requireEditable`), not the head. Holding a person down is where that is.
+  - **One-to-one chats aren't offered yet** (the team's call, 31 Dec 2026): everything is a group, so no Groups filter
+    either. `chats.direct` and `withId` are ready for when they are.
+  - Whoever is added reads from then on (`since`): Stream hides what's older, and the app hides it in quotes
+    (`ChatRoom`). Taken out or deactivated (`leaveGroups`), they read none of it again unless added back.
+  - Your own message: change it for `CHAT_LIMITS.editMinutes`, delete it for `deleteMinutes` (its words and files go).
+  - Messages and muting write no activity entry. Making or changing a group does, with `after.onlyFor`. The head's copy has
+    the team's chat and only the groups they're in.
+  - `chatMessages` and `chatSeen` hold what was written before Stream; nothing reads or writes them in the app.
+  - No coloured edge down the side of a quote or a card: the team finds it looks machine-made.
 - **Tabs:** Board, Tasks, Talks, Logs, Profile (last). Settings is a row on Profile
   (`settings/index.tsx`). A choice from a list is a `PopupMenu` (`ui/popup-menu.tsx`); rows are `ListRow`. What opens says so: a row ends in ›, and Profile's My logs and Team cards have ↗ (`Card`'s `hasArrow`).
 - **Settings** is a list of topics (`settings/index.tsx`), after WhatsApp: you, Notifications, Theme, Privacy and
