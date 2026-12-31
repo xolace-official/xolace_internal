@@ -18,6 +18,18 @@ export function isReviewer(task: Reviewed, userId: Id<"users">): boolean {
   return reviewersOf(task).includes(userId);
 }
 
+/** Which of these people have left (deactivated, or deleted their account). */
+export async function inactiveOf(
+  ctx: QueryCtx,
+  ids: readonly Id<"users">[]
+): Promise<Id<"users">[]> {
+  const gone: Id<"users">[] = [];
+  for (const id of ids) {
+    if ((await ctx.db.get("users", id))?.isActive !== true) gone.push(id);
+  }
+  return gone;
+}
+
 /** Whether anyone reviewing it is still here to do it. */
 export async function hasActiveReviewer(ctx: QueryCtx, task: Reviewed): Promise<boolean> {
   for (const id of reviewersOf(task)) {

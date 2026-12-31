@@ -347,6 +347,30 @@ describe("edit rules (audit batch 3)", () => {
     return rest;
   }
 
+  test("a reviewer who left doesn't hold up an edit while someone else reviews it", async () => {
+    const { t, admin, ceo, cto } = await setup();
+    const cmo = await insertUser(t, { email: "cmo@cadence.test", role: "member" });
+    const featureId = await createFeature(t, admin.asUser);
+    const plan = codeTask(featureId, ceo.userId, cto.userId);
+    const taskId = await admin.asUser.mutation(api.tasks.create, {
+      ...plan,
+      alsoReviewerIds: [cmo.userId],
+    });
+    await admin.asUser.mutation(api.users.setActive, { userId: cto.userId, isActive: false });
+    const edit = { taskId, ...withoutFeature(plan), title: "New name" };
+    // An older app sends only the first reviewer.
+    await admin.asUser.mutation(api.tasks.update, edit);
+    const task = await t.run((ctx) => ctx.db.get("tasks", taskId));
+    expect(task).toMatchObject({ title: "New name", peerReviewerId: cmo.userId });
+    expect(task?.alsoReviewerIds ?? []).toEqual([]);
+    // With nobody left to review it, it needs someone new.
+    await admin.asUser.mutation(api.users.setActive, { userId: cmo.userId, isActive: false });
+    await expectAppError(
+      admin.asUser.mutation(api.tasks.update, { ...edit, peerReviewerId: cmo.userId }),
+      "INVALID_ARGUMENT"
+    );
+  });
+
   test("a task's plan locks once it's in peer review, submitted or verified", async () => {
     const { t, admin, ceo, cto } = await setup();
     const featureId = await createFeature(t, admin.asUser);

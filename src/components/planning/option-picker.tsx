@@ -78,8 +78,13 @@ export function MultiPicker<T extends string>({
       }
       onPick={(picked) => {
         if (picked === ALL) onChange(isAll ? [] : options.map((option) => option.value));
-        else if (value.includes(picked)) onChange(value.filter((v) => v !== picked));
-        else onChange([...value, picked]);
+        else {
+          // What's no longer in the list (someone who left meanwhile) has no row to untick: it goes.
+          const listed = value.filter((v) => options.some((option) => option.value === v));
+          onChange(
+            listed.includes(picked) ? listed.filter((v) => v !== picked) : [...listed, picked]
+          );
+        }
       }}
     />
   );

@@ -1,6 +1,12 @@
 import { v } from "convex/values";
 
-import { hasActiveReviewer, reviewersOf, saveOtherReviewers } from "./lib/reviewers";
+import {
+  hasActiveReviewer,
+  inactiveOf,
+  isReviewer,
+  reviewersOf,
+  saveOtherReviewers,
+} from "./lib/reviewers";
 import type { Doc, Id } from "./_generated/dataModel";
 import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { diffFields, logActivity } from "./lib/activity";
@@ -190,11 +196,18 @@ export const mine = query({
         .withIndex("by_ownerId_and_status", (q) => q.eq("ownerId", user._id))
         .take(500)
     ).filter(isLive);
-    const proposals = await ctx.db
-      .query("tasks")
-      .withIndex("by_proposedBy_and_status", (q) => q.eq("proposedBy", user._id))
-      .take(200);
-    const pending = proposals.filter((t) => t.status === "proposed" || t.status === "declined");
+    const pending = [];
+    for (const status of ["proposed", "declined"] as const) {
+      pending.push(
+        ...(await ctx.db
+          .query("tasks")
+          .withIndex("by_proposedBy_and_status", (q) =>
+            q.eq("proposedBy", user._id).eq("status", status)
+          )
+          .order("desc")
+          .take(100))
+      );
+    }
 
     const directory = await loadUserDirectory(ctx, user.teamId);
     return {
@@ -321,13 +334,18 @@ export const update = mutation({
     // Builds from before a task could have several reviewers don't say who the others are: they stay.
     const keepsOthers =
       input.alsoReviewerIds === undefined && input.peerReviewerId === task.peerReviewerId;
-    const alsoReviewerIds = keepsOthers
+    const others = keepsOthers
       ? task.alsoReviewerIds?.filter((id) => id !== input.ownerId)
       : input.alsoReviewerIds;
+    // Someone on it already who has left since doesn't hold up the edit, while anyone else reviews it.
+    const gone = await inactiveOf(ctx, reviewersOf(task));
+    const asked = [input.peerReviewerId, ...(others ?? [])].filter((id) => id !== undefined);
+    const here = asked.filter((id) => !gone.includes(id));
+    const [peerReviewerId, ...alsoReviewerIds] = here.length > 0 ? here : asked;
     const plan = await validateTaskPlan(
       ctx,
       feature,
-      { ...input, alsoReviewerIds },
+      { ...input, peerReviewerId, alsoReviewerIds },
       now,
       task.deadline
     );
@@ -346,7 +364,11 @@ export const update = mutation({
         plan.acceptanceCriteria.some((text, i) => text !== task.acceptanceCriteria[i]);
       const reviewerChanged =
         [...reviewersOf(plan)].sort().join() !== [...reviewersOf(task)].sort().join();
-      const allowedSwap = reviewerChanged && reviewerGone && plan.kind === "code";
+      const isOnlyWithoutGone =
+        reviewersOf(plan).every((id) => isReviewer(task, id)) &&
+        reviewersOf(task).every((id) => isReviewer(plan, id) || gone.includes(id));
+      const allowedSwap =
+        reviewerChanged && (reviewerGone || isOnlyWithoutGone) && plan.kind === "code";
       if (plan.kind !== task.kind || criteriaChanged || (reviewerChanged && !allowedSwap)) {
         throw appError(
           "FORBIDDEN",
