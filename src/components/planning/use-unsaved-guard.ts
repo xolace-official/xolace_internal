@@ -1,6 +1,8 @@
 import { usePreventRemove } from "expo-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Alert } from "react-native";
+
+import { keepOpen } from "@/lib/fresh-start";
 
 /**
  * Asks before a form with changes is closed: the back button, Cancel, or the iOS swipe-down.
@@ -15,6 +17,9 @@ export function useUnsavedGuard<T>(
   const [isSaving, setIsSaving] = useState(false);
   const [isDiscarded, setIsDiscarded] = useState(false);
   const isDirty = JSON.stringify(values) !== baseline;
+
+  // A new day never throws away what's typed here (lib/fresh-start.ts).
+  useEffect(() => (isDirty ? keepOpen() : undefined), [isDirty]);
 
   usePreventRemove(isDirty && !isSaving && !isDiscarded, ({ repeat }) =>
     confirmDiscard(() => {

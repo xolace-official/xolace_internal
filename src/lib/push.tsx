@@ -10,6 +10,8 @@ import { Platform } from "react-native";
 
 import { api } from "@convex/_generated/api";
 
+import { goingSomewhere } from "@/lib/fresh-start";
+
 /**
  * Pushes on the phone (Phase 7; the server sends them: convex/push.ts). Signed in and active,
  * the app asks once for permission, registers this phone's Expo push token, and opens what a push
@@ -89,6 +91,7 @@ export function PushRegistration(): null {
       const url = response.notification.request.content.data?.url;
       if (opened.has(id) || typeof url !== "string" || !opensInApp(url)) return;
       opened.add(id);
+      goingSomewhere();
       router.push(url as Href);
     };
     Notifications.getLastNotificationResponseAsync()

@@ -1,7 +1,7 @@
 import { ConvexAuthProvider } from "@convex-dev/auth/react";
 import { useConvexAuth } from "convex/react";
 import { useFonts } from "expo-font";
-import { Stack } from "expo-router";
+import { Stack, useNavigationContainerRef } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { HeroUINativeProvider, useThemeColor } from "heroui-native";
@@ -10,22 +10,41 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 
 import { FONT_FILES } from "@/components/ui/theme";
 import { LoadingScreen } from "@/components/loading-screen";
-import { OfflineBanner, useIsOffline } from "@/components/offline-banner";
+import { Opening } from "@/components/opening";
+import { OfflineBanner } from "@/components/offline-banner";
 import { ToastProvider } from "@/components/ui/toast";
 import { authStorage } from "@/lib/auth-storage";
 import { convex } from "@/lib/convex";
+import { useFreshStartEachDay, useRun } from "@/lib/fresh-start";
+import { goToStart } from "@/lib/go-to-start";
 import { applySavedTheme } from "@/lib/theme-preference";
 
 import "../global.css";
 
-// Keep the native splash up until we know whether the user is signed in.
+// Keep the native splash up until the opening (components/opening.tsx) can take over from it.
 void SplashScreen.preventAutoHideAsync();
 
+/** The last start whose opening has played, and for whom: a new day plays it again. */
+let openedRun = -1;
+/** What's on screen was built for this account and start; anything else begins at its first page. */
+let shownFor: string | null = null;
+
 export default function RootLayout(): JSX.Element {
+  const slot = useAccountSlot();
+  const run = useRun();
+  useFreshStartEachDay();
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       {/* A "code" in a link is one of ours (an email's button), never a sign-in code. */}
-      <ConvexAuthProvider client={convex} storage={authStorage} shouldHandleCode={false}>
+      {/* Another account (lib/accounts.ts) has its own tokens; the key starts everything afresh, so
+          nothing of the last one's is left on screen. So does a new day (lib/fresh-start.ts). */}
+      <ConvexAuthProvider
+        key={`${slot}/${run}`}
+        client={convex}
+        storage={authStorage}
+        storageNamespace={namespaceOf(slot)}
+        shouldHandleCode={false}
+      >
         <HeroUINativeProvider>
           <ToastProvider>
             <OfflineBanner>
@@ -43,6 +62,12 @@ export default function RootLayout(): JSX.Element {
 function RootNavigator(): JSX.Element {
   // From convex/react: waits until the server has accepted the auth token.
   const { isLoading, isAuthenticated } = useConvexAuth();
+  const slot = useAccountSlot();
+  const run = useRun();
+  const navigation = useNavigationContainerRef();
+  const [isOpening, setIsOpening] = useState(true);
+  // Changing account shows the word without the show.
+  const [isQuick] = useState(() => openedRun === run);
   const background = useThemeColor("background");
   // Montserrat for the Board. If a font fails to load, carry on with the system font.
   const [fontsLoaded, fontError] = useFonts(FONT_FILES);
@@ -53,19 +78,36 @@ function RootNavigator(): JSX.Element {
   }, []);
   const shellReady = themeReady && (fontsLoaded || fontError !== null);
   const isReady = !isLoading && shellReady;
-  // Offline, auth can't be confirmed until the connection is back: drop the splash anyway, so the
-  // offline banner and "Waiting for a connection" (LoadingScreen) show instead of a frozen splash.
-  const isOffline = useIsOffline();
 
+  // The opening covers the rest of the loading. (Offline it leaves by itself, so the banner and
+  // "Waiting for a connection" show.)
   useEffect(() => {
-    if (isReady || (shellReady && isOffline)) void SplashScreen.hideAsync();
-  }, [isReady, shellReady, isOffline]);
+    if (!shellReady) return;
+    openedRun = run;
+    void SplashScreen.hideAsync();
+  }, [shellReady, run]);
+
+  // The navigator keeps its pages when it's built again: another account, or a new day, begins at
+  // the first page instead, not on the last one's.
+  const now = `${slot}/${run}`;
+  useEffect(() => {
+    if (!isReady) return;
+    if (shownFor !== null && shownFor !== now) {
+      goToStart(navigation, isAuthenticated ? "(app)" : "(auth)");
+    }
+    shownFor = now;
+  }, [isReady, isAuthenticated, now, navigation]);
+
+  // Signed out (or its sign-in ended): no longer an account to switch to.
+  useEffect(() => {
+    if (!isLoading && !isAuthenticated) forgetAccount(slot);
+  }, [isLoading, isAuthenticated, slot]);
 
   // Mount the navigator only once auth is known, so a link into the app opens its page
   // instead of bouncing through the sign-in screen.
-  if (!isReady) return <LoadingScreen />;
-
-  return (
+  const pages = !isReady ? (
+    <LoadingScreen />
+  ) : (
     <Stack
       screenOptions={{
         headerShown: false,

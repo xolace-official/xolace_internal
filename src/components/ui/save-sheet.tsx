@@ -10,6 +10,7 @@ import { SheetHeader } from "@/components/ui/sheet-header";
 import { OFFLINE_SAVE_MESSAGE } from "@/components/ui/use-sheet-actions";
 import { colors, fonts, usePageColors } from "@/components/ui/theme";
 import { getErrorMessage } from "@/lib/errors";
+import { keepOpen } from "@/lib/fresh-start";
 import { useKeyboardShown } from "@/lib/use-keyboard-shown";
 
 type SaveSheetProps = {
@@ -64,6 +65,8 @@ function SaveSheetBody({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const isOffline = useIsOffline();
+  // A new day never throws away what is typed here (lib/fresh-start.ts).
+  useEffect(() => (isChanged ? keepOpen() : undefined), [isChanged]);
 
   // No swiping it away while saving (offline it can always close: the save waits for the
   // connection, and Convex sends it then).
