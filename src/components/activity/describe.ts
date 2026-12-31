@@ -393,6 +393,24 @@ export function describeActivity(
       return plain(
         `recorded no log from ${item.person?.name ?? "someone"} on ${logDay(after.date, now)}`
       );
+    case "chat.made":
+      return plain(`made the group ${text(after.name) ?? ""}`.trim());
+    case "chat.people_added": {
+      const added = Array.isArray(after.people) ? after.people.map(String).join(", ") : "people";
+      return plain(`added ${added} to ${text(after.name) ?? "a group"}`);
+    }
+    case "chat.person_removed":
+      return plain(
+        `took ${text(after.person) ?? "someone"} out of ${text(after.name) ?? "a group"}`
+      );
+    case "chat.person_left":
+      return plain(`left the group ${text(after.name) ?? ""}`.trim());
+    case "chat.renamed":
+      return plain(`renamed the chat ${text(after.was) ?? ""} to ${text(after.name) ?? ""}`);
+    case "chat.picture_changed":
+      return plain(
+        `${after.isRemoved === true ? "removed" : "changed"} the picture of the chat ${text(after.name) ?? ""}`
+      );
     case "talk.created": {
       const count = Array.isArray(after.points) ? after.points.length : 0;
       return plain(

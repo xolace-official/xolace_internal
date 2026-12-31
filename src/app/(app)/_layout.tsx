@@ -123,6 +123,9 @@ export default function AppLayout(): JSX.Element {
       <Stack.Screen name="feedback/index" options={{ title: "Feedback", ...ownHeader }} />
       <Stack.Screen name="activity" options={{ title: "Activity", ...ownHeader }} />
       <Stack.Screen name="logs/[userId]" options={{ title: "Logs", ...ownHeader }} />
+      <Stack.Screen name="chats/[chatId]/index" options={{ title: "Chat", ...ownHeader }} />
+      <Stack.Screen name="chats/[chatId]/info" options={{ title: "Chat details", ...ownHeader }} />
+      <Stack.Screen name="chats/new" options={{ title: "New group", ...form }} />
       <Stack.Screen name="talks/[talkId]" options={{ title: "Talk", ...ownHeader }} />
       <Stack.Screen name="talks/new" options={{ title: "New talk", ...form }} />
       <Stack.Screen name="features/new" options={{ title: "New feature", ...form }} />
