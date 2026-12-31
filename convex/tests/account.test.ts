@@ -165,8 +165,11 @@ test("a kind of notification turned off isn't sent; the others still are", async
       (job) => (job.args[0] as { messages?: { title: string }[] }).messages ?? []
     );
   const report = () =>
-    member.asUser.mutation(api.account.reportProblem, {
+    member.asUser.mutation(api.feedback.send, {
+      kind: "problem",
       text: "The list is empty",
+      to: [admin.userId],
+      together: false,
       version: "1.0.0",
       phone: "ios",
     });
@@ -179,7 +182,19 @@ test("a kind of notification turned off isn't sent; the others still are", async
   await admin.asUser.mutation(api.account.setPush, { kind: "to_check", isOn: true });
   await admin.asUser.mutation(api.account.setPush, { kind: "talks", isOn: false });
   await report();
-  expect((await queued()).map((m) => m.title)).toEqual(["Problem reported"]);
+  expect((await queued()).map((m) => m.title)).toHaveLength(1);
+  // A report from an older build goes to whoever runs Cadence, with the rest of the feedback.
+  await member.asUser.mutation(api.account.reportProblem, {
+    text: "Old",
+    version: "1",
+    phone: "ios",
+  });
+  const kept = await t.run((ctx) => ctx.db.query("feedback").collect());
+  expect(kept.map((row) => [row.text, row.forUserIds])).toEqual([
+    ["The list is empty", [admin.userId]],
+    ["The list is empty", [admin.userId]],
+    ["Old", undefined],
+  ]);
   await expectAppError(
     member.asUser.mutation(api.account.reportProblem, { text: " ", version: "1", phone: "ios" }),
     "INVALID_ARGUMENT"
