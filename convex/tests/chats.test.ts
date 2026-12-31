@@ -175,6 +175,24 @@ test("only the head changes the team's chat; the team's own name stays", async (
   expect(await t.run((ctx) => ctx.db.query("chats").collect())).toHaveLength(1);
 });
 
+test("Cadence's welcome comes once to each person, in the team's chat alone", async () => {
+  const { t, admin, member } = await people();
+  const chatId = await make(admin, [member]);
+  await settle(t);
+  const welcomeOf = async (who: Person, id: string) => (await chat(who, id))?.welcome;
+  expect(await welcomeOf(member, "team")).toEqual({ team: "Acme", at: null });
+  expect(await welcomeOf(member, chatId)).toBeNull();
+  await member.asUser.mutation(api.chats.welcome, {});
+  const { at } = (await welcomeOf(member, "team"))!;
+  expect(at).toBeTypeOf("number");
+  // Opened again: it stays where it came. Nobody else has had theirs.
+  vi.advanceTimersByTime(60_000);
+  await member.asUser.mutation(api.chats.welcome, {});
+  expect(await welcomeOf(member, "team")).toEqual({ team: "Acme", at });
+  expect(await welcomeOf(admin, "team")).toEqual({ team: "Acme", at: null });
+  await expect(t.mutation(api.chats.welcome, {})).rejects.toThrow();
+});
+
 test("a group: made by whoever manages people, and nobody outside it is in it, the head included", async () => {
   const { t, head, admin, member, other } = await people();
   await expectAppError(make(member, [other]), "FORBIDDEN");

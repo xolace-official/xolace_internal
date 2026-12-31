@@ -64,6 +64,8 @@ const chatView = v.object({
   adminId: v.union(v.id("users"), v.null()),
   /** That's you: you change its name and picture, and who is in a group. */
   canEdit: v.boolean(),
+  /** In the team's own chat, Cadence's welcome to you: when it came, null until you first open it. */
+  welcome: v.union(v.null(), v.object({ team: v.string(), at: v.union(v.number(), v.null()) })),
 });
 
 async function toChat(
@@ -87,6 +89,7 @@ async function toChat(
     since,
     adminId,
     canEdit: adminId === user._id,
+    welcome: team === null ? null : { team: team.name, at: user.welcomedAt ?? null },
   };
 }
 
@@ -108,6 +111,22 @@ export const list = query({
       if (open !== null) others.push(await toChat(ctx, user, open));
     }
     return [await toChat(ctx, user, team), ...others];
+  },
+});
+
+/**
+ * You've opened the team's chat for the first time: Cadence's welcome comes now, and stays there. A
+ * personal bookmark, not team data, so it writes no activity entry.
+ */
+export const welcome = mutation({
+  args: {},
+  returns: v.null(),
+  handler: async (ctx) => {
+    const user = await requireUser(ctx);
+    if (user.welcomedAt === undefined) {
+      await ctx.db.patch("users", user._id, { welcomedAt: Date.now() });
+    }
+    return null;
   },
 });
 

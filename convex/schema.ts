@@ -93,6 +93,7 @@ export default defineSchema({
     deletesAt: v.optional(v.number()),
     erasedAt: v.optional(v.number()), // only their id is left, for the team's record
     needsProfile: v.optional(v.boolean()), // just joined: "Finish your profile" shows once
+    welcomedAt: v.optional(v.number()), // first opened the team's chat: when Cadence's welcome came
   })
     // "email" and "phone" are the index names Convex Auth expects.
     .index("email", ["email"])
