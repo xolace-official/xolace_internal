@@ -13,7 +13,8 @@ it is, and whether it was really finished.
 
 - **Your team's work is your team's.** Everything belongs to one team, and no other team can see it.
 - **One owner, one deadline.** Every task has one person and one date.
-- **Everyone sees everything.** Every feature, task, talk and log is visible to the whole team.
+- **Everyone sees everything.** Every feature, task, talk and log is visible to the whole team. Only
+  feedback is private to the people in it.
 - **Done means checked.** Nothing counts as done until someone else has ticked it off.
 - **Nothing gets forgotten.** What the team talked about stays on a list until it's done, decided or
   dropped.
@@ -32,10 +33,12 @@ it is, and whether it was really finished.
 
 ## How work flows
 
-1. **An admin plans** a feature and its tasks, or approves someone's idea.
+1. **An admin plans** a feature and its tasks, or approves someone's idea. The same task can go to
+   several people, or everyone, at once: each gets their own.
 2. **The owner works on it:** In progress or Blocked (Blocked needs a note), a progress %, comments.
    Not enough time? They ask for more, and an admin decides.
-3. **Code review**, for code tasks only. The reviewer approves it or asks for changes.
+3. **Code review**, for code tasks only. A task can have several reviewers, picked one by one; any one
+   of them approves it or asks for changes, and that's enough.
 4. **Sent to be checked,** with a note and, if there is one, a link. An admin ticks each "Done when"
    and approves it, or asks for changes. An admin's own task is checked by the person chosen in Team
    rules, or by another admin, never by themselves.
@@ -49,6 +52,8 @@ when the reason isn't that the work grew. The first deadline is always kept.
 
 Cadence is invite-only.
 
+- **Opening the app.** One dot bursts into many, and they gather into "cadence", like on the welcome
+  page. If something is still loading they keep moving until it's ready.
 - **Welcome.** Dots swirl and spell "cadence". Two buttons: Sign in, and I have an invite.
 - **Sign in,** one question at a time: your email, then your password.
 - **The invite email.** Inviting someone emails them from Cadence, with a **Join Cadence** button.
@@ -80,6 +85,12 @@ Cadence is invite-only.
   or find the shipped ones.
 - **+** adds a task or a feature (admins), or suggests a task (members).
 
+**Giving a task to several people.** Under **Who's it for?** tick as many people as you like, or
+Everyone. Each person gets their own task, with the same details and deadline but their own progress
+and check, so there's still one owner for each. The button says how many it will make. It works the
+same when an idea is approved. For a code task, if the reviewer is one of those people, the form asks
+who reviews theirs. Afterwards each one is changed on its own.
+
 A **feature's page** lists its tasks, ideas waiting, people and details. A **person** on it opens
 their work on that feature. A **task's page** starts with whatever needs an answer, then its owner,
 deadline, status and progress, what it's done when, and its comments and history. What you can do is
@@ -94,9 +105,30 @@ at the bottom, the next step in blue.
 
 ### Talks
 
-Write down what the team talked about, each point for one person or for everyone. Points that aren't
+Two parts: **Chats** and **Meeting notes**. The three dots at the top left switch between them.
+
+**Chats:** the team's own chat comes first, with the team's name and logo; everyone is in it, and the head can
+change its name and picture. Admins make groups with the +: a name, then faces to swipe through and tap. Only the
+people in a group can read it, the team's head and admins included; someone added later sees what's written from then on.
+
+- **A group has one admin:** whoever made it, marked Admin in its list. Only they add people (the +), take someone out
+  (hold the person down) and change its name and picture. If they leave, someone else in it becomes the admin.
+- **Leaving:** anyone can leave a group. Whoever leaves, is taken out, is deactivated or deletes their account can't
+  see the group or anything in it any more. Added again, they see what's written from then on.
+- **Writing:** words (web addresses open when tapped), and with the + in the box a photo, from the phone or the camera, or
+  a task. A task shows how it's doing right now and opens when tapped; a photo fills the screen.
+- **Tap a message, or hold it,** to react, reply, make it a task, or bring it up next time (which puts it in Meeting
+  notes). On your own you also see who has read it, and for an hour you can delete it for everyone; the chat then says a
+  message was deleted. Messages can't be edited.
+
+What's new is counted beside each chat, and the Talks tab has a red dot. Everyone else in the chat gets a notification,
+unless they muted that chat or turned Chats off in Settings. Tap the chat's name to see who is in it and mute it. The
+video and phone buttons say calls are coming soon.
+
+**Meeting notes:** write down what the team talked about, each point for one person or for everyone. Points that aren't
 done come first, under **Bring up next time**, oldest first. Tap one to make it a task, write down
-what was decided, or drop it with a reason. One that became a task is ticked off when the task is done.
+what was decided, or drop it with a reason. One that became a task is ticked off when the task is done; given to
+several people, it says how many are done, and is ticked off once they all are.
 
 ### Logs
 
@@ -106,21 +138,44 @@ one is recorded as missed. Weekends are optional.
 
 ### Profile
 
-You, your logs and the team; then Settings, Account, Your team, Team rules and Log out. The bell opens
+You, your logs and the team; then Settings, Account, My team, Feedback, Add account and Log out. The bell opens
 **Activity**, everything that changed and who did it. A red dot says there's something new.
 
 - **Account:** your picture, name, title and a line about you: tap a line to change it. Your email
-  can't be changed.
+  can't be changed. **Delete account** is at the bottom (below).
+- **Several accounts:** Add account signs you in to another one, up to five, without signing out of this
+  one. A button then floats at the bottom of Profile to switch, in one tap. If that account's sign-in has
+  ended, it asks for its password first. Logging out of one goes to another that's still signed in. Only
+  the account used last on the phone gets notifications.
 - **Settings:** Notifications (choose which ones), Theme (System, Light, Dark), Privacy and security
   (change your password, sign out your other phones), Data and storage, Help, About.
-- **People:** everyone with their open tasks, and invites waiting. Admins invite, make someone an
+- **People:** everyone with their open tasks, and invites waiting. Those who deleted their account
+  stay at the end of the list, greyed out, and don't open. People who were deactivated are folded away
+  under "No longer on the team". Admins invite, make someone an
   admin or a member, make a reset code, or deactivate someone.
-- **Your team:** its logo, what it does, who leads it and how to reach it. The head taps a line to change
+- **Feedback:** a problem or a suggestion, always to someone: **Cadence** (the app itself), or
+  **someone on your team**: swipe through their pictures and tap
+  one or several (the head comes first). With several, you say how:
+  **Together**, one conversation where they all see each other's replies, or **Each on their own**, a
+  private one with each, where nobody knows who else you asked. Only the people in it can ever read
+  it, not even an admin. Two parts: **For you** and **Sent**, the last one written in first. Open one to react with a tap (👍 ❤️ 🙏
+  👀 ✅) or write back, as often as you like. When there's something new, the row has a red dot and says
+  how many ("2 new"), and the Profile tab has a dot too. Opening it clears them.
+- **My team:** its logo, what it does, who leads it and how to reach it. The round button at the
+  top right opens a menu: People, and Team rules. The head taps a line to change
   it, can hand over to someone else (with their password), take a copy of everything the team wrote, and
   sees what whoever runs Cadence did to the team. A company email domain, if they add one, means only
   people with that email can join.
-- **Team rules:** who checks an admin's work, when the morning summary and the log reminder go out,
+- **Team rules** (from My team): who checks an admin's work, when the morning summary and the log reminder go out,
   and how close to a deadline counts as late. Admins change them.
+
+### Deleting your account
+
+Account → Delete account, with your password. You're signed out everywhere at once and your team sees
+you've left. For **14 working days** (Monday to Friday) signing in again offers **Keep my account**.
+After that your name, email and picture are erased for good and the email can be invited again; your
+tasks and logs stay with the team, as "Former teammate". The head has to hand over first, and the
+only admin has to make someone else one.
 
 ## Running Cadence
 
@@ -133,6 +188,8 @@ Every team has one head. A super admin doesn't need a team.
 - **New team:** its name, its head's name and their email. The head gets an email and does the rest.
 - **The list:** teams not set up yet first, each with Email again, then the ones using Cadence and how
   many people each has.
+- **Feedback,** at the top: what people on every team say about Cadence itself. They answer as Cadence,
+  without their name. There's no notification; the row says how many are new.
 - **A team's page:** who leads it, how to reach it, who can join. Change its name, choose a new head,
   pause it (nobody can use it until it's started again) or close it. Pausing, closing and a new head
   ask for your password. Its head is emailed when it's paused or closing.
@@ -170,8 +227,25 @@ lowest, except that they see everyone's logs.
 
 The server enforces all of this, not only the screens.
 
+## New versions
+
+A version is three numbers, like 1.4.2. The first goes up when Cadence changes completely, the middle one when
+something new is added, the last for a fix or a small change.
+
+When there's a newer version, a card says so as Cadence opens: what's new, **Update now** and **Later**. Most
+updates download in the card and Cadence opens again by itself; one that needs a new install opens the page to get
+it. **Later** puts it off until Cadence is next opened.
+
+Whoever runs Cadence can make it a must (Settings → App versions → Everyone must update). Then the card can't be
+closed until the update is in. The same switch turns it off again.
+
 ## The same everywhere
 
+- **A new day:** the first time you open Cadence each day it starts afresh, on the Board with everything
+  loaded again, not where you left it. A link or a notification still opens its own page, and a form
+  with something typed in it is never thrown away.
+- **An empty page** shows a picture, a few words, and what to do about it.
+- **Picking a date** opens a calendar as wide as the screen, the same on every phone.
 - **Loading:** a page shows its grey shape until its content arrives. Pull any page down to refresh;
   changes also appear by themselves within seconds.
 - **Titles** are big on the page and move into the bar as you scroll.
