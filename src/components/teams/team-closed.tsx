@@ -4,6 +4,7 @@ import { View } from "react-native";
 import { longDate } from "@convex/lib/dates";
 
 import { FormError } from "@/components/planning/form-error";
+import { SwitchAccount } from "@/components/settings/switch-account";
 import { useSignOut } from "@/components/settings/use-sign-out";
 import { PillButton } from "@/components/ui/pill-button";
 import { Sym, symbols } from "@/components/ui/sym";
@@ -73,6 +74,7 @@ export function TeamClosed({
       title={title}
       message={message}
     >
+      <SwitchAccount isOverTabs />
       <FormError message={copy.error ?? error} />
       {isHead ? (
         <PillButton

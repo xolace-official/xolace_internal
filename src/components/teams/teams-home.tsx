@@ -25,6 +25,7 @@ import { fonts, usePageColors } from "@/components/ui/theme";
 import { useToast } from "@/components/ui/toast";
 import { OFFLINE_SAVE_MESSAGE } from "@/components/ui/use-sheet-actions";
 import { button } from "@/constants/theme";
+import { useOtherAccounts } from "@/lib/accounts";
 import { getErrorMessage } from "@/lib/errors";
 import { useSignedInUser } from "@/lib/use-current-user";
 import { useNow } from "@/lib/use-now";
@@ -119,6 +120,7 @@ export function TeamsHome(): JSX.Element {
   return (
     <Page
       title="Teams"
+      floating={canSwitch ? <SwitchAccount /> : undefined}
       action={
         <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
           <RoundButton

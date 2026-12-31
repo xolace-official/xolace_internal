@@ -8,6 +8,7 @@ import { api } from "@convex/_generated/api";
 import { useToday, weekDates } from "@/components/logs/log-days";
 import { Avatar } from "@/components/people/avatar";
 import { LogOutRow } from "@/components/settings/log-out-row";
+import { SwitchAccount } from "@/components/settings/switch-account";
 import { Card } from "@/components/ui/card";
 import { ListRow, RowIcon } from "@/components/ui/list-row";
 import { BellButton, NewDot, useUnseenFeedback } from "@/components/ui/bell-button";
@@ -17,6 +18,7 @@ import { Bone, Skeleton } from "@/components/ui/skeleton";
 import { Sym, symbols, type SymbolSpec } from "@/components/ui/sym";
 import { fonts, usePageColors } from "@/components/ui/theme";
 import { roleLabel } from "@/constants/labels";
+import { useOtherAccounts } from "@/lib/accounts";
 import { useSignedInUser } from "@/lib/use-current-user";
 
 /**
@@ -69,7 +71,11 @@ export default function ProfileScreen(): JSX.Element {
   const rowTitle = { flex: 1, fontFamily: fonts.medium, fontSize: 17, color: c.text } as const;
 
   return (
-    <Page title="Profile" action={<BellButton />}>
+    <Page
+      title="Profile"
+      action={<BellButton />}
+      floating={canSwitch ? <SwitchAccount isOverTabs /> : undefined}
+    >
       <View style={{ gap: 16 }}>
         <View style={{ flexDirection: "row" }}>
           <Card
