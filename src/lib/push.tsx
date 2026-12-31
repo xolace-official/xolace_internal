@@ -43,12 +43,12 @@ function easProjectId(): string | undefined {
 // Pushes already opened, so the cold-start one isn't opened again on the next mount.
 const opened = new Set<string>();
 
-/** The pages a push may open: a task, a talk, My Tasks (the digest), today's log (the
- * reminder) or Activity (a problem reported). */
+/** The pages a push may open: a task, a talk, a piece of feedback, a chat, My Tasks (the digest), today's log (the
+ * reminder), Feedback, or Activity (a problem, until 31 Dec 2026). */
 function opensInApp(url: string): boolean {
   return (
-    /^\/(tasks|talks)\/[A-Za-z0-9]+$/.test(url) ||
-    ["/my-tasks", "/logs/write", "/activity"].includes(url)
+    /^\/(tasks|talks|feedback|chats)\/[A-Za-z0-9]+$/.test(url) ||
+    ["/my-tasks", "/logs/write", "/feedback", "/activity"].includes(url)
   );
 }
 

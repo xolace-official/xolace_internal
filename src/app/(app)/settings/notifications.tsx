@@ -34,7 +34,13 @@ const ABOUT: Row[] = [
     title: "Things to check",
     detail: "Work, ideas and requests waiting for me",
   },
-  { kind: "talks", symbol: symbols.tabTalks, title: "Talks", detail: "Something is for me" },
+  { kind: "talks", symbol: symbols.notes, title: "Meeting notes", detail: "Something is for me" },
+  {
+    kind: "chats",
+    symbol: symbols.tabTalks,
+    title: "Chats",
+    detail: "New messages, except in chats I muted",
+  },
 ];
 const DAILY: Row[] = [
   { kind: "summary", symbol: symbols.sun, title: "Morning summary", detail: "What's due and late" },
