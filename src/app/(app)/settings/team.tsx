@@ -1,4 +1,5 @@
 import { useAction, useQuery } from "convex/react";
+import { useRouter } from "expo-router";
 import { useState, type JSX } from "react";
 import { Text, View } from "react-native";
 
@@ -17,6 +18,8 @@ import { TEAM_DETAILS, TeamDetailSheet, type TeamDetail } from "@/components/tea
 import { TeamLogo } from "@/components/teams/team-logo";
 import { useTeamCopy } from "@/components/teams/use-team-copy";
 import { DetailPage, PageLoading, PageNotFound } from "@/components/ui/detail-page";
+import { MenuRow, PopupMenu } from "@/components/ui/popup-menu";
+import { RoundButton } from "@/components/ui/round-button";
 import { Fact, Section } from "@/components/ui/section";
 import { SelectList } from "@/components/ui/select-list";
 import { symbols } from "@/components/ui/sym";
@@ -26,12 +29,13 @@ import { useSignedInUser } from "@/lib/use-current-user";
 import { useNow } from "@/lib/use-now";
 
 /**
- * Profile → Your team: its logo, what it does and how to reach it, for everyone on it. Its head
+ * Profile → My team: its logo, what it does and how to reach it, for everyone on it. Its head
  * taps a line to change it, hands over to someone else, takes a copy of everything, and sees what
- * whoever runs Cadence did to the team.
+ * whoever runs Cadence did to the team. The menu at the top right opens the people and the team rules.
  */
 export default function YourTeamScreen(): JSX.Element {
   const team = useQuery(api.myTeam.get);
+  const router = useRouter();
   const copy = useTeamCopy();
   const now = useNow();
   const c = usePageColors();
@@ -40,14 +44,14 @@ export default function YourTeamScreen(): JSX.Element {
 
   if (team === undefined) {
     return (
-      <DetailPage title="Your team">
+      <DetailPage title="My team">
         <PageLoading shape="detail" />
       </DetailPage>
     );
   }
   if (team === null) {
     return (
-      <DetailPage title="Your team">
+      <DetailPage title="My team">
         <PageNotFound message="You're not on a team yet." />
       </DetailPage>
     );
@@ -67,7 +71,29 @@ export default function YourTeamScreen(): JSX.Element {
 
   return (
     <DetailPage
-      title="Your team"
+      title="My team"
+      action={
+        // One place for the team's other pages: a new one is another row here.
+        <PopupMenu
+          width={210}
+          trigger={(show) => <RoundButton symbol={symbols.more} label="More" onPress={show} />}
+        >
+          {(shut) => (
+            <>
+              <MenuRow
+                label="People"
+                symbol={symbols.people}
+                onPress={() => shut(() => router.push("/settings/people"))}
+              />
+              <MenuRow
+                label="Team rules"
+                symbol={symbols.rules}
+                onPress={() => shut(() => router.push("/settings/team-rules"))}
+              />
+            </>
+          )}
+        </PopupMenu>
+      }
       subtitle={
         team.isHead ? "Everyone on the team sees this. Tap a line to change it." : undefined
       }

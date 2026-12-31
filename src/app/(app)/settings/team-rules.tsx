@@ -8,7 +8,7 @@ import { useTeamRules } from "@/components/team-rules/use-team-rules";
 import { DetailPage, PageLoading } from "@/components/ui/detail-page";
 
 /**
- * Profile → Team rules: the few rules Cadence runs on, each a question with its answer. Everyone
+ * Profile → My team → Team rules: the few rules Cadence runs on, each a question with its answer. Everyone
  * can read them; admins tap one to change it (the server checks that too, convex/settings.ts).
  */
 export default function TeamRulesScreen(): JSX.Element {

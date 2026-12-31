@@ -100,7 +100,7 @@ export default function AppLayout(): JSX.Element {
       />
       <Stack.Screen name="settings/people/index" options={{ title: "People", ...ownHeader }} />
       <Stack.Screen name="settings/people/[userId]" options={{ title: "Person", ...ownHeader }} />
-      <Stack.Screen name="settings/team" options={{ title: "Your team", ...ownHeader }} />
+      <Stack.Screen name="settings/team" options={{ title: "My team", ...ownHeader }} />
       <Stack.Screen name="settings/teams/[teamId]" options={{ title: "Team", ...ownHeader }} />
       <Stack.Screen
         name="settings/teams/people/[userId]"

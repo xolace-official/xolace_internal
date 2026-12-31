@@ -27,6 +27,7 @@ export const symbols = {
   send: { ios: "arrow.up", fallback: "arrow-up", fit: 1 },
   system: { ios: "clock.badge.exclamationmark.fill", fallback: "clock-alert", fit: 1.1 },
   add: { ios: "plus", fallback: "plus", fit: 1 },
+  more: { ios: "ellipsis", fallback: "dots-horizontal", fit: 1 },
   filter: { ios: "line.3.horizontal.decrease", fallback: "filter-variant", fit: 1 },
   tabBoard: { ios: "square.grid.2x2", fallback: "view-dashboard-outline", fit: 1 },
   tabBoardOn: { ios: "square.grid.2x2.fill", fallback: "view-dashboard", fit: 1 },
