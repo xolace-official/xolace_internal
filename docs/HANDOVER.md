@@ -30,7 +30,7 @@ stand until the team changes them.
   aren't built (the buttons say coming soon).
 - **Chats on Stream** (31 Dec, branch `cadence-phase-7-stream-chat`): rebuilt after WhatsApp, with voice notes, files, threads, polls,
   ticks and search. Tested in a browser between two people on the dev Stream app; **not on a real phone yet.** It adds `expo-audio` (with `expo-asset`),
-  `expo-document-picker` and `expo-screen-capture`, so installed apps need a new build (`next-version … --build`), after the server.
+  `expo-document-picker`, `expo-screen-capture` and `react-native-webview`, so installed apps need a new build (`next-version … --build`), after the server.
   Messages written before it don't show any more.
 - **Teams (built, 29 Dec):** many teams can use Cadence, each seeing only its own work. Everything belongs to a team, and `teams:moveIn` puts an existing deployment into its
   first one, and `teams:inviteSuperAdmin` says who runs Cadence (CLAUDE.md → How to run, step 7); Teams,

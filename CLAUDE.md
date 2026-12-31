@@ -123,7 +123,7 @@ convex/                  Backend (deployed by `bunx convex dev`)
   test.setup.ts          Test helpers (never deployed: two dots in the name)
 assets/fonts/            Montserrat (5 weights) and Anton (the holo card's wordmark), SIL OFL —
                          licences alongside; loaded in the root layout with expo-font
-scripts/                 generate-auth-keys.mjs, generate-route-types.mjs, generate-email-art.mjs,
+scripts/                 generate-auth-keys.mjs, generate-route-types.mjs, generate-email-art.mjs, generate-pdf-page.mjs,
                          generate-icons.mjs (draws every app icon, the closing ring, into assets/images/)
 docs/                    HANDOVER.md (start here), REQUIREMENTS.md (the original spec),
                          FEATURES.md (what's built, in plain language)
@@ -416,6 +416,8 @@ Aliases: `@/…` → `src/…`, `@convex/…` → `convex/…` (e.g. `@convex/_g
     only the head changes its name and picture. Groups: `people: manage` makes them. Each has one admin (`adminOf`): who
     made it, or, once they can't be, whoever has been in it longest, someone who can make groups first. Only they change it
     and who is in it (`requireEditable`), not the head. Holding a person down is where that is.
+  - **Cadence's welcome** (`welcome.ts`; `users.welcomedAt`, set by `chats.welcome` as the team's chat first opens) is each
+    person's own and has their name in it, so the app adds it and Stream never holds it. Its words change there, for everyone.
   - **One-to-one chats aren't offered yet** (the team's call, 31 Dec 2026): everything is a group, so no Groups filter
     either. `chats.direct` and `withId` are ready for when they are.
   - Whoever is added reads from then on (`since`): Stream hides what's older, and the app hides it in quotes
@@ -424,6 +426,10 @@ Aliases: `@/…` → `src/…`, `@convex/…` → `convex/…` (e.g. `@convex/_g
   - Messages and muting write no activity entry. Making or changing a group does, with `after.onlyFor`. The head's copy has
     the team's chat and only the groups they're in.
   - `chatMessages` and `chatSeen` hold what was written before Stream; nothing reads or writes them in the app.
+  - **A file opens inside Cadence** (`FileView`, file-view.tsx; the team's call, 31 Dec 2026), never through `Linking`: photos in
+    `PhotoView`, text as `Text`, PDFs drawn by pdf.js (`pdf-page.ts`, made by scripts/generate-pdf-page.mjs), video and sound
+    in `player-page.ts`, Office files by the iPhone's own web view (Android has none, so it says so). The app reads a PDF
+    itself and hands it over: that page has no way to the internet, and no web view may open anything else.
   - No coloured edge down the side of a quote or a card: the team finds it looks machine-made.
 - **Tabs:** Board, Tasks, Talks, Logs, Profile (last). Settings is a row on Profile
   (`settings/index.tsx`). A choice from a list is a `PopupMenu` (`ui/popup-menu.tsx`); rows are `ListRow`. What opens says so: a row ends in ›, and Profile's My logs and Team cards have ↗ (`Card`'s `hasArrow`).
