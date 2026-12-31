@@ -679,6 +679,7 @@ describe("pausing and closing", () => {
       points: [{ text: "New oven" }],
       again: [],
     });
+    await head.asUser.mutation(api.chats.send, { chatId: "team", text: "Rise and <i>shine</i>" });
     await change(boss, teamId, "close");
     await settle(t);
     expect(emails.at(-1)?.subject).toContain("is closing on Cadence");
@@ -693,6 +694,7 @@ describe("pausing and closing", () => {
     expect(page.status).toBe(200);
     const html = await page.text();
     expect(html).toContain("New oven");
+    expect(html).toContain("Rise and &lt;i&gt;shine&lt;/i&gt;");
     expect(html).toContain("Baked &lt;b&gt;bread&lt;/b&gt;");
     expect((await t.fetch("/copy/nope", { method: "GET" })).status).toBe(404);
 
@@ -716,6 +718,11 @@ describe("pausing and closing", () => {
         "users",
         "talks",
         "talkPoints",
+        "feedback",
+        "feedbackPeople",
+        "chats",
+        "chatPeople",
+        "chatMessages",
         "dailyLogs",
         "activity",
         "invites",

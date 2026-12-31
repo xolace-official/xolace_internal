@@ -86,6 +86,32 @@ async function fillTeam(t: TestConvex, name: string, teamId?: Id<"teams">) {
     taskIds: [taskId],
   });
   await member.asUser.mutation(api.comments.add, { taskId, body: `${name} comment` });
+  await member.asUser.mutation(api.feedback.send, {
+    kind: "suggestion",
+    to: [admin.userId],
+    together: false,
+    text: `${name} feedback`,
+    version: "1.0.0",
+    phone: "ios",
+  });
+  const { page: feedback } = await member.asUser.query(api.feedback.list, {
+    box: "sent",
+    paginationOpts: { numItems: 5, cursor: null },
+  });
+  const feedbackId = feedback[0]._id;
+  await admin.asUser.mutation(api.feedback.reply, { feedbackId, text: `${name} reply` });
+  const chatId = await boss.mutation(api.chats.make, {
+    name: `${name} group`,
+    people: [member.userId],
+  });
+  for (const id of ["team", chatId]) {
+    await member.asUser.mutation(api.chats.send, { chatId: id, text: `${name} message` });
+  }
+  const written = await member.asUser.query(api.chats.messages, {
+    chatId,
+    paginationOpts: { numItems: 5, cursor: null },
+  });
+  const messageId = written.page[0].id;
   const inviteId = await boss.mutation(api.invites.create, {
     email: `new@${name}.test`,
     role: "member",
@@ -106,6 +132,9 @@ async function fillTeam(t: TestConvex, name: string, teamId?: Id<"teams">) {
     talkId,
     pointId,
     inviteId,
+    feedbackId,
+    chatId,
+    messageId,
   };
 }
 
@@ -127,6 +156,8 @@ async function everythingSeen(as: Client): Promise<string> {
   const page = { numItems: 200, cursor: null };
   return JSON.stringify([
     await as.query(api.users.list, {}),
+    await as.query(api.chats.list, {}),
+    await as.query(api.chats.messages, { chatId: "team", paginationOpts: page }),
     await as.query(api.features.list, {}),
     await as.query(api.tasks.board, {}),
     await as.query(api.tasks.mine, {}),
@@ -139,6 +170,8 @@ async function everythingSeen(as: Client): Promise<string> {
     await as.query(api.activity.feed, { paginationOpts: page }),
     await as.query(api.activity.feed, { paginationOpts: page, aboutMe: true }),
     await as.query(api.activity.lastActive, {}),
+    await as.query(api.feedback.list, { box: "received", paginationOpts: page }),
+    await as.query(api.feedback.list, { box: "sent", paginationOpts: page }),
     await as.query(api.settings.list, {}),
     await as.query(api.account.myData, {}),
   ]);
@@ -175,6 +208,13 @@ describe("one team never sees another's", () => {
     expect(await as.query(api.tasks.get, { taskId: birch.taskId })).toBeNull();
     expect(await as.query(api.features.get, { featureId: birch.featureId })).toBeNull();
     expect(await as.query(api.talks.get, { talkId: birch.talkId })).toBeNull();
+    expect(await as.query(api.feedback.get, { feedbackId: birch.feedbackId })).toBeNull();
+    const written = await as.query(api.chats.messages, {
+      chatId: birch.chatId,
+      paginationOpts: { numItems: 50, cursor: null },
+    });
+    expect(written.page).toEqual([]);
+    expect(await as.query(api.chats.seenBy, { messageId: birch.messageId })).toBeNull();
     expect(await as.query(api.tasks.board, { featureId: birch.featureId })).toEqual([]);
     expect(await as.query(api.activity.forTask, { taskId: birch.taskId })).toEqual([]);
     const theirs = await as.query(api.activity.feed, {
@@ -191,7 +231,9 @@ describe("one team never sees another's", () => {
   test("an admin can't change anything in another team", async () => {
     const { t, acme, birch } = await twoTeams();
     const as = acme.admin.asUser;
-    const { taskId, submittedId, ideaId, featureId, requestId, pointId, inviteId } = birch;
+    const { taskId, submittedId, ideaId, featureId, requestId, pointId, inviteId, feedbackId } =
+      birch;
+    const { chatId, messageId } = birch;
     const theirs = birch.member.userId;
     const mine = acme.member.userId;
     const count = () => t.run(async (ctx) => (await ctx.db.query("activity").collect()).length);
@@ -253,6 +295,31 @@ describe("one team never sees another's", () => {
       () => as.mutation(api.talks.addPoint, { talkId: birch.talkId, point: { text: "x" } }),
       () => as.mutation(api.talks.settle, { pointId, as: "dropped", note: "x" }),
       () => as.mutation(api.talks.reopen, { pointId }),
+      () => as.mutation(api.chats.send, { chatId, text: "x" }),
+      () => as.mutation(api.chats.send, { chatId: "team", text: "x", replyTo: messageId }),
+      () => as.mutation(api.chats.react, { messageId, as: "like" }),
+      () => as.mutation(api.chats.markSeen, { chatId }),
+      () => as.mutation(api.chats.setMuted, { chatId, isMuted: true }),
+      () => as.mutation(api.chats.rename, { chatId, name: "x" }),
+      () => as.mutation(api.chats.setPicture, { chatId, storageId: null }),
+      () => as.mutation(api.chats.addPeople, { chatId, people: [mine] }),
+      () => as.mutation(api.chats.addPeople, { chatId: acme.chatId, people: [theirs] }),
+      () => as.mutation(api.chats.removePerson, { chatId, userId: theirs }),
+      () => as.mutation(api.chats.leave, { chatId }),
+      () => as.mutation(api.chats.remove, { messageId }),
+      () => as.mutation(api.chats.send, { chatId: "team", text: "x", taskId }),
+      () => as.mutation(api.chats.make, { name: "x", people: [theirs] }),
+      () => as.mutation(api.feedback.reply, { feedbackId, text: "x" }),
+      () => as.mutation(api.feedback.react, { feedbackId, as: "like" }),
+      () =>
+        as.mutation(api.feedback.send, {
+          kind: "problem",
+          text: "x",
+          to: [theirs],
+          together: false,
+          version: "1",
+          phone: "ios",
+        }),
       () => as.mutation(api.talks.create, { title: "x", date: DAY, points: [], again: [pointId] }),
       () =>
         as.mutation(api.talks.create, {
@@ -327,6 +394,12 @@ describe("each team stands on its own", () => {
         "dailyLogs",
         "talks",
         "talkPoints",
+        "feedback",
+        "feedbackPeople",
+        "feedbackReplies",
+        "chats",
+        "chatPeople",
+        "chatMessages",
         "activity",
         "invites",
         "settings",
