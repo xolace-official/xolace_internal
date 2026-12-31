@@ -10,7 +10,7 @@ import { isPlanLocked } from "@convex/lib/validators";
 import { OnlyIf } from "@/components/planning/only-if";
 import { useToast } from "@/components/ui/toast";
 import { NotFound } from "@/components/planning/not-found";
-import { TaskForm, taskToFormValues, toTaskPlan } from "@/components/planning/task-form";
+import { TaskForm, taskToFormValues, toAlsoFor, toTaskPlan } from "@/components/planning/task-form";
 import { lockedNote } from "@/components/task/use-task-state";
 import { Screen } from "@/components/screen";
 import { ruleValue } from "@/components/team-rules/rules";
@@ -86,7 +86,7 @@ export default function EditTaskScreen(): JSX.Element {
         deadlineMove={deadlineMove}
         onSubmit={async (values, deadlineChangeType) => {
           const plan = toTaskPlan(values);
-          if (isProposal) await approveProposal({ taskId, ...plan });
+          if (isProposal) await approveProposal({ taskId, ...plan, alsoFor: toAlsoFor(values) });
           else await updateTask({ taskId, ...plan, deadlineChangeType });
           toast(isProposal ? "Idea approved. It's on the Board" : "Task saved");
           // Opened straight from a link or a web refresh, there may be nothing to go back to.

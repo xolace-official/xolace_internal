@@ -5,7 +5,7 @@ import type { JSX } from "react";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 
-import { EMPTY_TASK, TaskForm, toTaskPlan } from "@/components/planning/task-form";
+import { EMPTY_TASK, TaskForm, toAlsoFor, toTaskPlan } from "@/components/planning/task-form";
 import { useToast } from "@/components/ui/toast";
 import { useCan } from "@/lib/use-can";
 
@@ -32,7 +32,7 @@ export default function NewTaskScreen(): JSX.Element {
         ...EMPTY_TASK,
         featureId: featureId ?? null,
         title: title ?? "",
-        ownerId: ownerId ?? null,
+        ownerIds: ownerId !== undefined ? [ownerId] : [],
       }}
       lockFeature={featureId !== undefined}
       onSubmit={async (values) => {
@@ -41,6 +41,7 @@ export default function NewTaskScreen(): JSX.Element {
           ? await createTask({
               featureId: values.featureId,
               ...toTaskPlan(values),
+              alsoFor: toAlsoFor(values),
               talkPointId: pointId,
             })
           : await proposeTask({
@@ -52,7 +53,8 @@ export default function NewTaskScreen(): JSX.Element {
               priority: values.priority,
               talkPointId: pointId,
             });
-        toast(canMake ? "Task added" : "Idea sent");
+        const count = values.ownerIds.length;
+        toast(!canMake ? "Idea sent" : count > 1 ? `${count} tasks added` : "Task added");
         // Back to where it was opened (usually the feature page, to add the next task); the new
         // task is already in that list. Opened from a link, show the task instead.
         if (router.canGoBack()) router.back();
