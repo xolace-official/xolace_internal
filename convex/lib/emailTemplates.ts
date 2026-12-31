@@ -206,6 +206,19 @@ export function passwordChangedEmail({ siteUrl, when }: { siteUrl: string; when:
   });
 }
 
+/** `until`: the last day they can sign in and keep it. */
+export function accountDeletedEmail({ siteUrl, until }: { siteUrl: string; until: string }): Email {
+  return build(siteUrl, {
+    art: "changed",
+    subject: "Your Cadence account was deleted",
+    title: "Account deleted",
+    intro: `Changed your mind? Open Cadence, sign in and tap Keep my account, any time until the end of ${until}.`,
+    facts: [["Gone for good after", until]],
+    alert: "Wasn't you? Sign in, keep your account and change your password straight away.",
+    why: "We always email you when your account is deleted.",
+  });
+}
+
 type Content = {
   art: keyof typeof EMAIL_ART;
   subject: string;

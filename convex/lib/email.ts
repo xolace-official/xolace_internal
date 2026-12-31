@@ -51,6 +51,16 @@ export async function queuePasswordChangedEmail(
   await ctx.scheduler.runAfter(0, internal.emails.sendPasswordChanged, { userId, at: Date.now() });
 }
 
+/** Tells someone their account was deleted, and until when they can keep it. */
+export async function queueAccountDeletedEmail(
+  ctx: MutationCtx,
+  userId: Id<"users">,
+  deletesAt: number
+): Promise<void> {
+  if (!emailIsOn()) return;
+  await ctx.scheduler.runAfter(0, internal.emails.sendAccountDeleted, { userId, deletesAt });
+}
+
 /** Tells a team's head it was paused, or is closing (`closesAt`: when it's erased). */
 export async function queueTeamStoppedEmail(
   ctx: MutationCtx,

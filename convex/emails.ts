@@ -2,9 +2,11 @@ import { v } from "convex/values";
 
 import { internal } from "./_generated/api";
 import { env, internalAction, internalMutation, internalQuery } from "./_generated/server";
+import { canSignIn } from "./lib/accounts";
 import { EMAILED_CODE } from "./lib/constants";
 import { longDate, timeGmt } from "./lib/dates";
 import {
+  accountDeletedEmail,
   confirmEmail,
   headEmail,
   inviteEmail,
@@ -152,7 +154,7 @@ export const addressOf = internalQuery({
   returns: v.union(v.null(), v.string()),
   handler: async (ctx, { userId }) => {
     const user = await ctx.db.get("users", userId);
-    return user?.isActive === true ? user.email : null;
+    return canSignIn(user) ? user.email : null;
   },
 });
 
@@ -225,6 +227,21 @@ export const sendPasswordChanged = internalAction({
         siteUrl: env.CONVEX_SITE_URL,
         when: `${longDate(at)}, ${timeGmt(at)}`,
       })
+    );
+    return null;
+  },
+});
+
+export const sendAccountDeleted = internalAction({
+  args: { userId: v.id("users"), deletesAt: v.number() },
+  returns: v.null(),
+  handler: async (ctx, { userId, deletesAt }) => {
+    const to = await ctx.runQuery(internal.emails.addressOf, { userId });
+    if (to === null) return null;
+    await deliver(
+      to,
+      `deleted-${userId}-${deletesAt}`,
+      accountDeletedEmail({ siteUrl: env.CONVEX_SITE_URL, until: longDate(deletesAt) })
     );
     return null;
   },
