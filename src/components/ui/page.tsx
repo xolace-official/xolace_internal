@@ -291,7 +291,17 @@ export function Page({
     </>
   );
 
-  if (!isForm) return <View style={{ flex: 1, backgroundColor: c.page }}>{page}</View>;
+  if (!isForm) {
+    // iOS makes room for the keyboard by itself (automaticallyAdjustKeyboardInsets); Android doesn't.
+    if (Platform.OS === "ios") {
+      return <View style={{ flex: 1, backgroundColor: c.page }}>{page}</View>;
+    }
+    return (
+      <KeyboardAvoidingView style={{ flex: 1, backgroundColor: c.page }} behavior="padding">
+        {page}
+      </KeyboardAvoidingView>
+    );
+  }
   return (
     <View
       style={{ flex: 1, backgroundColor: c.page }}

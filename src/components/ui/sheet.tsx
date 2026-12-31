@@ -193,6 +193,14 @@ export function Sheet({
   // only once it's on screen: a blur set up before then was ignored until something on the card
   // changed (the page wasn't blurred until you touched the card). Elsewhere it's on screen at once.
   const [presented, setPresented] = useState(Platform.OS !== "ios");
+  // iOS refuses a card while another card or form is up, and React Native doesn't ask again. This
+  // does, until it shows: an update everyone must have can't be lost that way.
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    if (presented) return;
+    const timer = setTimeout(() => setAttempt((n) => n + 1), 1500);
+    return () => clearTimeout(timer);
+  }, [presented, attempt]);
 
   useEffect(() => {
     if (!presented) return;
@@ -263,6 +271,7 @@ export function Sheet({
 
   return (
     <Modal
+      key={attempt}
       visible
       transparent
       animationType="none"
@@ -291,7 +300,8 @@ export function Sheet({
         </Animated.View>
         {/* Rises above the keyboard when a field in the card is typed in. */}
         <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : undefined}
+          // Android too: drawn edge to edge, a card's window no longer shrinks for the keyboard.
+          behavior="padding"
           style={styles.stage}
         >
           {/* A tap anywhere around the card closes it. It sits inside the stage, behind the card:

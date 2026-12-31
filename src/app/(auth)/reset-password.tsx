@@ -40,6 +40,7 @@ export default function ResetPasswordScreen(): JSX.Element {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isEmailing, setIsEmailing] = useState(false);
   // The reset worked but signing straight in didn't: the code is used up, so send them to Sign in.
   const [changed, setChanged] = useState(false);
   const [emailed, setEmailed] = useState<"no" | "sent" | "off">("no");
@@ -49,7 +50,7 @@ export default function ResetPasswordScreen(): JSX.Element {
   });
 
   async function emailCode() {
-    if (isSubmitting) return;
+    if (isSubmitting || isEmailing) return;
     if (!looksLikeEmail(email)) {
       setError(EMAIL_PROBLEM);
       return;
@@ -59,10 +60,13 @@ export default function ResetPasswordScreen(): JSX.Element {
       return;
     }
     setError(null);
+    setIsEmailing(true);
     try {
       setEmailed((await requestReset({ email })) ? "sent" : "off");
     } catch (e) {
       setError(getErrorMessage(e));
+    } finally {
+      setIsEmailing(false);
     }
   }
 
@@ -119,7 +123,11 @@ export default function ResetPasswordScreen(): JSX.Element {
         changed || emailed === "off"
           ? undefined
           : {
-              label: emailed === "sent" ? "Send it again" : "Email me a code",
+              label: isEmailing
+                ? "Sending…"
+                : emailed === "sent"
+                  ? "Send it again"
+                  : "Email me a code",
               onPress: () => void emailCode(),
             }
       }
