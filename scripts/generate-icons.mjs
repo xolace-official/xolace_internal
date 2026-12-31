@@ -18,19 +18,23 @@ const WHITE = [0xff, 0xff, 0xff];
 const CREAM = [0xfe, 0xfa, 0xf3];
 const BLACK = [0, 0, 0];
 
+/** The splash picture: only the dot the opening grows from (components/opening.tsx), 26 of its 180. */
+const DOT_RADIUS = (13 / 180) * 100;
+const dot = (x, y) => Math.hypot(x, y) - DOT_RADIUS;
+
 /** How far a point (from the middle) is outside the mark; negative inside it. */
-function distance(x, y) {
-  const dot = Math.hypot(x - RING, y);
+function ring(x, y) {
+  const end = Math.hypot(x - RING, y);
   const angle = Math.abs(Math.atan2(y, x));
-  const ring =
+  const line =
     angle >= GAP
       ? Math.abs(Math.hypot(x, y) - RING)
       : Math.hypot(x - RING * Math.cos(GAP), Math.abs(y) - RING * Math.sin(GAP));
-  return Math.min(dot, ring) - HALF_STROKE;
+  return Math.min(end, line) - HALF_STROKE;
 }
 
 /** `background`: null leaves it see-through. `scale`: the mark's size next to the app icon's. */
-function draw({ name, size, mark, background, scale = 1 }) {
+function draw({ name, size, mark, background, scale = 1, distance = ring }) {
   const channels = background === null ? 4 : 3;
   const rows = Buffer.alloc(size * (size * channels + 1));
   const unit = 100 / size / scale;
@@ -86,5 +90,5 @@ draw({ name: "icon-tinted.png", size: 1024, mark: WHITE, background: BLACK });
 draw({ name: "adaptive-icon.png", size: 1024, mark: WHITE, background: null, scale: 0.66 });
 draw({ name: "notification-icon.png", size: 96, mark: WHITE, background: null, scale: 1.25 });
 // While the app opens.
-draw({ name: "splash-icon.png", size: 1024, mark: BLUE, background: null });
-draw({ name: "splash-icon-dark.png", size: 1024, mark: CREAM, background: null });
+draw({ name: "splash-icon.png", size: 1024, mark: BLACK, background: null, distance: dot });
+draw({ name: "splash-icon-dark.png", size: 1024, mark: CREAM, background: null, distance: dot });
