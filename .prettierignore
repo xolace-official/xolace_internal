@@ -16,3 +16,7 @@ convex/_generated
 .agents
 .claude
 docs/REQUIREMENTS.md
+
+# Made by scripts/generate-file-pages.mjs
+src/components/chat/pdf-page.ts
+src/components/chat/office-page.ts

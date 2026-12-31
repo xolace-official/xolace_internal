@@ -15,8 +15,9 @@ import { playerPage } from "./player-page";
 import { PhotoView } from "./photo-view";
 
 const FAILED = "Couldn't open it. Check your connection and try again.";
-const LOCKED = "This PDF is locked with a password, so Cadence can't show it.";
-const IPHONE_ONLY = "Word, Excel and PowerPoint files can only be shown on an iPhone for now.";
+const LOCKED = "This file is locked with a password, so Cadence can't show it.";
+const IPHONE_ONLY =
+  "This kind of file can only be shown on an iPhone for now. A PDF of it opens on every phone.";
 const UNKNOWN = "Cadence can't show this kind of file yet.";
 /** Handed to the page a piece at a time: one long line of 25 MB is more than some phones take. */
 const PIECE = 512 * 1024;
@@ -106,8 +107,8 @@ export function FileView({ file, onClose }: { file: ChatFile; onClose: () => voi
           <View style={{ flex: 1 }}>
             {kind === "text" ? (
               <Words {...parts} />
-            ) : kind === "pdf" ? (
-              <Pdf {...parts} />
+            ) : kind === "pdf" || kind === "word" || kind === "excel" ? (
+              <Drawn {...parts} kind={kind} />
             ) : (
               <Page
                 {...parts}
@@ -172,25 +173,31 @@ function Words({ url, onShown, onProblem }: Parts): JSX.Element | null {
   );
 }
 
-/** Drawn by pdf.js, page by page, on both phones: an iPhone's own would let its words be copied. */
-function Pdf({ url, onShown, onProblem }: Parts): JSX.Element | null {
+type DrawnKind = "pdf" | "word" | "excel";
+/** The page that draws each. Up to two megabytes, so loaded only once there's a file to show. */
+const pageFor = async (kind: DrawnKind): Promise<string> =>
+  kind === "pdf"
+    ? (await import("./pdf-page")).PDF_PAGE
+    : (await import("./office-page")).OFFICE_PAGE;
+
+/** Drawn by a page of ours, the same on both phones: an iPhone's own would let its words be copied. */
+function Drawn({ kind, url, onShown, onProblem }: Parts & { kind: DrawnKind }): JSX.Element | null {
   const page = useRef<Viewer>(null);
   const [html, setHtml] = useState<string | null>(null);
   const [isReady, setIsReady] = useState(false);
   const failed = useEffectEvent(() => onProblem(FAILED));
   useEffect(() => {
     let isOpen = true;
-    // Two megabytes of it, so only once there's a PDF to show.
-    import("./pdf-page").then(
-      ({ PDF_PAGE }) => {
-        if (isOpen) setHtml(PDF_PAGE);
+    pageFor(kind).then(
+      (made) => {
+        if (isOpen) setHtml(made);
       },
       () => failed()
     );
     return () => {
       isOpen = false;
     };
-  }, []);
+  }, [kind]);
   useEffect(() => {
     if (!isReady) return;
     return read(url, "base64", (data) => {
@@ -198,9 +205,9 @@ function Pdf({ url, onShown, onProblem }: Parts): JSX.Element | null {
       for (let i = 0; i < data.length; i += PIECE) {
         page.current?.injectJavaScript(`add("${data.slice(i, i + PIECE)}");true;`);
       }
-      page.current?.injectJavaScript("show();true;");
+      page.current?.injectJavaScript(`show("${kind}");true;`);
     });
-  }, [isReady, url]);
+  }, [isReady, url, kind]);
   if (html === null) return null;
   return (
     <Page

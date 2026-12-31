@@ -1,19 +1,20 @@
-// Writes src/components/chat/pdf-page.ts: the page that draws a chat's PDFs inside Cadence, with Mozilla's
-// pdf.js (Apache-2.0) in it whole. Phones are handed the file by the app; the page itself can't reach the
-// internet (its Content-Security-Policy). Run it after a pdfjs-dist upgrade: node scripts/generate-pdf-page.mjs
+// Writes the pages that draw a chat's files inside Cadence: src/components/chat/pdf-page.ts, with Mozilla's
+// pdf.js (Apache-2.0) in it whole, and office-page.ts for Word and Excel, with docx-preview (Apache-2.0),
+// JSZip (MIT) and scripts/file-pages/office.js. The app hands them the file; the pages themselves can't
+// reach the internet (their Content-Security-Policy). Run it after changing one of those, or upgrading:
+// node scripts/generate-file-pages.mjs
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-const BUILD = join(ROOT, "node_modules/pdfjs-dist/legacy/build");
-const { version } = JSON.parse(
-  readFileSync(join(ROOT, "node_modules/pdfjs-dist/package.json"), "utf8")
-);
+const PDF = "node_modules/pdfjs-dist/legacy/build";
+const versionOf = (name) =>
+  JSON.parse(readFileSync(join(ROOT, "node_modules", name, "package.json"), "utf8")).version;
 
 /** Code kept as text in the page: nothing in it may look like the end of a script. */
 const code = (file) => {
-  const text = readFileSync(join(BUILD, file), "utf8").replace(/^\/\/# sourceMappingURL=.*$/m, "");
+  const text = readFileSync(join(ROOT, file), "utf8").replace(/^\/\/# sourceMappingURL=.*$/m, "");
   return text.replace(/<\/script/gi, "<\\/script").replace(/<!--/g, "\\x3C!--");
 };
 
@@ -100,16 +101,58 @@ canvas { display: block; width: 100%; height: 100% }
 </head>
 <body>
 <div id="pages"></div>
-<script type="text/plain" id="reader">${code("pdf.min.mjs")}</script>
-<script type="text/plain" id="worker">${code("pdf.worker.min.mjs")}</script>
+<script type="text/plain" id="reader">${code(`${PDF}/pdf.min.mjs`)}</script>
+<script type="text/plain" id="worker">${code(`${PDF}/pdf.worker.min.mjs`)}</script>
 <script>(${viewer.toString()})()</script>
 </body>
 </html>`;
 
 writeFileSync(
   join(ROOT, "src/components/chat/pdf-page.ts"),
-  `// Made by scripts/generate-pdf-page.mjs. Don't change it by hand.
-// Holds pdf.js ${version}, Copyright Mozilla Foundation, Apache License 2.0 (http://www.apache.org/licenses/LICENSE-2.0).
+  `// Made by scripts/generate-file-pages.mjs. Don't change it by hand.
+// Holds pdf.js ${versionOf("pdfjs-dist")}, Copyright Mozilla Foundation, Apache License 2.0 (http://www.apache.org/licenses/LICENSE-2.0).
 export const PDF_PAGE: string = ${JSON.stringify(html)};
+`
+);
+
+const office = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob: data:; font-src blob: data:">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5">
+<title>File</title>
+<style>
+html, body { margin: 0; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-text-size-adjust: none }
+.word { padding: 0 10px 40px }
+.word section { background: white; color: black; box-sizing: border-box; border-radius: 6px; margin-bottom: 14px; padding: 24px 18px !important; overflow-x: auto; overflow-wrap: break-word }
+.word img, .word svg { max-width: 100%; height: auto }
+.excel { background: white; color: black; font: 14px/1.4 system-ui, sans-serif }
+.excel table { border-collapse: separate; border-spacing: 0 }
+.excel td, .excel th { border: solid #ddd; border-width: 0 1px 1px 0; padding: 6px 10px; max-width: 280px; white-space: pre-wrap; overflow-wrap: anywhere; min-width: 34px; vertical-align: bottom; text-align: left }
+.excel th { background: #f4f4f4; color: #666; font-weight: 500; font-size: 12px; text-align: center; position: sticky; left: 0; top: 0 }
+.excel thead th { z-index: 1 }
+.excel thead th:first-child { z-index: 2 }
+.excel p { margin: 0; padding: 18px; color: #666; position: sticky; left: 0; width: fit-content }
+#tabs { display: flex; gap: 8px; overflow-x: auto; position: sticky; left: 0; width: 100vw; box-sizing: border-box; padding: 0 12px }
+#tabs button { flex: none; min-height: 44px; margin: 8px 0; border: 0; border-radius: 22px; padding: 0 18px; background: #eee; color: black; font: 600 14px system-ui, sans-serif }
+#tabs button[aria-pressed=true] { background: black; color: white }
+</style>
+</head>
+<body>
+<div id="tabs"></div>
+<div id="file"></div>
+<script>${code("node_modules/jszip/dist/jszip.min.js")}</script>
+<script>${code("node_modules/docx-preview/dist/docx-preview.min.js")}</script>
+<script>${code("scripts/file-pages/office.js")}</script>
+</body>
+</html>`;
+
+writeFileSync(
+  join(ROOT, "src/components/chat/office-page.ts"),
+  `// Made by scripts/generate-file-pages.mjs. Don't change it by hand.
+// Holds docx-preview ${versionOf("docx-preview")}, Copyright Volodymyr Baydalka, Apache License 2.0 (http://www.apache.org/licenses/LICENSE-2.0),
+// and JSZip ${versionOf("jszip")}, Copyright Stuart Knightley and others, MIT License (https://github.com/Stuk/jszip/blob/main/LICENSE.markdown).
+export const OFFICE_PAGE: string = ${JSON.stringify(office)};
 `
 );

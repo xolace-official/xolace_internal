@@ -51,6 +51,7 @@ module.exports = [
       "uniwind-types.d.ts",
       "convex/_generated/*",
       "src/components/chat/pdf-page.ts",
+      "src/components/chat/office-page.ts",
     ],
   },
 ];
