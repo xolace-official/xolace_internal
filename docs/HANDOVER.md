@@ -3,7 +3,7 @@
 Start here if you're picking Cadence up. This page says where the project stands, what's left
 to finish version 1, what you need from the project lead, and how the work has been done so far.
 It was written on **12 Dec 2026**, when the project changed hands, and last brought up to date on
-**29 Dec 2026**. Keep it in step until version
+**31 Dec 2026**. Keep it in step until version
 1 is out (CLAUDE.md → Definition of done, step 6); after that it has done its job.
 
 "The project lead" in these docs means whoever led Cadence's first build (Oct–Dec 2026). Their
@@ -25,11 +25,14 @@ stand until the team changes them.
   Tasks, Talks, Logs, Profile), the new Talks tab, and an account people can edit. FEATURES.md
   describes it. The main flows were tested in a browser preview on 29 Dec; **the finished redesign
   still needs a walkthrough on real phones.**
-- **Teams (being built, 29 Dec):** Cadence is becoming an app many teams can use, each seeing only its
-  own work. Done: everything belongs to a team, and `teams:moveIn` puts an existing deployment into its
+- **Chats, groups, feedback, several accounts, deleting your account and app versions** (31 Dec) are built on
+  `cadence-phase-7-chats-and-versions`, with an audit of the whole project and its fixes. It isn't in `main` yet, and
+  the production server doesn't have it: run `bunx convex deploy` before any build or update made from it. Calls
+  aren't built (the buttons say coming soon).
+- **Teams (built, 29 Dec):** many teams can use Cadence, each seeing only its own work. Everything belongs to a team, and `teams:moveIn` puts an existing deployment into its
   first one, and `teams:inviteSuperAdmin` says who runs Cadence (CLAUDE.md → How to run, step 7); Teams,
   where they're created, paused and closed; the steps a head follows to set up; and a level for each
-  part of what each person can do. Still to do: a walkthrough on real phones, then merge.
+  part of what each person can do. Still to do: a walkthrough on real phones.
 - **Not started:** the release itself (the TestFlight build; the production Convex deployment is ready)
   and Phase 7's end-of-phase audit. The checklist is below.
 
@@ -57,10 +60,11 @@ reads the same for a person.
 - **The repos are public.** Never commit secrets, real email addresses, or Convex deployment
   names and URLs. `.env.local` (git-ignored) holds your own.
 
-| Branch                                     | Where        | What's on it                                                                                   |
-| ------------------------------------------ | ------------ | ---------------------------------------------------------------------------------------------- |
-| `main`                                     | Team's repo  | All of Cadence so far: every phase, then the phone-only redesign. **Start new branches here.** |
-| `main`, `cadence-phase-*`, `cadence-web-*` | The old repo | History. The team's `main` already contains Phases 1 to 7                                      |
+| Branch                                     | Where          | What's on it                                                                                   |
+| ------------------------------------------ | -------------- | ---------------------------------------------------------------------------------------------- |
+| `main`                                     | Team's repo    | All of Cadence so far: every phase, then the phone-only redesign. **Start new branches here.** |
+| `cadence-phase-7-chats-and-versions`       | Not pushed yet | Chats, feedback, accounts, versions and the audit's fixes, to go into `main`                   |
+| `main`, `cadence-phase-*`, `cadence-web-*` | The old repo   | History. The team's `main` already contains Phases 1 to 7                                      |
 
 ## Convex deployments
 
@@ -101,7 +105,8 @@ In this order. The commands are in CLAUDE.md → How to run → Production.
 3. **The app icon** is done (29 Dec): the closing ring, on blue. Expo Go shows its own icon, so check it on
    the first real build: iPhone light, dark and tinted, Android, the loading screen, a notification.
 4. **The EAS project** exists (29 Dec): `@xolace-inc-org/cadence`, linked in `app.json`, with the build
-   profiles in `eas.json`. Its Convex URLs are set too. Still to do: a first build.
+   profiles in `eas.json`. Its Convex URLs are set too. An Android build failed in Dec; `eas.json` now gives Gradle
+   fewer workers and more memory, the likely cause, but **no Android build has run since to prove it.**
 5. **A fresh production Convex deployment** is live (29 Dec; the project lead's call: the team signs up again
    there with new invites; dev stays the playground). Never switch demo data on there.
 6. **The app on phones:** iPhone through TestFlight, and an Android build (CLAUDE.md has the iPhone
@@ -124,6 +129,10 @@ All in CLAUDE.md → Open decisions, with the detail:
 
 - The page behind a card doesn't blur on iPhone (it dims); parked until an expo-blur release has
   the fix, so expect the same on the TestFlight build.
+- To check on phones after the audit: the keyboard over cards and reply boxes on Android, sending an iPhone photo in a
+  chat, and the update card while a form is open.
+- The photo and camera permission words changed in `app.json`: they need a new build, not an update.
+- `@react-native-community/datetimepicker` isn't used any more; remove it with the next change to native packages.
 - Proof of work is links only; no screenshots or files yet (the project lead's call).
 
 **Package health** (checked 29 Dec 2026): `bun audit` reports 46 advisories, 2 critical and 15 high, all

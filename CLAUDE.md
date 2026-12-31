@@ -71,6 +71,7 @@ convex/                  Backend (deployed by `bunx convex dev`)
   accountDelete.ts       start (action, password), cancel; internal eraseDue (cron, hourly), scrubActivity
   chats.ts               list, messages (paginated), send, react, markSeen, setMuted, make, addPeople, removePerson, leave, remove, seenBy, rename,
                          setPicture, uploadUrl
+  strayFiles.ts          Internal (cron, daily): deletes uploads nothing used within a day
   releases.ts            App versions: newerThan (anyone, signed in or not), list + setRequired (super
                          admin); internal check + announce (scripts/send-update.mjs)
   feedback.ts            send, reply, react, list, get, seen, markSeen (private: the people in it)
@@ -255,7 +256,8 @@ Aliases: `@/…` → `src/…`, `@convex/…` → `convex/…` (e.g. `@convex/_g
 - **Deleting your account** (`convex/accountDelete.ts`, `lib/accountDelete.ts`; 31 Dec 2026): `users.deletesAt` is
   `DELETE_WORKING_DAYS` (14, Monday to Friday, no public holidays) away; until then the person is inactive but
   `canSignIn`, and the app shows `AccountLeaving` (Keep my account → `cancel`). Then `erasedAt` is set and the
-  name, email, picture and log details go; the row stays as `DELETED_NAME`, so their work still has an owner.
+  name, email, picture and log details go (`scrubMentions` takes them out of the team's other entries, and the admin
+  task reviewer rule is cleared if it named them); the row stays as `DELETED_NAME`, so their work still has an owner.
   Refused for a head, the only admin and the only super admin. Admins can't bring one back.
 - **Several reviewers** (`convex/lib/reviewers.ts`; 31 Dec 2026): `tasks.peerReviewerId` is the first,
   `tasks.alsoReviewerIds` the rest (each also a `taskReviewers` row, so "what do I review" uses an index; keep
@@ -404,6 +406,8 @@ Aliases: `@/…` → `src/…`, `@convex/…` → `convex/…` (e.g. `@convex/_g
   - Always go through `openChat` / `requireChat`: only those in a group (`chatPeople`) read it, admins and the head included,
     from `since` (when they were added), quoted messages too. To anyone else it reads as not there. Taken out (`removePerson`) or deactivated (`leaveGroups`), they
     read none of it again unless added back, and then only from then on.
+  - How far each person has read is `chatSeen` (`seenAtOf`, `saveSeen`), apart from `chatPeople`: everyone's list reads
+    that, so it would run again for the whole group with every look.
   - Messages are their own record: `send`, `react`, `markSeen` and `setMuted` write no activity entry. Making or changing a
     group does, with `after.onlyFor`. The head's copy has the team's chat and only the groups they're in.
 - **Tabs:** Board, Tasks, Talks, Logs, Profile (last). Settings is a row on Profile
@@ -484,6 +488,11 @@ Aliases: `@/…` → `src/…`, `@convex/…` → `convex/…` (e.g. `@convex/_g
   fixed (the form, the card). Inside a Sheet, call it once the save is done: on iOS the closing
   card sits above the toast. A date field inside a Sheet uses `DateField inline` (a sheet opened
   from a sheet sits badly on iOS).
+- **Signing in never gets stuck** (`src/lib/convex.ts`): `convex.setAuth` is wrapped to ask for a new token until it
+  answers, since Convex keeps its connection closed if that throws once. Never return null there for a failed
+  request: null means signed out.
+- **Files:** anything new that keeps an uploaded file must be added to `isFileInUse` (`convex/lib/files.ts`), or
+  `strayFiles` deletes it a day later. A photo's type comes from `photoType`, never the picker's `mimeType`.
 - **Offline:** Convex holds a mutation or action made offline until the connection is back, so it
   never fails, it spins. `SaveSheet` and `useSheetActions` (ActionSheet, person card) refuse a
   save while `useIsOffline()` with `OFFLINE_SAVE_MESSAGE`, and never lock a sheet offline; an

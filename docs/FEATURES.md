@@ -117,6 +117,7 @@ people in a group can read it, the team's head and admins included; someone adde
   see the group or anything in it any more. Added again, they see what's written from then on.
 - **Writing:** words (web addresses open when tapped), and with the + in the box a photo, from the phone or the camera, or
   a task. A task shows how it's doing right now and opens when tapped; a photo fills the screen.
+  Leave half-way through a message and it's still there when you come back, until the app closes.
 - **Tap a message, or hold it,** to react, reply, make it a task, or bring it up next time (which puts it in Meeting
   notes). On your own you also see who has read it, and for an hour you can delete it for everyone; the chat then says a
   message was deleted. Messages can't be edited.
