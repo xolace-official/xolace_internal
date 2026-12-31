@@ -158,6 +158,52 @@ describe("peer review, submission and verification", () => {
     }
   });
 
+  test("several reviewers: all are asked, and any one of them decides", async () => {
+    const { t, coo, cmo, ceo, cto, featureId } = await setup();
+    const plan = {
+      title: "Sign-up API",
+      description: "",
+      kind: "code" as const,
+      acceptanceCriteria: ["Works"],
+      ownerId: cto.userId,
+      deadline: inDays(10),
+      priority: "high" as const,
+    };
+    const both = { peerReviewerId: cmo.userId, alsoReviewerIds: [ceo.userId] };
+    // Never its owner, first or not.
+    await expectAppError(
+      coo.asUser.mutation(api.tasks.create, {
+        featureId,
+        ...plan,
+        peerReviewerId: cmo.userId,
+        alsoReviewerIds: [cto.userId],
+      }),
+      "INVALID_ARGUMENT"
+    );
+    const taskId = await coo.asUser.mutation(api.tasks.create, { featureId, ...plan, ...both });
+    await cto.asUser.mutation(api.reviews.requestPeerReview, { taskId });
+    const waits = async (who: typeof coo) =>
+      JSON.stringify(await who.asUser.query(api.reviews.waiting, {})).includes(taskId);
+    expect([await waits(cmo), await waits(ceo)]).toEqual([true, true]);
+    await expectAppError(
+      coo.asUser.mutation(api.reviews.decidePeerReview, { taskId, decision: "approved" }),
+      "FORBIDDEN"
+    );
+    // The second one says yes: that is enough, and nothing waits for the first any more.
+    await ceo.asUser.mutation(api.reviews.decidePeerReview, { taskId, decision: "approved" });
+    expect((await task(t, taskId)).status).toBe("in_progress");
+    expect([await waits(cmo), await waits(ceo)]).toEqual([false, false]);
+    expect((await cto.asUser.query(api.reviews.forTask, { taskId })).canSubmit).toBe(true);
+    // Taken off the task, they are no longer found as a reviewer of it.
+    await coo.asUser.mutation(api.tasks.update, {
+      taskId,
+      ...plan,
+      peerReviewerId: cmo.userId,
+      alsoReviewerIds: [],
+    });
+    expect(await t.run((ctx) => ctx.db.query("taskReviewers").collect())).toEqual([]);
+  });
+
   test("changes from the verifier send a code task back through peer review", async () => {
     const { t, coo, ceo, cto, featureId } = await setup();
     const taskId = await codeTask(coo.asUser, featureId, cto.userId, ceo.userId);
