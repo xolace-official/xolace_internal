@@ -1,5 +1,6 @@
 import { v, type Infer } from "convex/values";
 
+import { hasActiveReviewer, isReviewer, reviewersOf } from "./lib/reviewers";
 import type { Doc, Id } from "./_generated/dataModel";
 import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { logActivity } from "./lib/activity";
@@ -141,8 +142,7 @@ export const requestPeerReview = mutation({
       );
     }
     await requireOpenFeature(ctx, task);
-    const reviewer = await ctx.db.get("users", task.peerReviewerId);
-    if (reviewer === null || !reviewer.isActive) {
+    if (!(await hasActiveReviewer(ctx, task))) {
       throw appError(
         "INVALID_ARGUMENT",
         "The person reviewing the code has been deactivated. Ask an admin to choose someone else."
@@ -175,7 +175,7 @@ export const requestPeerReview = mutation({
     await rollUpFeature(ctx, task.featureId, task._id);
     await queuePush(
       ctx,
-      [task.peerReviewerId],
+      reviewersOf(task),
       {
         kind: "to_check",
         title: "Review requested",
@@ -189,7 +189,7 @@ export const requestPeerReview = mutation({
 });
 
 /**
- * The task's peer reviewer: approve the code (it goes back to the owner, who can then submit it)
+ * Any one of the task's reviewers: approve the code (it goes back to the owner, who can then submit it)
  * or send it back with comments (required).
  */
 export const decidePeerReview = mutation({
@@ -208,8 +208,8 @@ export const decidePeerReview = mutation({
     if (pending === undefined || task.status !== "in_peer_review") {
       throw appError("INVALID_ARGUMENT", "There's no code review waiting on this task.");
     }
-    if (task.peerReviewerId !== user._id || task.ownerId === user._id) {
-      throw appError("FORBIDDEN", "Only the person reviewing the code can decide this.");
+    if (!isReviewer(task, user._id) || task.ownerId === user._id) {
+      throw appError("FORBIDDEN", "Only a person reviewing the code can decide this.");
     }
     const changes = args.decision === "changes_requested";
     const note = cleanNote(args.note, changes ? "What needs changing" : "Note", changes);
@@ -441,8 +441,7 @@ async function canTakeBack(
   ) {
     return false;
   }
-  const reviewer = await ctx.db.get("users", task.peerReviewerId);
-  return reviewer === null || !reviewer.isActive;
+  return !(await hasActiveReviewer(ctx, task));
 }
 
 /**
@@ -519,8 +518,7 @@ export const forTask = query({
     const needsPeerReview = isCode && !hasCurrentPeerApproval(rows, task);
     const ownerCanAct = open && isOwner && pendingRow === null && isReady(task.status);
     // requestPeerReview refuses a deactivated reviewer; the app says why instead of the button.
-    const reviewerActive =
-      task.peerReviewerId !== undefined && directory.get(task.peerReviewerId)?.isActive === true;
+    const reviewerActive = reviewersOf(task).some((id) => directory.get(id)?.isActive === true);
     const hasVerifier = await deciders.hasDecider(task);
     return {
       history: [...rows].reverse().map((row) => toReviewView(row, directory)),
@@ -531,7 +529,7 @@ export const forTask = query({
       canDecidePeerReview:
         pendingRow?.stage === "peer_review" &&
         task.status === "in_peer_review" &&
-        task.peerReviewerId === user._id &&
+        isReviewer(task, user._id) &&
         !isOwner,
       canVerify:
         pendingRow?.stage === "verification" &&
@@ -590,7 +588,7 @@ export const waiting = query({
     const peerReviews = [];
     for (const row of await pendingOf("peer_review")) {
       const task = await ctx.db.get("tasks", row.taskId);
-      if (task !== null && task.status === "in_peer_review" && task.peerReviewerId === user._id) {
+      if (task !== null && task.status === "in_peer_review" && isReviewer(task, user._id)) {
         peerReviews.push(await item(row, task));
       }
     }

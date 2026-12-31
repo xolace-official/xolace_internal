@@ -44,6 +44,10 @@ export const TALK_LIMITS = {
   recentTalks: 30,
 } as const;
 
+/** How many people one task can be given to at once: each gets a task of their own. */
+export const MAX_TASK_PEOPLE = 100;
+/** How many people can review one task's code. */
+export const MAX_REVIEWERS = 20;
 /** How long an invite (and its code) stays usable. */
 export const INVITE_DAYS = 14;
 

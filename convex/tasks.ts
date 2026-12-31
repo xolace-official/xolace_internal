@@ -292,7 +292,19 @@ export const update = mutation({
     }
     const feature = await requireFeature(ctx, task.featureId, admin.teamId);
     const now = Date.now();
-    const plan = await validateTaskPlan(ctx, feature, input, now, task.deadline);
+    // Builds from before a task could have several reviewers don't say who the others are: they stay.
+    const keepsOthers =
+      input.alsoReviewerIds === undefined && input.peerReviewerId === task.peerReviewerId;
+    const alsoReviewerIds = keepsOthers
+      ? task.alsoReviewerIds?.filter((id) => id !== input.ownerId)
+      : input.alsoReviewerIds;
+    const plan = await validateTaskPlan(
+      ctx,
+      feature,
+      { ...input, alsoReviewerIds },
+      now,
+      task.deadline
+    );
 
     // Once a task has gone for review, the admin who owns it (or is taking it on) doesn't reshape
     // that review: another admin changes its kind, peer reviewer or criteria. Nobody approves
@@ -301,13 +313,13 @@ export const update = mutation({
       (task.ownerId === admin._id || plan.ownerId === admin._id) &&
       (await loadReviews(ctx, taskId)).length > 0
     ) {
-      const reviewer =
-        task.peerReviewerId !== undefined ? await ctx.db.get("users", task.peerReviewerId) : null;
-      const reviewerGone = task.peerReviewerId !== undefined && reviewer?.isActive !== true;
+      const reviewerGone =
+        task.peerReviewerId !== undefined && !(await hasActiveReviewer(ctx, task));
       const criteriaChanged =
         plan.acceptanceCriteria.length !== task.acceptanceCriteria.length ||
         plan.acceptanceCriteria.some((text, i) => text !== task.acceptanceCriteria[i]);
-      const reviewerChanged = plan.peerReviewerId !== task.peerReviewerId;
+      const reviewerChanged =
+        [...reviewersOf(plan)].sort().join() !== [...reviewersOf(task)].sort().join();
       const allowedSwap = reviewerChanged && reviewerGone && plan.kind === "code";
       if (plan.kind !== task.kind || criteriaChanged || (reviewerChanged && !allowedSwap)) {
         throw appError(
@@ -363,6 +375,7 @@ export const update = mutation({
       ...(clearOverdue ? { overdueSince: undefined } : {}),
       ...(lateMove?.late === true ? { countsAsLate: true } : {}),
     });
+    await saveOtherReviewers(ctx, taskId, plan.alsoReviewerIds);
     // A new owner doesn't inherit the old owner's request for more time: it's closed.
     if (plan.ownerId !== task.ownerId) {
       const open = await ctx.db
@@ -557,6 +570,7 @@ export const approveProposal = mutation({
       originalDeadline: plan.deadline,
       status: "todo",
     });
+    await saveOtherReviewers(ctx, taskId, plan.alsoReviewerIds);
     await logActivity(ctx, {
       teamId: admin.teamId,
       actorId: admin._id,

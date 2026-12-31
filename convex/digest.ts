@@ -1,5 +1,6 @@
 import { v } from "convex/values";
 
+import { isReviewer } from "./lib/reviewers";
 import type { Doc } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx } from "./_generated/server";
 import { can } from "./lib/auth";
@@ -87,12 +88,14 @@ async function digestLines(
   if (dueSoon > 0) lines.push(`${plural(dueSoon, "task")} due in the next 48 hours`);
   if (overdue > 0) lines.push(`${overdue} overdue`);
 
-  const reviews = await ctx.db
-    .query("tasks")
-    .withIndex("by_peerReviewerId_and_status", (q) =>
-      q.eq("peerReviewerId", user._id).eq("status", "in_peer_review")
-    )
-    .take(100);
+  const reviews = (
+    await ctx.db
+      .query("tasks")
+      .withIndex("by_teamId_and_status_and_deadline", (q) =>
+        q.eq("teamId", user.teamId).eq("status", "in_peer_review")
+      )
+      .take(200)
+  ).filter((task) => isReviewer(task, user._id));
   let toVerify = 0;
   for (const task of waiting.submitted) {
     if (await waiting.checkers.canDecide(user, task)) toVerify++;

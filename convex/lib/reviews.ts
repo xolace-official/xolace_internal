@@ -1,5 +1,6 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
+import { isReviewer } from "./reviewers";
 import { logActivity } from "./activity";
 import { REVIEW_LIMITS } from "./constants";
 import { appError } from "./errors";
@@ -58,12 +59,12 @@ export function takeBacksLeft(rows: Doc<"verifications">[]): number {
  * Whether a code task's latest peer review approved it since anyone last asked for changes (its
  * peer reviewer or a verifier): the owner may then submit it. After changes are requested the code
  * changes, so it goes through peer review again (the user's rule, 14 Nov). Only an approval by the
- * task's current peer reviewer, of a request from its current owner, counts: a new owner or
+ * task's current reviewers (any one of them), of a request from its current owner, counts: a new owner or
  * reviewer means a new review (an old reviewer made owner can't submit on their own approval).
  */
 export function hasCurrentPeerApproval(
   rows: Doc<"verifications">[],
-  task: Pick<Doc<"tasks">, "ownerId" | "peerReviewerId">
+  task: Pick<Doc<"tasks">, "ownerId" | "peerReviewerId" | "alsoReviewerIds">
 ): boolean {
   // Requests come one at a time (a new one only once the last was decided or taken back), so the
   // rows in the order they were made (`loadReviews`) are also the order of their decisions.
@@ -71,8 +72,8 @@ export function hasCurrentPeerApproval(
   for (const row of [...rows].sort((a, b) => a._creationTime - b._creationTime)) {
     if (row.stage === "peer_review" && row.decision === "approved") {
       approved =
-        task.peerReviewerId !== undefined &&
-        row.reviewerId === task.peerReviewerId &&
+        row.reviewerId !== undefined &&
+        isReviewer(task, row.reviewerId) &&
         row.submittedBy === task.ownerId &&
         row.reviewerId !== task.ownerId;
     }

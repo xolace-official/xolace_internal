@@ -3,6 +3,7 @@ import { v, type ObjectType } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { requireAssignableUser } from "./auth";
+import { MAX_REVIEWERS, MAX_TASK_PEOPLE } from "./constants";
 import { endOfDayGmt, toDateOnly } from "./dates";
 import { appError } from "./errors";
 import { taskKindValidator, taskPriorityValidator } from "./validators";
@@ -103,6 +104,8 @@ export const taskPlanArgs = {
   acceptanceCriteria: v.array(v.string()),
   ownerId: v.id("users"),
   peerReviewerId: v.optional(v.id("users")),
+  // Others who can review the code too: any one of them decides.
+  alsoReviewerIds: v.optional(v.array(v.id("users"))),
   deadline: v.string(), // "YYYY-MM-DD"
   priority: taskPriorityValidator,
 };
@@ -115,6 +118,7 @@ export type TaskPlan = {
   acceptanceCriteria: string[];
   ownerId: Id<"users">;
   peerReviewerId: Id<"users"> | undefined;
+  alsoReviewerIds: Id<"users">[] | undefined;
   deadline: number;
   priority: TaskPlanInput["priority"];
 };
@@ -156,15 +160,25 @@ export async function validateTaskPlan(
 
   await requireAssignableUser(ctx, input.ownerId, feature.teamId);
   let peerReviewerId: Id<"users"> | undefined;
+  let alsoReviewerIds: Id<"users">[] | undefined;
   if (input.kind === "code") {
     if (input.peerReviewerId === undefined) {
       throw appError("INVALID_ARGUMENT", "Code tasks need someone to review the code.");
     }
-    if (input.peerReviewerId === input.ownerId) {
+    const reviewers = [...new Set([input.peerReviewerId, ...(input.alsoReviewerIds ?? [])])];
+    if (reviewers.includes(input.ownerId)) {
       throw appError("INVALID_ARGUMENT", "Someone other than the owner has to review the code.");
     }
-    await requireAssignableUser(ctx, input.peerReviewerId, feature.teamId);
-    peerReviewerId = input.peerReviewerId;
+    if (reviewers.length > MAX_REVIEWERS) {
+      throw appError(
+        "INVALID_ARGUMENT",
+        `Choose up to ${MAX_REVIEWERS} people to review the code.`
+      );
+    }
+    for (const id of reviewers) await requireAssignableUser(ctx, id, feature.teamId);
+    const [first, ...others] = reviewers;
+    peerReviewerId = first;
+    alsoReviewerIds = others.length > 0 ? others : undefined;
   }
 
   return {
@@ -174,6 +188,7 @@ export async function validateTaskPlan(
     acceptanceCriteria,
     ownerId: input.ownerId,
     peerReviewerId,
+    alsoReviewerIds,
     deadline,
     priority: input.priority,
   };

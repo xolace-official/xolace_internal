@@ -3,6 +3,7 @@ import { v, type Infer } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import schema from "../schema";
+import { reviewersOf } from "./reviewers";
 import type { TeamId } from "./teams";
 
 /**
@@ -37,7 +38,8 @@ function lookup(directory: UserDirectory, id: Id<"users"> | undefined): UserSumm
 
 export const taskViewValidator = schema.doc("tasks").extend({
   owner: v.union(userSummaryValidator, v.null()),
-  peerReviewer: v.union(userSummaryValidator, v.null()),
+  peerReviewer: v.union(userSummaryValidator, v.null()), // the first; all of them: `reviewers`
+  reviewers: v.array(userSummaryValidator),
   proposer: v.union(userSummaryValidator, v.null()),
 });
 export type TaskView = Infer<typeof taskViewValidator>;
@@ -47,6 +49,9 @@ export function toTaskView(task: Doc<"tasks">, directory: UserDirectory): TaskVi
     ...task,
     owner: lookup(directory, task.ownerId),
     peerReviewer: lookup(directory, task.peerReviewerId),
+    reviewers: reviewersOf(task)
+      .map((id) => lookup(directory, id))
+      .filter((user) => user !== null),
     proposer: lookup(directory, task.proposedBy),
   };
 }

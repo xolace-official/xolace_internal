@@ -7,6 +7,7 @@ import {
 } from "convex/server";
 import { v } from "convex/values";
 
+import { loadReviewing } from "./lib/reviewers";
 import type { DataModel, Doc, Id } from "./_generated/dataModel";
 import { mutation, query, type QueryCtx } from "./_generated/server";
 import {
@@ -119,12 +120,7 @@ async function tasksAboutMe(ctx: QueryCtx, user: Doc<"users">): Promise<Id<"task
       .withIndex("by_ownerId_and_status", (q) => q.eq("ownerId", user._id))
       .take(cap)
   );
-  add(
-    await ctx.db
-      .query("tasks")
-      .withIndex("by_peerReviewerId_and_status", (q) => q.eq("peerReviewerId", user._id))
-      .take(cap)
-  );
+  add(await loadReviewing(ctx, user._id, cap));
   add(
     await ctx.db
       .query("tasks")

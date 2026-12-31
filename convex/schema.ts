@@ -119,6 +119,8 @@ export default defineSchema({
     // enforce them for every live status.
     ownerId: v.optional(v.id("users")),
     peerReviewerId: v.optional(v.id("users")), // set for code tasks
+    // The others who review the code, if any: any one of them decides (lib/reviewers.ts).
+    alsoReviewerIds: v.optional(v.array(v.id("users"))),
     proposedBy: v.optional(v.id("users")), // set when a member proposed the task
     declineReason: v.optional(v.string()), // set when the admin declines a proposal
     deadline: v.optional(v.number()),
@@ -141,6 +143,14 @@ export default defineSchema({
     .index("by_proposedBy_and_status", ["proposedBy", "status"])
     // The overdue job: tasks of a status not yet flagged, past their deadline.
     .index("by_status_and_overdueSince_and_deadline", ["status", "overdueSince", "deadline"]),
+
+  // One for each of a task's `alsoReviewerIds`, to find the tasks someone reviews.
+  taskReviewers: defineTable({
+    taskId: v.id("tasks"),
+    userId: v.id("users"),
+  })
+    .index("by_taskId", ["taskId"])
+    .index("by_userId", ["userId"]),
 
   extensionRequests: defineTable({
     teamId: v.optional(v.id("teams")),

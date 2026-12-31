@@ -2,6 +2,7 @@ import { v } from "convex/values";
 
 import type { Doc, Id } from "./_generated/dataModel";
 import { env, internalMutation, type MutationCtx } from "./_generated/server";
+import { saveOtherReviewers } from "./lib/reviewers";
 import { findUserByEmail, normalizeEmail } from "./lib/accounts";
 import { logActivity } from "./lib/activity";
 import { countActiveAdmins, loadActiveAdmins } from "./lib/auth";
@@ -716,6 +717,7 @@ export const clear = internalMutation({
         for (const review of reviews) await ctx.db.delete("verifications", review._id);
         // A point from a talk isn't lost with the task it became: it's open again.
         await movePointsOfTask(ctx, task._id, "open");
+        await saveOtherReviewers(ctx, task._id, []);
         await ctx.db.delete("tasks", task._id);
       }
       await ctx.db.delete("features", feature._id);

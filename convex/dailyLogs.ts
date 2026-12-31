@@ -1,5 +1,6 @@
 import { v, type Infer } from "convex/values";
 
+import { isReviewer, loadReviewing } from "./lib/reviewers";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, mutation, query, type QueryCtx } from "./_generated/server";
 import { diffFields, logActivity } from "./lib/activity";
@@ -56,7 +57,7 @@ async function toLogView(ctx: QueryCtx, log: Doc<"dailyLogs">, cache: TaskCache)
  * ones included, e.g. one verified this afternoon that they worked on this morning).
  */
 function canLink(task: Doc<"tasks">, userId: Id<"users">): boolean {
-  return isLiveTask(task) && (task.ownerId === userId || task.peerReviewerId === userId);
+  return isLiveTask(task) && (task.ownerId === userId || isReviewer(task, userId));
 }
 
 /** "2026-11-12" or a refusal: the date must be a real calendar date. */
@@ -331,7 +332,8 @@ export const range = query({
  */
 export const linkableTasks = query({
   args: { date: v.string() },
-  returns: v.array(linkedTaskValidator),
+  // `ownerName`: whose it is, when you review its code (the same task can be several people's).
+  returns: v.array(linkedTaskValidator.extend({ ownerName: v.optional(v.string()) })),
   handler: async (ctx, args) => {
     const user = await requireUser(ctx);
     const date = requireDate(args.date);
@@ -339,10 +341,7 @@ export const linkableTasks = query({
       .query("tasks")
       .withIndex("by_ownerId_and_status", (q) => q.eq("ownerId", user._id))
       .take(500);
-    const reviewing = await ctx.db
-      .query("tasks")
-      .withIndex("by_peerReviewerId_and_status", (q) => q.eq("peerReviewerId", user._id))
-      .take(500);
+    const reviewing = await loadReviewing(ctx, user._id, 500);
     const byId = new Map<Id<"tasks">, Doc<"tasks">>();
     for (const task of [...owned, ...reviewing]) {
       const verifiedEarlier =
@@ -350,9 +349,19 @@ export const linkableTasks = query({
         (task.verifiedAt === undefined || toDateOnly(task.verifiedAt) !== date);
       if (canLink(task, user._id) && !verifiedEarlier) byId.set(task._id, task);
     }
-    return [...byId.values()]
-      .sort((a, b) => (a.deadline ?? Infinity) - (b.deadline ?? Infinity))
-      .map((task) => ({ _id: task._id, title: task.title, status: task.status }));
+    const tasks = [...byId.values()].sort(
+      (a, b) => (a.deadline ?? Infinity) - (b.deadline ?? Infinity)
+    );
+    const directory = await loadUserDirectory(ctx, user.teamId);
+    return tasks.map((task) => ({
+      _id: task._id,
+      title: task.title,
+      status: task.status,
+      ownerName:
+        task.ownerId === undefined || task.ownerId === user._id
+          ? undefined
+          : directory.get(task.ownerId)?.name,
+    }));
   },
 });
 

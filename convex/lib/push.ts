@@ -1,6 +1,7 @@
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
+import { reviewersOf } from "./reviewers";
 import { formatDeadline } from "./dates";
 import type { PushKind } from "./validators";
 
@@ -74,8 +75,17 @@ export function taskUrl(taskId: Id<"tasks">): string {
  */
 export async function pushNewPeople(
   ctx: MutationCtx,
-  task: Pick<Doc<"tasks">, "_id" | "title" | "deadline" | "ownerId" | "peerReviewerId">,
-  { actorId, was }: { actorId: Id<"users">; was?: Pick<Doc<"tasks">, "ownerId" | "peerReviewerId"> }
+  task: Pick<
+    Doc<"tasks">,
+    "_id" | "title" | "deadline" | "ownerId" | "peerReviewerId" | "alsoReviewerIds"
+  >,
+  {
+    actorId,
+    was,
+  }: {
+    actorId: Id<"users">;
+    was?: Pick<Doc<"tasks">, "ownerId" | "peerReviewerId" | "alsoReviewerIds">;
+  }
 ): Promise<void> {
   const url = taskUrl(task._id);
   if (task.ownerId !== undefined && task.ownerId !== was?.ownerId) {
@@ -91,11 +101,13 @@ export async function pushNewPeople(
       { except: actorId }
     );
   }
-  if (task.peerReviewerId !== undefined && task.peerReviewerId !== was?.peerReviewerId) {
+  const before = was === undefined ? [] : reviewersOf(was);
+  const newReviewers = reviewersOf(task).filter((id) => !before.includes(id));
+  if (newReviewers.length > 0) {
     const owner = task.ownerId !== undefined ? await ctx.db.get("users", task.ownerId) : null;
     await queuePush(
       ctx,
-      [task.peerReviewerId],
+      newReviewers,
       {
         kind: "tasks",
         title: "You're reviewing a task",

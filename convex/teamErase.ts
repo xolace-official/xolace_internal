@@ -65,6 +65,7 @@ async function eraseBatch(ctx: MutationCtx, teamId: Id<"teams">): Promise<boolea
       .withIndex("by_taskId", (q) => q.eq("taskId", task._id))
       .take(BATCH);
     for (const comment of comments) await db.delete("comments", comment._id);
+    await saveOtherReviewers(ctx, task._id, []);
     if (comments.length < BATCH) await db.delete("tasks", task._id);
   }
   if (tasks.length > 0) return true;
