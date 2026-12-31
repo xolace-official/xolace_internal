@@ -456,6 +456,18 @@ export default defineSchema({
     sentAt: v.number(),
   }).index("by_userId_and_kind", ["userId", "kind"]),
 
+  // Versions of the app that phones can get (convex/releases.ts), one row each, the newest last. Not
+  // any team's: the same for everyone.
+  releases: defineTable({
+    version: v.string(), // "1.2.3"
+    notes: v.string(), // what's new, for people to read
+    runtimeVersion: v.string(), // the builds it fits (app.json)
+    isRequired: v.boolean(), // everyone must have it
+    // Where the build is, for a phone whose own is too old for the update.
+    iosUrl: v.optional(v.string()),
+    androidUrl: v.optional(v.string()),
+  }),
+
   settings: defineTable({
     teamId: v.optional(v.id("teams")),
     key: settingKeyValidator,
