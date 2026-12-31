@@ -12,6 +12,7 @@ import {
   Text,
   View,
 } from "react-native";
+import { useReducedMotion } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { api } from "@convex/_generated/api";
@@ -193,6 +194,20 @@ export function ChatRoom({
     const timer = setTimeout(() => setLit(null), LIT_MS);
     return () => clearTimeout(timer);
   }, [lit]);
+
+  // Cadence's welcome is taller than the screen: once it has come, it's read from its first line.
+  const reduceMotion = useReducedMotion();
+  const isWelcomeOld = useRef(welcome !== null);
+  const welcomeAt = messages.findIndex(({ from }) => from === CADENCE);
+  useEffect(() => {
+    if (welcomeAt < 0 || isWelcomeOld.current) return;
+    const timer = setTimeout(() => {
+      isWelcomeOld.current = true;
+      // The list is upside down: 1 is the top of the screen.
+      list.current?.scrollToIndex({ index: welcomeAt, viewPosition: 1, animated: !reduceMotion });
+    }, 500);
+    return () => clearTimeout(timer);
+  }, [welcomeAt, reduceMotion]);
 
   async function toNewest() {
     if (view.hasNewer) await feed.toNewest();

@@ -8,19 +8,19 @@ export const CADENCE = "cadence" as Id<"users">;
 /** Between two stars is bold. */
 const words = (name: string, team: string): string => `*Hello ${name}, welcome to ${team}*
 
-This is Cadence: one place where your team plans its work, talks about it and gets it done.
+This is Talks, where your team talks and decides things together. Everyone on the team is in this chat, so whatever matters to all of you belongs here.
 
-*Board:* what the team is building, and what's due this week.
+*Say it your way:* write, hold the microphone for a voice note, or send photos and files. Swipe a message to reply to it, or hold it to react.
 
-*Tasks:* your own work. Each task has one owner and one deadline, and it's done once someone has checked it.
+*Decide together:* ask a poll and everyone votes with a tap. Use a thread to go deeper without filling the chat.
 
-*Talks:* chats like this one, and meeting notes you can turn into tasks.
+*Turn words into work:* hold a message to make it a task, for one person, several people or the whole team.
 
-*Logs:* a few lines each working day: what you did, and what's next.
+*Meeting notes:* write down what you talked about, point by point. Whatever isn't settled waits under Bring up next time.
 
-*Profile:* your account, your team, and a place to send feedback.
+*Kept in the team:* messages can't be shared out of Cadence, and screenshots are off.
 
-*Why it matters:* everyone sees the same picture. Nothing gets forgotten, nobody has to chase, and good work gets noticed.
+*Why it matters:* good ideas and decisions get lost when they're spread over calls and other apps. Here they stay in one place, everyone hears the same thing, and what you agree on gets done.
 
 Say hello to the team below. Only you can see this message.`;
 

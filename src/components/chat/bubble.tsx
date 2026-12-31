@@ -19,6 +19,7 @@ import { RECEIPT_WORDS, Ticks } from "./ticks";
 import { VoiceNote } from "./voice-note";
 import { CADENCE, splitBold } from "./welcome";
 
+const LOGO = require("../../../assets/images/icon.png") as number;
 const RADIUS = 16;
 const TAIL = 9;
 export const AVATAR = 30;
@@ -209,7 +210,17 @@ export function Bubble({
     >
       {isMine || !isGroup ? null : (
         <View style={{ width: AVATAR }}>
-          {isFirst ? <Avatar size={AVATAR} name={name} /> : null}
+          {!isFirst ? null : isWelcome ? (
+            <Image
+              accessible={false}
+              source={LOGO}
+              // Android: shrink it as it loads, not after.
+              resizeMethod="resize"
+              style={{ width: AVATAR, height: AVATAR, borderRadius: AVATAR / 2 }}
+            />
+          ) : (
+            <Avatar size={AVATAR} name={name} />
+          )}
         </View>
       )}
       <View
