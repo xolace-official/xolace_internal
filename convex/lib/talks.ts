@@ -27,15 +27,20 @@ export async function requireOpenPoint(
   return point;
 }
 
-/** A point became a task (made by an admin, or proposed by a member). */
+/** A point became a task (made by an admin, or proposed by a member), or one for each person. */
 export async function linkPointToTask(
   ctx: MutationCtx,
   pointId: Id<"talkPoints">,
-  taskId: Id<"tasks">,
+  taskIds: [Id<"tasks">, ...Id<"tasks">[]],
   actor: Doc<"users">
 ): Promise<void> {
   const point = await requireOpenPoint(ctx, pointId, actor.teamId);
-  await ctx.db.patch("talkPoints", pointId, { status: "task", taskId });
+  const [taskId] = taskIds;
+  await ctx.db.patch("talkPoints", pointId, {
+    status: "task",
+    taskId,
+    ...(taskIds.length > 1 ? { taskIds } : {}),
+  });
   await logActivity(ctx, {
     teamId: actor.teamId,
     actorId: actor._id,
@@ -48,10 +53,37 @@ export async function linkPointToTask(
   });
 }
 
+/** An idea made from a point was approved for several people: the point now waits for them all. */
+export async function sharePointsOfTask(
+  ctx: MutationCtx,
+  taskIds: [Id<"tasks">, ...Id<"tasks">[]]
+): Promise<void> {
+  const points = await ctx.db
+    .query("talkPoints")
+    .withIndex("by_taskId", (q) => q.eq("taskId", taskIds[0]))
+    .take(50);
+  for (const point of points) await ctx.db.patch("talkPoints", point._id, { taskIds });
+}
+
+/** One of a point's tasks that isn't done yet, other than this one. */
+async function nextUnfinished(
+  ctx: MutationCtx,
+  point: Doc<"talkPoints">,
+  taskId: Id<"tasks">
+): Promise<Id<"tasks"> | null> {
+  for (const id of point.taskIds ?? []) {
+    if (id === taskId) continue;
+    const task = await ctx.db.get("tasks", id);
+    if (task !== null && task.status !== "verified") return id;
+  }
+  return null;
+}
+
 /**
  * What happened to a task happens to the points it came from: verified, they're done; its
- * proposal declined (or the task gone), they're open again, so they aren't lost with it. Part of
- * that change, which is what the activity log records.
+ * proposal declined (or the task gone), they're open again, so they aren't lost with it. A point
+ * with a task for each person is done once they all are: until then it moves on to one that isn't
+ * (so `taskId` always finds a point whose last task was just verified). Part of that change, which is what the activity log records.
  */
 export async function movePointsOfTask(
   ctx: MutationCtx,
@@ -64,12 +96,17 @@ export async function movePointsOfTask(
     .take(50);
   for (const point of points) {
     if (point.status !== "task") continue;
+    const next = to === "done" ? await nextUnfinished(ctx, point, taskId) : null;
+    if (next !== null) {
+      await ctx.db.patch("talkPoints", point._id, { taskId: next });
+      continue;
+    }
     await ctx.db.patch(
       "talkPoints",
       point._id,
       to === "done"
         ? { status: "done", settledAt: Date.now() }
-        : { status: "open", taskId: undefined }
+        : { status: "open", taskId: undefined, taskIds: undefined }
     );
   }
 }

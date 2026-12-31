@@ -38,12 +38,21 @@ function age(days: number): string {
 
 /** What has become of a point, in a few words. */
 function standing(point: TalkPoint, now: number): string {
-  const { status, task, note, settler, forUser } = point;
+  const { status, task, note, settler, forUser, shared } = point;
   if (status === "decided") return `Decided: ${note ?? ""}`;
   if (status === "dropped") return `Dropped by ${firstName(settler?.name)}`;
+  if (status === "done" && shared !== null) return `Done by all ${shared.total}`;
   if (status === "done") return task?.owner ? `Done by ${firstName(task.owner.name)}` : "Done";
   if (task !== null) {
     if (task.status === "proposed") return "An admin has to approve the task";
+    // A task for each of several people: how many are done, and when they're due.
+    if (shared !== null) {
+      const due =
+        task.deadline === undefined
+          ? ""
+          : `. ${task.deadline < now ? "Was due" : "Due"} ${formatDeadline(task.deadline, now)}`;
+      return `${shared.done} of ${shared.total} done${due}`;
+    }
     const who = firstName(task.owner?.name);
     if (task.status === "submitted" || task.status === "in_peer_review") {
       return `${who} finished it. Being checked`;
@@ -62,7 +71,7 @@ function standing(point: TalkPoint, now: number): string {
 export function pointLine(point: TalkPoint, now: number, onPress: () => void): Line {
   const isDone = isPointDone(point.status);
   const days = calendarDaysBetween(endOfDayGmt(point.firstDate) ?? now, now);
-  const who = point.task?.owner ?? point.forUser;
+  const who = point.shared !== null ? null : (point.task?.owner ?? point.forUser);
   return {
     key: point._id,
     name: who?.name ?? "Everyone",

@@ -35,12 +35,15 @@ const pointViewValidator = schema.doc("talkPoints").extend({
       }),
     v.null()
   ),
+  /** Made a task for several people: how many of them are done. */
+  shared: v.union(v.object({ done: v.number(), total: v.number() }), v.null()),
 });
 
 async function toPointView(ctx: QueryCtx, point: Doc<"talkPoints">, directory: UserDirectory) {
   const person = (id: Id<"users"> | undefined) =>
     id === undefined ? null : (directory.get(id) ?? null);
   const task = point.taskId === undefined ? null : await ctx.db.get("tasks", point.taskId);
+  const copies = await Promise.all((point.taskIds ?? []).map((id) => ctx.db.get("tasks", id)));
   return {
     ...point,
     forUser: person(point.forUserId),
@@ -55,6 +58,13 @@ async function toPointView(ctx: QueryCtx, point: Doc<"talkPoints">, directory: U
             progress: task.progress,
             deadline: task.deadline,
             owner: person(task.ownerId),
+          },
+    shared:
+      copies.length === 0
+        ? null
+        : {
+            done: copies.filter((copy) => copy?.status === "verified").length,
+            total: copies.length,
           },
   };
 }
