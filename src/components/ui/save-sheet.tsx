@@ -26,6 +26,8 @@ type SaveSheetProps = {
   problem?: string | null;
   /** The button's label, e.g. "Post update" (default "Save"). */
   saveLabel?: string;
+  /** Saving takes something away: the button is red. */
+  isDanger?: boolean;
   onSave: () => Promise<void>;
   onClose: () => void;
 };
@@ -52,6 +54,7 @@ function SaveSheetBody({
   isChanged,
   problem,
   saveLabel = "Save",
+  isDanger = false,
   onSave,
 }: Omit<SaveSheetProps, "onClose">): JSX.Element {
   const insets = useSafeAreaInsets();
@@ -98,6 +101,7 @@ function SaveSheetBody({
         <FormError message={error} />
         <PillButton
           label={saveLabel}
+          variant={isDanger ? "danger" : "primary"}
           isDisabled={!isChanged}
           isLoading={busy}
           onPress={() => void save()}

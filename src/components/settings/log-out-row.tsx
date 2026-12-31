@@ -16,14 +16,14 @@ export function LogOutRow(): JSX.Element {
   return (
     <>
       <ListRow
-        leading={<RowIcon symbol={symbols.signOut} />}
+        leading={<RowIcon symbol={symbols.signOut} isDanger />}
         leadingWidth={28}
         accessibilityLabel="Log out"
         isFirst
         minHeight={58}
         onPress={() => setIsLeaving(true)}
       >
-        <Text style={{ flex: 1, fontFamily: fonts.medium, fontSize: 17, color: c.text }}>
+        <Text style={{ flex: 1, fontFamily: fonts.medium, fontSize: 17, color: c.danger }}>
           {isSigningOut ? "Logging out…" : "Log out"}
         </Text>
       </ListRow>

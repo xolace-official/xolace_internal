@@ -79,7 +79,14 @@ export function ListRow({
   );
 }
 
-/** A row's icon: a plain outline in the text colour. */
-export function RowIcon({ symbol }: { symbol: SymbolSpec }): JSX.Element {
-  return <Sym symbol={symbol} size={24} color={usePageColors().text} />;
+/** A row's icon: a plain outline in the text colour, or red for something that takes away. */
+export function RowIcon({
+  symbol,
+  isDanger = false,
+}: {
+  symbol: SymbolSpec;
+  isDanger?: boolean;
+}): JSX.Element {
+  const c = usePageColors();
+  return <Sym symbol={symbol} size={24} color={isDanger ? c.danger : c.text} />;
 }

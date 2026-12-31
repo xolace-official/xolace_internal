@@ -6,11 +6,26 @@ import { Sym, symbols, type SymbolSpec } from "@/components/ui/sym";
 import { fonts, usePageColors } from "@/components/ui/theme";
 
 /** A row's words: what it is, and a quiet line under it. */
-function Words({ title, detail }: { title: string; detail?: string }): JSX.Element {
+function Words({
+  title,
+  detail,
+  isDanger = false,
+}: {
+  title: string;
+  detail?: string;
+  isDanger?: boolean;
+}): JSX.Element {
   const c = usePageColors();
   return (
     <View style={{ flex: 1, gap: 2 }}>
-      <Text style={{ fontFamily: fonts.medium, fontSize: 17, lineHeight: 22, color: c.text }}>
+      <Text
+        style={{
+          fontFamily: fonts.medium,
+          fontSize: 17,
+          lineHeight: 22,
+          color: isDanger ? c.danger : c.text,
+        }}
+      >
         {title}
       </Text>
       {detail !== undefined ? (
@@ -28,25 +43,28 @@ export function SettingRow({
   title,
   detail,
   isFirst = false,
+  isDanger = false,
   onPress,
 }: {
   symbol: SymbolSpec;
   title: string;
   detail?: string;
   isFirst?: boolean;
+  /** It takes something away for good: red. */
+  isDanger?: boolean;
   onPress: () => void;
 }): JSX.Element {
   const c = usePageColors();
   return (
     <ListRow
-      leading={<RowIcon symbol={symbol} />}
+      leading={<RowIcon symbol={symbol} isDanger={isDanger} />}
       leadingWidth={28}
       accessibilityLabel={[title, detail].filter(Boolean).join(", ")}
       isFirst={isFirst}
       minHeight={66}
       onPress={onPress}
     >
-      <Words title={title} detail={detail} />
+      <Words title={title} detail={detail} isDanger={isDanger} />
       <Sym symbol={symbols.forward} size={14} color={c.muted} weight="semibold" />
     </ListRow>
   );
