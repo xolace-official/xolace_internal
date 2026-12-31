@@ -233,3 +233,37 @@ export function dotFieldScale(width: number): number {
 export function dotRadius(width: number): number {
   return Math.max(0.9, width / 270);
 }
+
+// Opening the app (components/opening.tsx): the one dot of the splash picture bursts into the
+// cloud, the cloud gathers into the word, and from there it's the same loop as above, so it carries
+// on for as long as there's something to wait for.
+const BURST_SECONDS = 0.6;
+const GATHER_SECONDS = 1.0;
+/** How long until the word can be read. */
+export const OPENING_SECONDS = BURST_SECONDS + GATHER_SECONDS;
+/** When the loop's word is held: where the opening joins it. */
+const WORD_START = SEGMENTS.slice(0, 6).reduce((sum, segment) => sum + segment[2], 0);
+/** The splash picture's dot (scripts/generate-icons.mjs), in pixels. */
+const SPLASH_RADIUS = 13;
+
+/** Position of dot `i`, `t` seconds after the app opened. Returns [x, y], in units. */
+export function openingPosition(i: number, t: number): [number, number] {
+  "worklet";
+  if (t >= OPENING_SECONDS) return dotPosition(i, WORD_START + t - OPENING_SECONDS);
+  // It turns as it flies out, and is straight again once it's the word.
+  const angle = 1.5 * (1 - t / OPENING_SECONDS);
+  const outward = 1 - Math.pow(1 - Math.min(1, t / BURST_SECONDS), 3);
+  const x = (CLOUD_X[i] * Math.cos(angle) - CLOUD_Y[i] * Math.sin(angle)) * outward;
+  const y = (CLOUD_X[i] * Math.sin(angle) + CLOUD_Y[i] * Math.cos(angle)) * outward;
+  const progress = Math.max(0, (t - BURST_SECONDS) / GATHER_SECONDS);
+  const e = easeInOutCubic(Math.max(0, Math.min(1, (progress - DELAY[i]) / (1 - MAX_DELAY))));
+  const [wordX, wordY] = dotPosition(i, WORD_START);
+  return [x * (1 - e) + wordX * e, y * (1 - e) + wordY * e];
+}
+
+/** The dots' radius then: all in one place they are the splash picture's dot. */
+export function openingRadius(width: number, t: number): number {
+  "worklet";
+  const small = Math.max(0.9, width / 270);
+  return small + (SPLASH_RADIUS - small) * Math.pow(1 - Math.min(1, t / 0.25), 3);
+}
