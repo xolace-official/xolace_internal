@@ -1,22 +1,31 @@
 import type { JSX } from "react";
 import { Text, useWindowDimensions, View } from "react-native";
+import Animated, { Easing, FadeInDown, ReduceMotion } from "react-native-reanimated";
+import Svg, { Path } from "react-native-svg";
 
+import { artShapes, type ArtName } from "./empty-art";
 import { PillButton } from "./pill-button";
-import { Sym, type SymbolSpec } from "./sym";
 import { fonts, usePageColors } from "./theme";
 
+const rise = (delay: number) =>
+  FadeInDown.duration(420)
+    .delay(delay)
+    .easing(Easing.out(Easing.cubic))
+    .reduceMotion(ReduceMotion.System);
+
 /**
- * Where there's nothing yet: a picture of what goes here, a few words, and the one thing to do about
- * it. `fillsPage`: it's all there is, so it sits in the middle of the page instead of at the top.
+ * Where there's nothing yet, after Telegram's empty folder: a picture of what goes here, a few
+ * words, and the one thing to do about it. `fillsPage`: it's all there is, so it sits in the middle
+ * of the page; there the button is the page's `footer`, near the thumb, instead of `action`.
  */
 export function EmptyState({
-  symbol,
+  art,
   title,
   text,
   action,
   fillsPage = false,
 }: {
-  symbol: SymbolSpec;
+  art: ArtName;
   title: string;
   text: string;
   action?: { label: string; onPress: () => void };
@@ -24,6 +33,13 @@ export function EmptyState({
 }): JSX.Element {
   const c = usePageColors();
   const { height } = useWindowDimensions();
+  const tones = {
+    ink: c.text,
+    page: c.page,
+    pale: c.panelHigh,
+    blue: c.primary,
+    onBlue: c.onPrimary,
+  };
   return (
     <View
       style={{
@@ -35,46 +51,56 @@ export function EmptyState({
         minHeight: fillsPage ? height * 0.5 : undefined,
       }}
     >
-      <View
-        style={{
-          width: 84,
-          height: 84,
-          borderRadius: 42,
-          alignItems: "center",
-          justifyContent: "center",
-          backgroundColor: c.panelHigh,
-        }}
+      <Animated.View
+        entering={rise(0)}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
       >
-        <Sym symbol={symbol} size={34} color={c.text} />
-      </View>
-      <Text
-        style={{
-          marginTop: 20,
-          textAlign: "center",
-          fontFamily: fonts.bold,
-          fontSize: 20,
-          lineHeight: 26,
-          letterSpacing: -0.3,
-          color: c.text,
-        }}
-      >
-        {title}
-      </Text>
-      <Text
-        style={{
-          marginTop: 6,
-          maxWidth: 280,
-          textAlign: "center",
-          fontFamily: fonts.medium,
-          fontSize: 15,
-          lineHeight: 22,
-          color: c.muted,
-        }}
-      >
-        {text}
-      </Text>
+        <Svg width={192} height={160} viewBox="0 0 180 150">
+          {artShapes(art).map((shape, i) => (
+            <Path
+              key={i}
+              d={shape.d}
+              fill={shape.fill === undefined ? "none" : tones[shape.fill]}
+              stroke={shape.line === undefined ? "none" : tones[shape.line]}
+              strokeWidth={shape.width ?? 3}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          ))}
+        </Svg>
+      </Animated.View>
+      <Animated.View entering={rise(90)} style={{ alignItems: "center" }}>
+        <Text
+          accessibilityRole="header"
+          style={{
+            marginTop: 18,
+            textAlign: "center",
+            fontFamily: fonts.bold,
+            fontSize: 21,
+            lineHeight: 27,
+            letterSpacing: -0.4,
+            color: c.text,
+          }}
+        >
+          {title}
+        </Text>
+        <Text
+          style={{
+            marginTop: 6,
+            maxWidth: 290,
+            textAlign: "center",
+            fontFamily: fonts.medium,
+            fontSize: 15,
+            lineHeight: 22,
+            color: c.muted,
+          }}
+        >
+          {text}
+        </Text>
+      </Animated.View>
       {action !== undefined ? (
-        <View style={{ marginTop: 22, width: "100%", maxWidth: 240 }}>
+        <View style={{ marginTop: 22, alignSelf: "stretch", marginHorizontal: -12 }}>
           <PillButton label={action.label} onPress={action.onPress} />
         </View>
       ) : null}
