@@ -123,7 +123,7 @@ convex/                  Backend (deployed by `bunx convex dev`)
   test.setup.ts          Test helpers (never deployed: two dots in the name)
 assets/fonts/            Montserrat (5 weights) and Anton (the holo card's wordmark), SIL OFL —
                          licences alongside; loaded in the root layout with expo-font
-scripts/                 generate-auth-keys.mjs, generate-route-types.mjs, generate-email-art.mjs, generate-pdf-page.mjs,
+scripts/                 generate-auth-keys.mjs, generate-route-types.mjs, generate-email-art.mjs, generate-file-pages.mjs,
                          generate-icons.mjs (draws every app icon, the closing ring, into assets/images/)
 docs/                    HANDOVER.md (start here), REQUIREMENTS.md (the original spec),
                          FEATURES.md (what's built, in plain language)
@@ -427,9 +427,10 @@ Aliases: `@/…` → `src/…`, `@convex/…` → `convex/…` (e.g. `@convex/_g
     the team's chat and only the groups they're in.
   - `chatMessages` and `chatSeen` hold what was written before Stream; nothing reads or writes them in the app.
   - **A file opens inside Cadence** (`FileView`, file-view.tsx; the team's call, 31 Dec 2026), never through `Linking`: photos in
-    `PhotoView`, text as `Text`, PDFs drawn by pdf.js (`pdf-page.ts`, made by scripts/generate-pdf-page.mjs), video and sound
-    in `player-page.ts`, Office files by the iPhone's own web view (Android has none, so it says so). The app reads a PDF
-    itself and hands it over: that page has no way to the internet, and no web view may open anything else.
+    `PhotoView`, text as `Text`, PDFs drawn by pdf.js (`pdf-page.ts`), Word by docx-preview and Excel by a reader of ours
+    (`office-page.ts`, from scripts/file-pages/office.js; npm's `xlsx` has unfixed advisories, so not that), both pages made by
+    scripts/generate-file-pages.mjs; video and sound in `player-page.ts`; PowerPoint, .doc and .xls by the iPhone's own web view
+    (Android has none, so it says so). The app reads a file itself and hands it over: those pages have no way to the internet, and no web view may open anything else.
   - No coloured edge down the side of a quote or a card: the team finds it looks machine-made.
 - **Tabs:** Board, Tasks, Talks, Logs, Profile (last). Settings is a row on Profile
   (`settings/index.tsx`). A choice from a list is a `PopupMenu` (`ui/popup-menu.tsx`); rows are `ListRow`. What opens says so: a row ends in ›, and Profile's My logs and Team cards have ↗ (`Card`'s `hasArrow`).

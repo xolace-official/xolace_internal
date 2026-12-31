@@ -112,7 +112,7 @@ change its name and picture. Admins make groups with the +: a name, then faces t
 people in a group can read it, the team's head and admins included; someone added later sees what's written from then on.
 
 - **A welcome from Cadence:** the first time you open the team's chat, a message comes as if just sent: hello with your
-  name, what each part of Cadence is for and why it matters. Everyone gets their own, once, and only they see it.
+  name, what you can do in Talks and why it matters. Everyone gets their own, once, and only they see it.
 - **A group has one admin:** whoever made it, marked Admin in its list. Only they add people (the +), take someone out
   (hold the person down) and change its name and picture. If they leave, someone else in it becomes the admin.
 - **Leaving:** anyone can leave a group. Whoever leaves, is taken out, is deactivated or deletes their account can't
@@ -132,8 +132,8 @@ people in a group can read it, the team's head and admins included; someone adde
 - **Who is around:** the top of a chat says who is typing and how many are online.
 - **Finding things:** the search finds chats by name and messages by their words, and takes you to them. Unread shows only
   chats with something new.
-- **Files open inside Cadence:** PDFs, photos, videos, sounds and plain text on both phones; Word, Excel and PowerPoint
-  on an iPhone only for now. Anything else says it can't be shown. A file can't be saved or shared from there.
+- **Files open inside Cadence:** PDFs, Word, Excel, photos, videos, sounds and plain text on both phones; PowerPoint and
+  the old kinds of Word and Excel (.doc, .xls) on an iPhone only for now. Anything else says it can't be shown. A file can't be saved or shared from there.
 - **Kept inside the team:** a message can't be copied or shared out of Cadence, and screenshots and screen recording are off in chats. Android refuses them; on an iPhone they come
   out blank. It can't stop someone photographing the screen with another phone.
 
