@@ -41,28 +41,46 @@ export function OptionPicker<T extends string>({
   );
 }
 
-/** The same select for any number of choices: rows tick on and off, then Done. */
+const ALL = "all";
+
+/**
+ * The same select for any number of choices: rows tick on and off, then Done. `all` adds a first row
+ * that ticks every other one, e.g. "Everyone".
+ */
 export function MultiPicker<T extends string>({
   value,
   onChange,
+  all,
+  options,
   ...props
-}: PickerProps<T> & { value: readonly T[]; onChange: (value: T[]) => void }): JSX.Element {
-  const chosen = props.options.filter((option) => value.includes(option.value));
+}: PickerProps<T> & {
+  value: readonly T[];
+  onChange: (value: T[]) => void;
+  all?: Omit<PickerOption<string>, "value">;
+}): JSX.Element {
+  const chosen = options.filter((option) => value.includes(option.value));
+  const hasAll = all !== undefined && options.length > 1;
+  const isAll = hasAll && chosen.length === options.length;
   return (
-    <PickerField
+    <PickerField<T | typeof ALL>
       {...props}
+      options={hasAll ? [{ ...all, value: ALL }, ...options] : options}
       isMulti
-      selected={value}
+      selected={isAll ? [ALL, ...value] : value}
       words={
         chosen.length === 0
           ? undefined
-          : chosen.length === 1
-            ? chosen[0].label
-            : `${chosen[0].label} +${chosen.length - 1}`
+          : isAll
+            ? all.label
+            : chosen.length === 1
+              ? chosen[0].label
+              : `${chosen[0].label} +${chosen.length - 1}`
       }
-      onPick={(picked) =>
-        onChange(value.includes(picked) ? value.filter((v) => v !== picked) : [...value, picked])
-      }
+      onPick={(picked) => {
+        if (picked === ALL) onChange(isAll ? [] : options.map((option) => option.value));
+        else if (value.includes(picked)) onChange(value.filter((v) => v !== picked));
+        else onChange([...value, picked]);
+      }}
     />
   );
 }
