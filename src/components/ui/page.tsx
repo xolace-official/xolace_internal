@@ -1,5 +1,4 @@
 import { useIsFocused, useScrollToTop } from "expo-router";
-import { StatusBar } from "expo-status-bar";
 import { useRef, useState, type JSX, type ReactNode } from "react";
 import {
   KeyboardAvoidingView,
@@ -21,6 +20,7 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { MAX_BOARD_WIDTH } from "@/components/board/board-theme";
+import { StatusBar } from "@/components/ui/status-bar";
 import { button } from "@/constants/theme";
 import { useKeyboardShown } from "@/lib/use-keyboard-shown";
 

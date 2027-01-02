@@ -1,5 +1,4 @@
 import { useRouter } from "expo-router";
-import { StatusBar } from "expo-status-bar";
 import { useEffect, useRef, type JSX } from "react";
 import { Text, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -9,6 +8,7 @@ import { FormError } from "@/components/planning/form-error";
 import { useSwitchAccount } from "@/components/settings/use-switch-account";
 import { PAGE_GUTTER } from "@/components/ui/page";
 import { LinkButton, PillButton } from "@/components/ui/pill-button";
+import { StatusBar } from "@/components/ui/status-bar";
 import { fonts, usePageColors } from "@/components/ui/theme";
 import { spacing } from "@/constants/theme";
 import { useOtherAccounts, useSignInAgain } from "@/lib/accounts";

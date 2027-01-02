@@ -379,6 +379,8 @@ Aliases: `@/…` → `src/…`, `@convex/…` → `convex/…` (e.g. `@convex/_g
   left on a tab (Airbnb). The main button is the `footer`; an edit or filter button is the `action`.
   Pages are built from `Section`, `Fact`, `LineList` (a few rows, then "See all") and `LongText`; forms
   from `Field` (a question, the answer, a line). Never draw a page's own header.
+- **The phone's status bar** is `ui/status-bar.tsx`, never `expo-status-bar` itself: an installed iPhone app takes its colour
+  from the page (`statusBarStyle` on the root Stack) and ignores the other, though Expo Go shows both as right.
 - **Notifications:** the bell on Profile opens Activity. While there's something you haven't seen
   (`useUnseen`), it and the Profile tab carry a red dot (`NewDot`). Nowhere else has a bell.
   Profile's Feedback row has its own (`useUnseenFeedback`, with "2 new"), which the Profile tab's dot includes. The Tasks tab carries the

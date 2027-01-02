@@ -1,6 +1,5 @@
 import { useQuery } from "convex/react";
 import { useIsFocused, useRouter, useScrollToTop } from "expo-router";
-import { StatusBar } from "expo-status-bar";
 import { useRef, useState, type JSX } from "react";
 import { Pressable, Text, useWindowDimensions, View } from "react-native";
 import Animated, {
@@ -31,6 +30,7 @@ import { MenuRow, PopupMenu } from "@/components/ui/popup-menu";
 import { PullToRefresh } from "@/components/ui/pull-to-refresh";
 import { ListSkeleton } from "@/components/ui/skeleton";
 import { SeeAll } from "@/components/ui/see-all";
+import { StatusBar } from "@/components/ui/status-bar";
 import { Sym, symbols } from "@/components/ui/sym";
 import { fonts, usePageColors } from "@/components/ui/theme";
 import { tick } from "@/lib/haptics";

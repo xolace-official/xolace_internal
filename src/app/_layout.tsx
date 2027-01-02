@@ -8,7 +8,8 @@ import { HeroUINativeProvider, useThemeColor } from "heroui-native";
 import { useEffect, useState, type JSX } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 
-import { FONT_FILES } from "@/components/ui/theme";
+import { useScreenStatusBar } from "@/components/ui/status-bar";
+import { FONT_FILES, usePageColors } from "@/components/ui/theme";
 import { LoadingScreen } from "@/components/loading-screen";
 import { Opening } from "@/components/opening";
 import { OfflineBanner } from "@/components/offline-banner";
@@ -71,6 +72,7 @@ function RootNavigator(): JSX.Element {
   // Changing account shows the word without the show.
   const [isQuick] = useState(() => openedRun === run);
   const background = useThemeColor("background");
+  const statusBar = useScreenStatusBar(usePageColors().statusBar);
   // Montserrat for the Board. If a font fails to load, carry on with the system font.
   const [fontsLoaded, fontError] = useFonts(FONT_FILES);
   // The theme chosen on this device (Settings → Dark mode) applies before the first screen shows.
@@ -116,6 +118,7 @@ function RootNavigator(): JSX.Element {
         contentStyle: { backgroundColor: background },
         // Signing in or out swaps the whole app for the welcome screens: a cross-fade, not a push.
         animation: "fade",
+        ...statusBar,
       }}
     >
       <Stack.Protected guard={isAuthenticated} redirectTo="/welcome">

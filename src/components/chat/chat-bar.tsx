@@ -1,10 +1,10 @@
 import { useIsFocused } from "expo-router";
-import { StatusBar } from "expo-status-bar";
 import type { JSX, ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useGoBack } from "@/components/ui/detail-page";
+import { StatusBar } from "@/components/ui/status-bar";
 import { Sym, symbols } from "@/components/ui/sym";
 import { fonts, usePageColors } from "@/components/ui/theme";
 

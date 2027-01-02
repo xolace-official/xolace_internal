@@ -1,5 +1,4 @@
 import { Canvas, Path, useClock, usePathValue } from "@shopify/react-native-skia";
-import { StatusBar } from "expo-status-bar";
 import { useEffect, useState, type JSX } from "react";
 import { StyleSheet, useWindowDimensions } from "react-native";
 import Animated, {
@@ -21,6 +20,7 @@ import {
 } from "@/components/auth/dot-formations";
 import { SLOW_MS, useIsLoadingScreen } from "@/components/loading-screen";
 import { useIsOffline } from "@/components/offline-banner";
+import { StatusBar } from "@/components/ui/status-bar";
 import { usePageColors } from "@/components/ui/theme";
 
 /** The welcome page's dots, at the welcome page's size. */
